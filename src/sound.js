@@ -169,7 +169,6 @@
   DC.on('tripped', (d) => shot('breaker', place(d.id), 0.8));
   const ON = { 'breaker-reset': ['breaker', 0.6], 'breaker-opened': ['breaker', 0.6], 'grid-lost': ['contactor', 0.8], 'grid-back': ['contactor', 0.7], 'generator-on': ['contactor', 0.6], 'part-pulled': ['unplug', 0.4], 'part-fitted': ['slide', 0.35], repaired: ['slide', 0.35], 'machine-up': ['ready', 0.12] };
   DC.on('plant', (e) => { if (e.type === 'cooler-failed' && e.kind === 'fan') { shot('belt', place(e.target), 0.4); return; } const s = ON[e.type]; if (s) shot(s[0], /^(grid|gen)/.test(e.type) ? null : place(String(e.target).split('/')[0]), s[1]); });
-  DC.on('ready', () => { const lid = DC.openLid; if (lid) DC.openLid = (id, pick) => { opened = id; return lid(id, pick); }; });
 
   // whatever you can hear, you can also see
   let marks = [], markAge = 1; DC.on('frame', (dt) => { if ((markAge += dt) < 0.25) return; markAge = 0; marks = DC.settings.showSound ? mix(() => ({ g: 1, pan: 0, cut: 11000 })).filter((s) => s.odd) : []; });
@@ -178,14 +177,17 @@
     for (let i = 1; i <= 3; i++) { c.globalAlpha = DC.settings.calm ? 0.9 : 0.35 + 0.65 * Math.pow(Math.max(0, Math.cos((t - i / 3.5) * Math.PI)), 2); c.lineWidth = line; for (const side of [0, Math.PI]) { c.beginPath(); c.arc(x, y, r * (0.14 + i * 0.27), side - 0.7, side + 0.7); c.stroke(); } } c.restore();
   }
   const badge = (c, x, y, r) => { c.save(); c.fillStyle = DC.pal.panel; c.beginPath(); c.roundRect(x - r * 1.25, y - r * 0.95, r * 2.5, r * 1.9, r * 0.95); c.fill(); c.restore(); waves(c, x, y, r); };
-  DC.addLayer('rack', (c, view) => { const seen = new Set(), here = DC.scenes.rack; for (const s of marks) { if (s.rack !== here.rack || seen.has(s.id)) continue; const d = DC.device(s.id), b = d && here.rect(s.id); if (!b || (DC.kind(d).vertical && here.face === 'front')) continue; seen.add(s.id); const r = Math.max(9, 9 / view.s); if (DC.kind(d).vertical) badge(c, b.x + b.w / 2, b.y - r * 1.2, r); else badge(c, b.x + b.w - 16 - r * 5, b.y + b.h / 2, Math.min(r, b.h * 0.48)); } });
-  DC.addLayer('room', (c, view) => { const seen = new Set(); for (const s of marks) { const id = s.rack || s.id; if (seen.has(id)) continue; seen.add(id); const mains = /^feed/.test(id) ? 'mains' : id, b = DC.scenes.room.rect(mains); if (b) badge(c, b.x + b.w / 2, s.rack ? b.y + 0.3 : b.y + b.h - 0.32 * Math.min(1, b.h), Math.max(0.11, 9 / view.s)); } });
-  DC.addPanelPart((id) => { const w = DC.settings.showSound ? words(id) : []; return w.length ? DC.el('p', { class: 'heard' }, `You hear ${w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' : ''}${w[w.length - 1]}.`) : null; });
+  DC.on('ready', () => { // the interface loads after this file, so join it once everything is there
+    DC.addLayer('rack', (c, view) => { const seen = new Set(), here = DC.scenes.rack; for (const s of marks) { if (s.rack !== here.rack || seen.has(s.id)) continue; const d = DC.device(s.id), b = d && here.rect(s.id); if (!b || (DC.kind(d).vertical && here.face === 'front')) continue; seen.add(s.id); const r = Math.max(9, 9 / view.s); if (DC.kind(d).vertical) badge(c, b.x + b.w / 2, b.y - r * 1.2, r); else badge(c, b.x + b.w - 16 - r * 5, b.y + b.h / 2, Math.min(r, b.h * 0.48)); } });
+    DC.addLayer('room', (c, view) => { const seen = new Set(); for (const s of marks) { const id = s.rack || s.id; if (seen.has(id)) continue; seen.add(id); const mains = /^feed/.test(id) ? 'mains' : id, b = DC.scenes.room.rect(mains); if (b) badge(c, b.x + b.w / 2, s.rack ? b.y + 0.3 : b.y + b.h - 0.32 * Math.min(1, b.h), Math.max(0.11, 9 / view.s)); } });
+    DC.addPanelPart((id) => { const w = DC.settings.showSound ? words(id) : []; return w.length ? DC.el('p', { class: 'heard' }, `You hear ${w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' : ''}${w[w.length - 1]}.`) : null; });
 
-  // settings, and M to silence everything
-  const flip = () => { DC.set('sound', !DC.settings.sound); DC.say(DC.settings.sound ? 'Sound on.' : 'Sound off.'); };
-  root.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.target.matches('input:not([type=checkbox],[type=range]),textarea,select')) { flip(); wake(); } });
-  DC.addSetting({ name: 'sound', label: 'Sound', about: 'Listen to the machines. Zoom in or select one to hear it better' });
-  DC.addSetting({ render: () => { const i = DC.el('input', { type: 'range', min: 0, max: 100, value: Math.round(DC.settings.volume * 100), 'aria-label': 'Volume', oninput: () => { DC.settings.volume = i.value / 100; }, onchange: () => DC.set('volume', i.value / 100) }); return DC.el('label', { class: 'switch slide' }, DC.el('span', {}, 'Volume'), i); } });
-  DC.addSetting({ name: 'showSound', label: 'Show sounds', about: 'Small waves where something sounds wrong' });
+    // settings, and M to silence everything
+    const flip = () => { DC.set('sound', !DC.settings.sound); DC.say(DC.settings.sound ? 'Sound on.' : 'Sound off.'); };
+    root.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.target.matches('input:not([type=checkbox],[type=range]),textarea,select')) { flip(); wake(); } });
+    const lid = DC.openLid; if (lid) DC.openLid = (id, pick) => { opened = id; return lid(id, pick); }; // which server is open
+    DC.addSetting({ name: 'sound', label: 'Sound', about: 'Listen to the machines. Zoom in or select one to hear it better' });
+    DC.addSetting({ render: () => { const i = DC.el('input', { type: 'range', min: 0, max: 100, value: Math.round(DC.settings.volume * 100), 'aria-label': 'Volume', oninput: () => { DC.settings.volume = i.value / 100; }, onchange: () => DC.set('volume', i.value / 100) }); return DC.el('label', { class: 'switch slide' }, DC.el('span', {}, 'Volume'), i); } });
+    DC.addSetting({ name: 'showSound', label: 'Show sounds', about: 'Small waves where something sounds wrong' });
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
