@@ -15,7 +15,9 @@ Settings while there is no picker. It has its own save.
 The panel lists the sandbox's own events until another file provides `DC.plantFaults()`, a list of
 `{ id, name, group, note, target, start(targetId, severity), stop(targetId), over(targetId) }`. Severity runs from 0 to 1.
 Leave out `stop` for a one-off. `start` may return false to refuse, and `over` returns true once the player has repaired it.
-`DC.plantTargets(kind)` returns `[{ id, name }]`.
+`DC.plantTargets(kind)` returns `[{ id, name }]`. Notes and which faults have a severity are in `NOTE` and `GRADED` in `sandbox.js`.
+
+With `plant.js` loaded, machines need time to start. `settle()` runs it for a moment after a layout opens, so a layout opens running.
 
 When things recover, the panel says how many machines went down and for how long. "Run it again" repeats the same events with the
 same timing and compares.
