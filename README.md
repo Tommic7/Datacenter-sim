@@ -74,12 +74,24 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.network.online(d)`, `reach()`, `switches_of(d)`, `needs(d)` | network now, and what a machine needs next |
 | `game.room.rooms()`, `get_room(id)`, `racks_in(id)`, `room_of(rack)` | places. There can be many, so never assume one |
 | `game.air.inlet(d)`, `room(id)` | degrees |
+| `game.part("auto").list()`, `tell(rule)`, `about(id)`, `holds(d.id)`, `lit(rack)` | the player's rules |
 | `game.faults.start("feed", "p1:A")`, `stop(…)`, `on(…)` | trouble by name. Add a sort with `faults.add(name, start, stop)` |
 | `game.gear.cable_at("d6:psu1")`, `far_end(ref)`, `best_port(ref)`, `in_rack(id)`, `loose()` | machines and cables |
 | `game.money.cannot(price)`, `pay`, `refund`, `earn` | money |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
 
 `power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
+
+### The player's rules
+`rules/parts/auto.gd` runs rules such as "when the air in Rack 1 passes 27°C, switch off every machine nobody uses". Any part can add something to watch or to do, in its `begin()`. One entry is enough: the rule gets its sentence, its place in the list, its undo and its saving from it.
+```gdscript
+var auto: AutoPart = game.part("auto")
+auto.sense("battery", { group = "Power", limit = [60.0, 10.0, 95.0, 5.0, "%"], all = feeds, there = is_feed,
+	text = func(t, v): return "the batteries on feed %s fall below %d%%" % [t, v], bad = func(t, v, _live): return charge(t) < v })
+auto.switch_deeds("cooler", { group = "Cooling", all = …, there = …, called = name_of, is_on = …, turn = … })   # "switch on" and "switch off"
+auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are spare, and may be switched off
+```
+`sense()` and `deed()` in that file list every field. How rules behave is one test each in `tests/test_auto.gd`.
 
 ### Machines, ports and cables are data
 - `game.kind(d)` is what a machine is made of: size, watts, ports, what it gives. It is its kind from the shop, with the machine's own `d.spec` on top. So one server can have other ports or chips than another: change `d.spec`, then `touch`.
