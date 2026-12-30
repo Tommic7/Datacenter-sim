@@ -552,6 +552,7 @@ const DC = root.DC;
 if (!DC || !DC.paint) return;
 
 const { pal, view } = DC;
+DC.noise = noise;
 const ALIAS = { enamel: 'powdercoat', wall: 'plaster' };
 const mat = DC.materials = createMaterials({ onChange: () => DC.clearSprites() });
 
