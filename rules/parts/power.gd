@@ -35,7 +35,7 @@ func live(ref: String) -> bool:
 func inlets(d: Dictionary) -> Array:
 	return game.remember("inlets " + d.id, func() -> Array:
 		return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return p.type == "c14").map(func(p: Dictionary) -> Dictionary:
-			var ref := "%s:%s" % [d.id, p.id]
+			var ref := game.gear.ref_of(d, p)
 			return { ref = ref, from = game.gear.far_end(ref) }))
 
 func live_inlets(d: Dictionary) -> Array: return inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "" and live(i.from))
@@ -44,7 +44,7 @@ func powered(d: Dictionary) -> bool: return inlets(d).is_empty() or not live_inl
 ## "off", "starting", "running", "dark" (switched on, no power) or "broken".
 func condition(d: Dictionary) -> String:
 	if d.broken: return "broken"
-	if not d.on or not d.rack: return "off"
+	if not d.on or not d.rack or game.kind(d).lacks: return "off"
 	if not powered(d): return "dark"
 	return "starting" if data.starting.has(d.id) else "running"
 func running(d: Dictionary) -> bool: return condition(d) == "running"
@@ -101,6 +101,7 @@ func tick(_hours: float, seconds: float) -> void:
 func switch_on(id: String, on: bool) -> Dictionary:
 	var d := game.device(id)
 	if on and d.broken: return Game.no("It needs a repair first.")
+	if on and game.kind(d).lacks: return Game.no(game.kind(d).lacks)
 	if on and not powered(d): return Game.no("Its power strip is off." if inlets(d).any(func(i: Dictionary) -> bool: return i.from != "") else "It has no power cord yet.")
 	game.mark()
 	d.on = on
