@@ -21,8 +21,9 @@ const LabView = (() => {
 
   let audio = null;
   function play(bytes) {
+    const set = (typeof DC !== 'undefined' && DC.settings) || {}; if (set.sound === false) return false; // the game's own sound switch and volume
     try { audio = audio || new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch (e) { return; }
-    let t = audio.currentTime + .02; const out = audio.createGain(); out.gain.value = .12; out.connect(audio.destination);
+    let t = audio.currentTime + .02; const out = audio.createGain(); out.gain.value = .2 * (set.volume ?? .6); out.connect(audio.destination);
     for (const b of bytes.subarray(0, 32)) { const f = pitch(b); if (f) { const o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .01); g.gain.exponentialRampToValueAtTime(.01, t + .17); o.connect(g).connect(out); o.start(t); o.stop(t + .18); } t += .14; }
   }
 
@@ -141,7 +142,7 @@ const LabView = (() => {
     if (q.t === 'number') { const out = h('output', {}, ''), put = (v) => { set(v); out.textContent = `${g.p[q.k]}${q.u ? ' ' + q.u : ''}`; }; const b = (n, label, d) => h('button', { type: 'button', 'aria-label': label, onclick: () => put(g.p[q.k] + d) }, n); out.textContent = `${g.p[q.k]}${q.u ? ' ' + q.u : ''}`; const s = q.max - q.min <= 60 ? 1 : 10; if (s > 1) return group(h, q.n + (q.u ? ` (${q.u})` : ''), h('input', { type: 'number', min: q.min, max: q.max, value: g.p[q.k], 'aria-label': q.n, onchange(e) { set(e.target.value); e.target.value = g.p[q.k]; } })); return group(h, q.n, h('div', { class: 'lab-step' }, b('−', `Less: ${q.n}`, -1), out, b('+', `More: ${q.n}`, 1))); }
     if (q.t === 'text') { let fresh = true; const t = h(q.long ? 'textarea' : 'input', { 'aria-label': q.n, rows: q.long && 3, type: q.long ? null : 'text', maxlength: q.long ? 4000 : 80, onfocus() { fresh = true; }, oninput(e) { if (fresh) { fresh = false; set(e.target.value); } else lab.set(g, q.k, e.target.value); } }); t.value = g.p[q.k]; return group(h, q.n, t); }
     if (q.t === 'picture') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)), c = paintable(h, 24, 24, 240, 'Drawing. Drag to paint', (i, j) => b[j * 3 + (i >> 3)] & (128 >> (i & 7)), (i, j, on) => { const m = 128 >> (i & 7); if (on) b[j * 3 + (i >> 3)] |= m; else b[j * 3 + (i >> 3)] &= ~m; }, save); return group(h, q.n, [c, h('button', { type: 'button', class: 'lab-link', onclick() { b.fill(0); c.redraw(); save(); } }, 'Clear')]); }
-    if (q.t === 'tune') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)); return group(h, q.n, [paintable(h, 16, 10, 288, 'Notes. Drag to paint', (i, j) => b[i] === 10 - j, (i, j, on) => { b[i] = on ? 10 - j : 0; }, save), h('button', { type: 'button', class: 'lab-link', onclick: () => play(b) }, 'Listen')]); }
+    if (q.t === 'tune') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)); return group(h, q.n, [paintable(h, 16, 10, 288, 'Notes. Drag to paint', (i, j) => b[i] === 10 - j, (i, j, on) => { b[i] = on ? 10 - j : 0; }, save), h('button', { type: 'button', class: 'lab-link', onclick: () => { if (play(b) === false) DC.say('Sound is off in Settings.'); } }, 'Listen')]); }
     return group(h, q.n, pickFrom(lab.options(q.t)));
   }
   /* What the details card shows for the selected gadget or wire. edit(fn) wraps a change for undo, up() refreshes the
