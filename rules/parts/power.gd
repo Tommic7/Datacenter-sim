@@ -94,7 +94,7 @@ func tick(_hours: float, seconds: float) -> void:
 			if now[s] > limit(game.device(s)) and not tripped(s):
 				data.tripped[s] = true
 				game.touch("power")
-				game.happened.emit("tripped", { device = s })
+				game.happened.emit("tripped", { device = s, watts = now[s], starting = data.starting.keys() }) # what it carried, and who was starting
 
 # ---------- what the player does ----------
 
