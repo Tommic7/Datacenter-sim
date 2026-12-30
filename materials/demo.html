@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datacenter Sim: materials</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #15181c; color: #dfe3e8; font: 15px/1.4 system-ui, sans-serif; }
+  canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; cursor: grab; }
+  form { display: flex; flex-wrap: wrap; gap: 4px 20px; justify-content: center; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: #1b1f24; }
+  label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  input { width: 18px; height: 18px; accent-color: #7fb4d6; }
+</style>
+<canvas id="c" aria-label="A server rack and a set of material samples"></canvas>
+<form>
+  <label><input type="checkbox" name="textures" checked>Textures</label>
+  <label><input type="checkbox" name="shading" checked>Shading</label>
+  <label><input type="checkbox" name="roughness" checked>Roughness</label>
+</form>
+<script type="module">
+import { createMaterials } from './materials.js';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let queued = false;
+const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+const mat = createMaterials({ onChange: redraw });
+const COLOR = { steel: '#a3a9ae', powdercoat: '#33383e', aluminium: '#b9bec3', galvanised: '#a9b0b4', plastic: '#2a2d31', gloss: '#22262b', rubber: '#3c4045', glass: '#16222c', copper: '#b8764c', gold: '#d2ab57', mesh: '#454b52', honeycomb: '#8f969c', floor: '#c3c6c6', floorvent: '#b4b8b9', concrete: '#8d8f8e', plaster: '#cfd1ce', ceiling: '#d9dad6', pcb: '#1f5a43', cardboard: '#b08d62' };
+const cam = { x: 0, y: 0, s: 1 };
+const W = 1560, H = 1180;
+function fit() {
+  const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  const tall = r.height > r.width;               // phones open on the rack, wide screens on everything
+  cam.s = tall ? cv.width / 700 : Math.min(cv.width / W, cv.height / H);
+  cam.x = tall ? 0 : (W - cv.width / cam.s) / 2; cam.y = (H - cv.height / cam.s) / 2;
+  redraw();
+}
+function server(x, y, u, i) {
+  const h = u * 44.45 - 1.5;
+  mat.rect(ctx, 'steel', x, y, 483, h, { color: '#8d949a', raise: 1.2, radius: 1.5, seed: i });
+  mat.rect(ctx, 'plastic', x + 17, y + 2, 449, h - 4, { color: '#2b2f34', raise: 1.6, radius: 2, seed: i });
+  for (const sx of [x + 8, x + 475]) mat.rect(ctx, 'steel', sx - 3, y + h / 2 - 3, 6, 6, { color: '#b5babd', raise: 1, radius: 3 });
+  if (i % 3 === 1) {
+    for (let p = 0; p < 24; p++) {
+      const px = x + 40 + p * 15.6 + Math.floor(p / 6) * 5;
+      mat.rect(ctx, 'steel', px, y + 13, 14, 15, { color: '#9aa0a4', raise: .6, radius: .8 });
+      mat.rect(ctx, 'plastic', px + 1.6, y + 15.5, 10.8, 10.5, { color: '#14171a', raise: -1.4 });
+      mat.rect(ctx, 'gold', px + 3, y + 16.5, 7.8, 1.6, { color: '#c79f4c' });
+    }
+  } else {
+    const n = 8;
+    for (let d = 0; d < n; d++) {
+      const dx = x + 26 + d * 46, dh = h - 12;
+      mat.rect(ctx, 'plastic', dx - 1, y + 5, 45, dh + 2, { color: '#121518', raise: -1.5, radius: 1 });
+      mat.rect(ctx, 'honeycomb', dx, y + 6, 34, dh, { color: '#555c63', raise: .9, radius: 1, seed: d + 1 });
+      mat.rect(ctx, 'plastic', dx + 35, y + 6, 8, dh, { color: '#3b4147', raise: .9, radius: 1 });
+    }
+  }
+  led(x + 452, y + h / 2, i === 4 ? [255, 170, 70] : [110, 230, 160]);
+}
+const leds = [];
+function led(x, y, color) { ctx.fillStyle = `rgb(${color})`; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill(); leds.push({ x, y, radius: 26, color, power: .8, glow: .35 }); }
+function draw() {
+  queued = false; leds.length = 0;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(cam.s, 0, 0, cam.s, -cam.x * cam.s, -cam.y * cam.s);
+  mat.begin(cam.s);
+  const v = { x: cam.x, y: cam.y, w: cv.width / cam.s, h: cv.height / cam.s };
+  mat.rect(ctx, 'plaster', v.x, v.y, v.w, 1060 - v.y, { color: '#b9bdbd' });
+  mat.rect(ctx, 'concrete', v.x, 1060, v.w, Math.max(1, v.y + v.h - 1060), { color: '#7d8182' });
+  // rack
+  const rx = 60, ry = 130;
+  mat.shadow(ctx, rx, ry, 583, 935, { height: 34, strength: .5 });
+  mat.rect(ctx, 'powdercoat', rx, ry, 583, 935, { color: '#30353a', raise: 4, radius: 5 });
+  mat.rect(ctx, 'powdercoat', rx + 44, ry + 42, 495, 852, { color: '#131619', raise: -14 });
+  for (const x of [rx + 50, rx + 517]) mat.rect(ctx, 'galvanised', x, ry + 44, 16, 848, { color: '#8b9297', raise: 1 });
+  let y = ry + 48;
+  [2, 1, 2, 1, 1, 2, 2].forEach((u, i) => {
+    if (i === 5) y += 88.9;
+    mat.shadow(ctx, rx + 50, y, 483, u * 44.45 - 1.5, { height: 9, strength: .6 });
+    server(rx + 50, y, u, i); y += u * 44.45;
+  });
+  // patch cables
+  [['#3f7fae', 176, 40], ['#c9a13c', 296, 80], ['#a94c46', 420, 60]].forEach(([c, x, sag]) => {
+    const a = ry + 48 + 88.9 + 22, b = a + 133.4, p = new Path2D();
+    p.moveTo(x, a); p.bezierCurveTo(x - 6, a + sag, x + 50, b + sag, x + 42, b);
+    mat.cable(ctx, p, 6, c, { rough: .5 });
+  });
+  // samples
+  mat.names.forEach((n, i) => {
+    const x = 740 + (i % 4) * 200, y = 130 + Math.floor(i / 4) * 188;
+    mat.shadow(ctx, x, y, 160, 130, { height: 10 });
+    mat.rect(ctx, n, x, y, 160, 130, { color: COLOR[n], raise: 2.5, radius: 6 });
+    ctx.fillStyle = '#23272b'; ctx.font = '15px system-ui, sans-serif'; ctx.fillText(n, x + 2, y + 153);
+  });
+  mat.light(ctx, v, [
+    { x: 350, y: -40, radius: 1200, color: [255, 246, 232], power: .75 },
+    { x: 1150, y: -40, radius: 1300, color: [240, 246, 255], power: .75 }, ...leds], { ambient: [128, 134, 146] });
+}
+document.forms[0].addEventListener('change', e => mat.set({ [e.target.name]: e.target.checked }));
+const pts = new Map();
+const spread = () => { const [a, b] = [...pts.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+function zoom(k, px, py) { const x = cam.x + px / cam.s, y = cam.y + py / cam.s; cam.s = Math.min(12, Math.max(.15, cam.s * k)); cam.x = x - px / cam.s; cam.y = y - py / cam.s; redraw(); }
+const at = e => { const r = cv.getBoundingClientRect(), d = cv.width / r.width; return { x: (e.clientX - r.left) * d, y: (e.clientY - r.top) * d }; };
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, at(e)); });
+cv.addEventListener('pointermove', e => {
+  const old = pts.get(e.pointerId); if (!old) return;
+  const was = spread(), p = at(e); pts.set(e.pointerId, p);
+  cam.x -= (p.x - old.x) / cam.s / pts.size; cam.y -= (p.y - old.y) / cam.s / pts.size;
+  if (was) zoom(spread() / was, p.x, p.y); redraw();
+});
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => pts.delete(e.pointerId));
+cv.addEventListener('wheel', e => { e.preventDefault(); const p = at(e); zoom(Math.exp(-e.deltaY * .0015), p.x, p.y); }, { passive: false });
+addEventListener('resize', fit); fit();
+window.demo = { mat, cam, draw, cv, ctx };
+</script>
+</html>
