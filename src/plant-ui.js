@@ -106,6 +106,12 @@
     const p = card(id); if (!p || !id) return p; const r = DC.rack(id), d = DC.device(id), S = r && G.st.racks[id];
     if (S && p.facts) {
       const rr = rm.racks.find((x) => x.id === id), f = rr && PLANT.forecast(G.st, rm, id); p.facts.push(['Air at the front', `${Math.round(S.bottom)}°C low, ${Math.round(S.top)}°C high`, S.top > 30]); if (rr && !rr.tiles) p.facts.push(['Vent tiles in front', 'none', true]); if (rr && rr.breath > 0.05) p.facts.push(['Exhaust from another rack', 'blows into the front', true]);
+      if (DC.rules.breakers !== false && (S.seq || DC.inRack(id).filter((x) => x.on && DC.kind(x).max).length > PLANT.together(rr && rr.amps))) { // only where it can matter
+        const shut = ['A', 'B'].filter((s) => S.feeds[s].g[0].surge && !S.feeds[s].g[0].on); p.facts.push(['When power returns', S.seq ? 'one by one' : 'all start at once', !!shut.length && !S.seq]);
+        if (S.seq && shut.length) p.buttons.unshift(DC.button('Reset the breakers', () => { for (const s of shut) { const r = G.act({ do: 'reset-breaker', target: `${id}/${s}/0` }); if (!r.ok) DC.say(r.why); } DC.refresh(); }, { main: true, id: 'reset-rack' }));
+        if (shut.length) for (const b of p.buttons) if (b.dataset.act !== 'reset-rack') b.classList.remove('main');
+        p.buttons[shut.length && !S.seq ? 'unshift' : 'push'](DC.button(S.seq ? 'Start all at once' : 'Start one by one', () => { G.act({ do: 'sequence', target: id, on: !S.seq }); DC.refresh(); }, { main: !!shut.length && !S.seq, id: 'sequence' }));
+      }
       if (f && S.kw > 0 && !DC.withoutFeed) p.facts.push(['If one feed fails', f.single.length ? `${f.single.length === 1 ? (DC.device(f.single[0]) || {}).name : f.single.length + ' machines'} would stop` : Number.isFinite(f.seconds) ? `breaker ${f.where.side} opens in ${Math.max(1, Math.round(f.seconds))} seconds` : 'nothing stops', !!f.single.length || Number.isFinite(f.seconds)]);
     }
     const u = d && PLANT.unit(G.st, id); if (u && d.rack && DC.kind(d).max) {
@@ -122,6 +128,7 @@
   // ------------------------------------------------------------ the one-line hint and short messages
   const hint = DC.hint, named = (a) => (a.on === 'machine' || a.on === 'breaker' ? `${a.on === 'breaker' ? (DC.rack(a.rack) || {}).name : a.name}: ${low(a.title)}.` : a.on === 'rack' ? `${a.name} is getting warm at the top.` : `${a.title}.`);
   DC.showAlert = (a) => {
+    if (a.surge) { DC.focus(a.rack); return; }
     if (a.on === 'machine') { if (a.kind || a.id.endsWith('lost') || a.id.endsWith('halt')) DC.openLid(a.target, first([a])); else DC.focus(a.target); return; }
     if (a.on === 'cooler') { DC.go('room', {}); DC.select(a.target); return; } if (a.on === 'rack') { DC.focus(a.target); return; } if (a.on === 'room') { DC.go('room', {}); return; }
     DC.go('power', {}); power.pick = a.on === 'grid' ? 'grid' : a.on === 'generator' ? 'gen/' + a.target : a.on === 'feed' ? 'feed/' + a.target : null;

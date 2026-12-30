@@ -34,7 +34,7 @@
         const breath = racks.reduce((n, o) => { if (o === r) return n; const b = { x: o.x, w: DC.RACK.w, y: o.facing === 'down' ? o.y - 0.6 : o.y + DC.RACK.d, h: 0.6 }; return n + overlap(f, b) / (DC.RACK.w * 0.6) * 0.2; }, 0); // the back of another rack blows into this front
         const lit = all.filter((d) => DC.kind(d).max && d.on), gapsBelow = lit.length ? r.units - used : 0;
         return { id: r.id, name: r.name, x: r.x + DC.RACK.w / 2, y: r.y + (up ? 0 : DC.RACK.d), units: r.units, openU: Math.max(0, gapsBelow * 0.5), groups: 1, amps: DC.rules.breakerWatts / PLANT.VOLTS, tiles: Math.round(share[i] * 1e6) / 1e6, breath: Math.min(0.4, breath), // half: brushes and side panels stop some of it
-          gear: all.filter((d) => DC.inlets(d).length).map((d) => ({ id: d.id, name: d.name, u: r.units - d.slot, h: DC.kind(d).u, watts: DC.kind(d).idle + (DC.kind(d).max - DC.kind(d).idle) * DC.busy(d), raid: G.parts(d).raid, parts: G.parts(d), cords: DC.inlets(d).map((i) => { const o = i.from && DC.owner(i.from); return o && o.kind === 'strip' ? { side: o.side, group: 0 } : null; }) })) };
+          gear: all.filter((d) => DC.inlets(d).length).map((d) => ({ id: d.id, name: d.name, first: { switch: 0, storage: 1 }[d.kind] ?? 2, u: r.units - d.slot, h: DC.kind(d).u, watts: DC.kind(d).idle + (DC.kind(d).max - DC.kind(d).idle) * DC.busy(d), raid: G.parts(d).raid, parts: G.parts(d), cords: DC.inlets(d).map((i) => { const o = i.from && DC.owner(i.from); return o && o.kind === 'strip' ? { side: o.side, group: 0 } : null; }) })) };
       }),
     };
   }
@@ -44,7 +44,7 @@
   DC.on('tick', ({ seconds }) => {
     const rm = room(); for (const d of S().devices) { const u = st.units[d.id]; if (u) u.on = d.on; }
     const events = PLANT.step(st, rm, seconds, DC.rules); mirror(); for (const e of events) DC.emit('plant', e); // { type, target, kind, slot }
-    for (const e of events) if (e.type === 'breaker-tripped') { const [r, s] = e.target.split('/'); DC.emit('tripped', DC.strip(r, s)); }
+    for (const e of events) if (e.type === 'breaker-tripped') { const [r, s] = e.target.split('/'); const d = DC.strip(r, s); d.surge = !!e.surge; DC.emit('tripped', d); }
     const now = S().devices.map((d) => (st.units[d.id] ? st.units[d.id].state[0] + st.units[d.id].array[0] : '-')).join('') + S().feeds.A.up + S().feeds.B.up; if (now !== last || events.length) { last = now; DC.changed('plant'); }
   });
   /* The rest of the game reads feeds and strips from its own state, so keep those the same as ours. */
@@ -65,7 +65,7 @@
   const cooling = () => { const n = COOLERS.filter((c) => st.coolers[c.id] && st.coolers[c.id].run).length; return n ? n * 90 + st.kw * 1000 / 3.5 : 0; }; // fans, plus a compressor that moves 3.5 W of heat per watt
   DC.coolingWatts = cooling; DC.totalWatts = () => S().devices.reduce((n, d) => n + DC.draw(d), 0) + cooling();
   DC.roomTemp = () => { const r = S().racks.map((x) => st.racks[x.id]).filter(Boolean); return r.length ? r.reduce((n, x) => n + (x.bottom + x.top) / 2, 0) / r.length : st.cold ?? 22; };
-  const SAY = { boot: 'Starting up', hot: 'Shut down by heat', halt: 'Has no working memory', lost: 'Lost its data. Open the lid to fix it', restore: 'Restoring its backup' };
+  const SAY = { boot: 'Starting up', wait: 'Waiting its turn to start', hot: 'Shut down by heat', halt: 'Has no working memory', lost: 'Lost its data. Open the lid to fix it', restore: 'Restoring its backup' };
   DC.needs = (d) => {
     const u = unit(d); if (d.rack && d.on && DC.inlets(d).length && base.powered(d)) { if (!DC.powered(d)) return 'Needs a new power supply'; const say = SAY[u ? u.state : 'boot'] || (u.state === 'on' ? '' : 'Starting up'); if (say) return say; }
     return base.needs(d);
