@@ -1,0 +1,10 @@
+const test = require('node:test'), ok = require('node:assert'), S = require('../src/plant.js');
+const run = (i, rated, max) => { let h = 0, t = 0; while (t < max) { const r = S.breaker(h, i, rated, .1); h = r.h; t += .1; if (r.trip) return t; } return Infinity; };
+test('a breaker holds its rating and a small overload', () => { ok.equal(run(16, 16, 9999), Infinity); ok.equal(run(18, 16, 9999), Infinity); });
+test('bigger overloads trip sooner', () => { const a = run(21, 16, 999), b = run(30, 16, 999); ok.ok(a < 60 && b < a && b > 1, `${a} ${b}`); ok.ok(run(200, 16, 9) <= .2); });
+test('tripIn agrees with stepping', () => ok.ok(Math.abs(S.tripIn(0, 24, 16) - run(24, 16, 999)) < .3));
+const srv = (a, b) => ({ kw: .45, cords: [{ side: 'A', group: a }, { side: 'B', group: b }] });
+test('load splits over both feeds and all of it moves when one dies', () => { const l = [srv(0, 0), srv(1, 1)]; const f = S.flow(l); ok.ok(Math.abs(f.A.kw - .45) < 1e-9); const g = S.flow(l, (s) => s === 'A'); ok.equal(g.A.kw, 0); ok.ok(Math.abs(g.B.kw - .9) < 1e-9); });
+test('failover sees single-corded machines and overloaded groups', () => { ok.equal(S.failover([{ kw: 1, cords: [{ side: 'A', group: 0 }] }]).lost, 1); ok.ok(S.failover([srv(0, 0)]).ok); ok.ok(!S.failover(Array(9).fill(srv(0, 0))).ok); });
+test('gaps and a failed air handler both warm the inlets', () => { const a = S.air(17, 0, 1, 22), b = S.air(17, 10, 1, 22), c = S.air(17, 0, .5, 22); ok.ok(a.top < 24 && b.top > a.top + 1 && c.top > 32, [a.top, b.top, c.top].join()); });
+test('batteries last five minutes, and stop draining on generators', () => { let o = { t: 0, batt: 300, stuck: true }; for (let i = 0; i < 590; i++) S.outage(o, .1); ok.ok(!o.dead); for (let i = 0; i < 30; i++) S.outage(o, .1); ok.ok(o.dead); o = { t: 0, batt: 300 }; for (let i = 0; i < 900; i++) S.outage(o, .1); ok.ok(!o.dead && o.batt === 300); });
