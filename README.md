@@ -26,6 +26,8 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/radio.js`, `src/traffic.js` | radio and Wi-Fi, and real bytes cut into packets |
 | `src/network.js` | the network of this game: router, PoE switch, access points, settings, faults |
 | `src/scene-net.js`, `src/net-ui.js`, `css/network.css` | the Network screen: map, floor plan with waves, cards |
+| `src/story.js`, `src/story-ui.js`, `css/story.css` | "What went wrong": why an outage happened, and the card that shows it |
+| `src/rescue.js`, `src/rescue-ui.js` | the five-minute rescues, and the list and pointer for playing them |
 
 ## Adding to the game
 
@@ -53,7 +55,7 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 
 **Finding things**: `DC.focus(id)` goes to an object and frames it, `DC.screenRect(id)` gives its rectangle in CSS pixels. Ids are device, rack, fixture, `device:port` or `tile:x,y`.
 
-**Interface**: `DC.addTool`, `DC.addSheet`, `DC.addPanelPart(id => node)`, `DC.addSetting({name, label, about})`, `DC.say(text)`, `DC.el`, `DC.button`. Buttons in the page carry `data-act`, `data-dock` or `data-tool`.
+**Interface**: `DC.addTool`, `DC.addSheet`, `DC.addSheetPart(sheet, () => node or null)` to add to the end of someone else's sheet, `DC.addPanelPart(id => node)`, `DC.addSetting({name, label, about})`, `DC.say(text)`, `DC.el`, `DC.button`. Buttons in the page carry `data-act`, `data-dock` or `data-tool`.
 
 **Drawing** is Canvas 2D. Fill physical surfaces with `DC.paint.rect(c, material, x, y, w, h, {radius, tint, raise, seed})`, `DC.paint.path(c, material, path2d, bounds, {tint, raise})` and `DC.paint.shadow(c, x, y, w, h, {height})`, so textures and shading apply. Draw cables with `DC.paint.cable(c, trace, width, colour)`, where `trace(c)` begins and lays the centre line. Colours are in `DC.pal` and change with day and night. Machine faces are kept as sprites; call `DC.clearSprites()` if your change affects them.
 
@@ -81,6 +83,7 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 **A new machine** can say what is inside it with `parts: {disk, fan, dimm, psu, raid}` in `DC.addKind`.
 
 `node test/play-plant.js` breaks things and mends them in a real browser.
+
 ## The network
 
 `DC.net.now()` is the current network; `DC.net.ping(fromId, toId | 'router' | 'internet')` returns `{ok, ms, path}` or `{ok: false, why: {code, text, fix, at}}`. `DC.online(device)` means it can really reach the internet. Change things with `DC.net.setHost / setPort / setNet / setAp`, move access points and people with `DC.net.move(id, x, y)`, and use `DC.net.breakIt()` and `DC.net.mend()` for faults. Until a router is cabled to the carrier panel, the carrier's box runs one network with automatic addresses, so a first server just works. The rule `manualAddresses: true` makes servers start without an address.
@@ -88,3 +91,13 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 `DC.ether` is the one shared radio space and `DC.traffic` moves real bytes; both report through `DC.on('data', ({event, job, packet}) => {})`. `DC.netDevices()` lists `{id, name, x, y}` in metres, `DC.radioWalls()` all walls, and `DC.addRadioWalls(() => walls)` adds more. `DC.plan` is the storey around the room.
 
 Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, an access point uses one band at a time, and two cables between the same switches do no harm.
+
+## Outages and rescues
+
+**What went wrong.** `DC.story.chains()` returns `[{steps: [{text, after, at}], hurt, seconds, over, tip}]`, worst first. A chain has at most five steps and starts at the true first cause, worked out from how the room is wired, not from what happened first. Two separate faults give two chains. `DC.on('outage')` fires when customers or machines go down and `DC.on('outage-over')` when all is back. `DC.tellStory()` opens the card. A new `plant` event only needs a line in `src/story.js` if it can be a cause.
+
+**Rescues** are entries in `RESCUE.LIST`; the shape is at the top of `src/rescue.js`. `build()` sets up a room and breaks it with the normal rules, so any real repair counts. A rescue plays in its own save, and the player's own game is not touched. Best times are kept in the browser.
+
+**Dirty fibre.** A cable can have `dirt` from 0 to 1. From 0.5 on a fibre carries no light: `DC.unlit(cable)` says so, the network reports `nolight`, and `DC.act.clean(cableId)` cleans it.
+
+`node test/play-rescue.js` solves all three rescues by hand on a desktop and four phone sizes.

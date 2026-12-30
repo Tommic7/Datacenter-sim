@@ -52,7 +52,8 @@
     const panel = DC.panelFor;
     DC.panelFor = (id) => {
       const p = panel(id), d = id && DC.device(id); if (!p || !d) return p; const rules = DC.rules;
-      if (rules.detail === false) { p.node = null; p.facts = d.rack ? null : p.facts; }
+      if (rules.detail === false && DC.view.name !== 'network' && !d.floor) { // the network's own cards are where you set things, so they stay whole
+        p.node = null; p.facts = d.rack ? null : p.facts; }
       const i = p.buttons ? p.buttons.findIndex((b) => b.dataset && b.dataset.act === 'cable') : -1;
       if (i >= 0 && rules.technician) {
         const n = DC.wants(d).length, busy = DC.technicianFor(id), cost = rules.money ? `, ${DC.euro(n * rules.technician)}` : '';

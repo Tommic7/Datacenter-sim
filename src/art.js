@@ -59,7 +59,7 @@
       else { DC.inlets(d).forEach((n, i) => lamp(c, (i ? 112 : 34) - 6, h - U + 10, 1.5, n.from && DC.live(n.from) ? pal.live : pal.off)); links(c, d, t, on); }
     },
   });
-  const links = (c, d, t, on) => { DC.kind(d).ports.forEach((p, i) => { if (p.type === 'c14' || p.type === 'c13') return; const cable = DC.cableAt(`${d.id}:${p.id}`); if (!cable) return; const o = DC.owner(DC.other(cable, `${d.id}:${p.id}`)), up = on && o && (DC.running(o) || DC.kind(o).fixed); const s = DC.PORT[p.type]; lamp(c, p.x + s.w / 2, p.flip ? p.y - 2 : p.y + s.h + 1.8, 0.95, up ? (flicker(i + 3, t, 12) ? pal.live : '#1d6b4c') : pal.warn); }); };
+  const links = (c, d, t, on) => { DC.kind(d).ports.forEach((p, i) => { if (p.type === 'c14' || p.type === 'c13') return; const cable = DC.cableAt(`${d.id}:${p.id}`); if (!cable) return; const o = DC.owner(DC.other(cable, `${d.id}:${p.id}`)), up = on && o && !DC.unlit(cable) && (DC.running(o) || DC.kind(o).fixed); const s = DC.PORT[p.type]; lamp(c, p.x + s.w / 2, p.flip ? p.y - 2 : p.y + s.h + 1.8, 0.95, up ? (flicker(i + 3, t, 12) ? pal.live : '#1d6b4c') : pal.warn); }); };
   art.links = links;
   art.compute = server(false); art.storage = server(true);
   art.switch = {

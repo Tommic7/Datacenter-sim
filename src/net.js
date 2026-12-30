@@ -20,7 +20,7 @@ const NET = (() => {
   /* ---------- world ----------
      nodes  { id, kind: switch|router|host|ap|patch, name, up, vlan: the network its ports start in, wan: a router that is itself the outside line,
               down: () => what to do about it when it is not running }
-     links  { id, a: 'node:port', b, out, bad }
+     links  { id, a: 'node:port', b, out, bad, dark: a sentence when no light gets through }
      ifaces { id, node, name, ports: [refs] } and, for Wi-Fi devices, air: { ap, snr, rate } or null
      cfg    { nets: [{ id, name, ip, prefix, dhcp }], port: { ref: vlan|'trunk' }, host: { iface: { mode, ip, prefix, gw } } } */
   const INTERNET = 'internet';
@@ -30,7 +30,7 @@ const NET = (() => {
     const peer = (ref) => { const l = at.get(ref); return l && (l.a === ref ? l.b : l.a); };
     const net = (id) => w.cfg.nets.find((v) => v.id === id), router = w.nodes.find((n) => n.id === w.router) || w.nodes.find((n) => n.kind === 'router' && n.up) || w.nodes.find((n) => n.kind === 'router');
     const bridge = (n) => n && (n.kind === 'switch' || n.kind === 'router');
-    const live = (l) => l && !l.out && [l.a, l.b].every((r) => { const n = nOf(r); return n && n.up; });
+    const live = (l) => l && !l.out && !l.dark && [l.a, l.b].every((r) => { const n = nOf(r); return n && n.up; });
     function auto(ref) { const p = peer(ref), q = p && nOf(p); if (bridge(q)) return 'trunk'; if (q && q.kind === 'ap') return q.vlan || 30; return nOf(ref).vlan || 10; }
     const mode = (ref) => { const n = nOf(ref); if (!bridge(n)) return 'plain'; return w.cfg.port[ref] || auto(ref); };
     /* Send one frame out of a port. Returns the VLAN it is in on the far side, or null if it is dropped. */
@@ -84,7 +84,7 @@ const NET = (() => {
     }
 
     /* ---------- why something fails ---------- */
-    const nm = (i) => i.name, why = (code, text, fix, at) => ({ code, text, fix, at });
+    const nm = (i) => i.name, why = (code, text, fix, at) => ({ code, text, fix, at }), dim = (l) => why('nolight', l.dark, 'Clean its connectors, or run a new fibre.', { link: l.id });
     const off = (n, code) => { const tip = n.down && n.down(); return tip ? why(code, `${n.name} isn’t running.`, tip, { node: n.id }) : why(code, `${n.name} has no power.`, 'Check its power cords in the rack.', { node: n.id }); };
     function wiring(i) { // problems between a device and its first switch
       const n = node.get(i.node); if (n && !n.up) return off(n, 'off');
@@ -96,6 +96,7 @@ const NET = (() => {
       }
       const rs = (i.ports || []).filter((r) => at.get(r)); if (!rs.length) return why('nocable', `${nm(i)} has no network cable.`, 'Run a cable from its network port to a switch.', { node: i.node });
       if (rs.every((r) => at.get(r).out)) return why('unplugged', `The network cable on ${nm(i)} is unplugged.`, 'Seat the connector again.', { link: at.get(rs[0]).id });
+      if (rs.every((r) => at.get(r).out || at.get(r).dark)) return dim(at.get(rs.find((r) => at.get(r).dark)));
       const ok = rs.filter((r) => live(at.get(r))); if (!ok.length) { const s = nOf(peer(rs[0])); return off(s, 'swoff'); }
       if (!ok.some((r) => typeof mode(peer(r)) === 'number' || mode(peer(r)) === 'plain')) return why('trunk', `The switch port for ${nm(i)} is set to carry all networks. That is for cables between switches.`, 'Put the port in one network.', { port: peer(ok[0]) });
       return null;
@@ -104,7 +105,7 @@ const NET = (() => {
     function backbone(i, v) { // the device is wired, but its VLAN does not get as far as the router
       const seen = reach({ iface: i }); if (router && !net(v) && seen.has(router.id + '|' + v)) return why('noroute', `${router.name} doesn’t serve the network that ${nm(i)}’s port is in.`, router.wan ? 'Put the port back in the Servers network, or add your own router for more networks.' : 'Put the port in one of your networks.', { port: (i.ports || []).filter((r) => at.get(r)).map(peer)[0], iface: i.id });
       const sw = [...seen.values()].map((s) => node.get(s.node)).filter((n) => n && n.kind === 'switch');
-      for (const s of sw) for (const r of portsOf.get(s.id) || []) { const q = nOf(peer(r)); if (!bridge(q)) continue; if (live(at.get(r)) && [r, peer(r)].some((x) => mode(x) !== 'trunk')) return why('uplink', `The cable between ${s.name} and ${q.name} doesn’t carry the ${netName(v)} network.`, 'Set both ends of that cable to carry all networks.', { port: mode(r) !== 'trunk' ? r : peer(r) }); if (at.get(r).out) return why('unplugged', `The cable between ${s.name} and ${q.name} is unplugged.`, 'Seat the connector again.', { link: at.get(r).id }); }
+      for (const s of sw) for (const r of portsOf.get(s.id) || []) { const q = nOf(peer(r)); if (!bridge(q)) continue; if (live(at.get(r)) && [r, peer(r)].some((x) => mode(x) !== 'trunk')) return why('uplink', `The cable between ${s.name} and ${q.name} doesn’t carry the ${netName(v)} network.`, 'Set both ends of that cable to carry all networks.', { port: mode(r) !== 'trunk' ? r : peer(r) }); if (at.get(r).dark) return dim(at.get(r)); if (at.get(r).out) return why('unplugged', `The cable between ${s.name} and ${q.name} is unplugged.`, 'Seat the connector again.', { link: at.get(r).id }); }
       const s = sw[0]; return why('path', `${s ? s.name : nm(i)} has no cable to ${router ? router.name : 'the router'}.`, `Run a cable from ${s ? s.name : 'it'} to ${router ? router.name : 'the router'}.`, { node: s ? s.id : i.node });
     }
     const noRouter = () => !router ? why('norouter', 'There is no router in the rack, so separate networks can’t reach each other.', 'Mount a router and connect it to the switches.', {}) : off(router, 'off');
@@ -153,7 +154,7 @@ const NET = (() => {
     }
     function route(dst, dstIp, target) { // from the router onwards
       const start = [{ node: router.id }];
-      if (target === INTERNET) { const x = wan(); if (x) return { ok: 1, path: [...start, ...(x.link ? [{ node: x.node, link: x.link }] : []), { node: INTERNET, link: 'wan' }] }; return { why: why('nowan', `${router.name} has no line to the outside.`, 'Run a fibre from the router to the carrier panel.', { node: router.id }), path: start }; }
+      if (target === INTERNET) { const x = wan(); if (x) return { ok: 1, path: [...start, ...(x.link ? [{ node: x.node, link: x.link }] : []), { node: INTERNET, link: 'wan' }] }; const l = (portsOf.get(router.id) || []).filter((r) => (nOf(peer(r)) || {}).kind === 'patch').map((r) => at.get(r)).find((q) => q.dark); if (l) return { why: dim(l), path: start }; return { why: why('nowan', `${router.name} has no line to the outside.`, 'Run a fibre from the router to the carrier panel.', { node: router.id }), path: start }; }
       if (w.cfg.nets.some((n) => parse(n.ip) === dst)) return { ok: 1, path: start };
       const n = [...w.cfg.nets].sort((p, q) => q.prefix - p.prefix).find((x) => inNet(dst, parse(x.ip), x.prefix));
       if (!n) return { why: why('nonet', `${router.name} doesn’t know any network that contains ${dstIp}.`, target ? `Give ${nm(target)} an address inside one of your networks.` : 'Check the address.', target ? { iface: target.id } : {}), path: start };
