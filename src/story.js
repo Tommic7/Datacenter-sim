@@ -87,9 +87,9 @@
   /* ---------- which stopped machines a customer really needed ----------
      The last one to stop always counts. An earlier one counts if having it back now would have been enough. */
   function customerWhy(c) {
-    const off = Object.entries(M.downs).filter(([id]) => M.up[id]).map(([id, x]) => [x, M.up[id].gives]), half = c.both ? Object.entries(M.half).filter(([id, x]) => x.key && !M.downs[id]).map(([id, x]) => [x, M.up[id].gives, 1]) : [];
-    const all = [...off, ...half].filter(([, g]) => (c.compute && g.compute) || (c.storage && g.storage)).sort((a, b) => a[0].n - b[0].n); if (!all.length) return [];
-    const real = DC.capacity, back = ([, g, h]) => { DC.capacity = () => { const k = real(); if (!h) { k.compute += g.compute || 0; k.storage += g.storage || 0; } k.bothCompute += g.compute || 0; k.bothStorage += g.storage || 0; return k; }; try { return DC.serve()[c.id]; } finally { DC.capacity = real; } };
+    const off = Object.entries(M.downs).filter(([id]) => M.up[id]).map(([id, x]) => [x, M.up[id].gives]), half = DC.needsOf(c).includes('feeds') ? Object.entries(M.half).filter(([id, x]) => x.key && !M.downs[id]).map(([id, x]) => [x, M.up[id].gives, 1]) : [];
+    const all = [...off, ...half].filter(([, g]) => (c.compute && g.compute) || (c.storage && g.storage) || (c.gpu && g.gpu)).sort((a, b) => a[0].n - b[0].n); if (!all.length) return [];
+    const back = ([x]) => DC.pack({ alive: [x.at.id] }).ok[c.id]; // see deals.js
     const end = all.pop(); return [...all.filter((x) => end[0].t - x[0].t < 0.5 || back(x)).map((x) => x[0]), end[0]];
   }
 

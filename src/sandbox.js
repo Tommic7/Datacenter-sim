@@ -203,7 +203,7 @@
   DC.sandbox = { enter, exit, events: ev, get on() { return on; } };
 
   /* The mode picker owns the choice when it is there; until then Settings has a button. */
-  if (typeof MODE !== 'undefined') MODE.add('sandbox', { n: 'Sandbox', d: 'Build anything. No money, no clock, break things on purpose.', rules: { money: false, time: false, faultRate: 0, outages: false }, enter, exit });
+  if (typeof MODE !== 'undefined') MODE.add('sandbox', { n: 'Sandbox', d: 'Build anything. No money, no clock, break things on purpose.', rules: { money: false, locks: false, time: false, faultRate: 0, outages: false }, enter, exit });
   else {
     const go = (v) => { if (v) { DC.useSlot('sandbox'); enter(); } else { exit(); DC.useSlot('main'); DC.go(S().racks.length ? 'rack' : 'room', {}); DC.fit(null, true); } try { if (v) store.setItem(FLAG, '1'); else store.removeItem(FLAG); } catch { /* private window */ } DC.openSheet(null); };
     DC.addSetting({ render: () => el('div', { class: 'sand-mode' }, el('span', {}, 'Sandbox', el('small', {}, on ? 'Your own datacenter is waiting where you left it' : 'Build anything for free, break it on purpose, and play in the Lab')), button(on ? 'Leave' : 'Open', () => go(!on), { main: !on, id: 'sandbox' })) });

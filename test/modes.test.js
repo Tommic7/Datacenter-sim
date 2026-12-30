@@ -11,8 +11,8 @@ test('a mode added later is restored, and only overrides what it names', () => {
 });
 test('each mode keeps its own datacenter', () => {
   MODE.set('easy'); const cash = DC.state.cash; DC.act.order('blank'); const spent = DC.state.cash; assert.ok(spent < cash);
-  MODE.set('real'); assert.equal(DC.state.cash, MODE.rulesOf('real').startCash); assert.equal(DC.state.orders.length, 0);
-  MODE.set('easy'); assert.equal(DC.state.cash, spent); assert.equal(DC.state.orders.length, 1);
+  MODE.set('real'); assert.equal(DC.state.cash, MODE.rulesOf('real').startCash); assert.equal(DC.state.devices.filter((d) => d.kind === 'blank').length, 0);
+  MODE.set('easy'); assert.equal(DC.state.cash, spent); assert.equal(DC.state.devices.filter((d) => d.kind === 'blank').length, 1);
 });
 test('modes enter, exit and tweak without leaking', () => {
   const log = []; Object.assign(MODE.LIST.sandbox, { enter: (g) => log.push(g === DC ? 'in' : '?'), exit: () => log.push('out') });
@@ -24,11 +24,11 @@ test('easy: fitting two machines in any order brings both online, and one undo t
   assert.ok(DC.online(sw)); assert.ok(DC.online(sv)); assert.ok(DC.redundant(sv));
   DC.undo(); assert.equal(find('switch').rack, null); assert.equal(find('compute').rack, rack().id); DC.undo(); assert.equal(find('compute').rack, null); assert.equal(DC.state.cables.length, 0);
 });
-test('realistic: nothing cables itself; a technician does it cable by cable and is paid', () => {
+test('realistic: nothing cables itself; a technician does it at once and is paid per cable', () => {
   MODE.set('real'); DC.newGame(); DC.setRules({ ...MODE.rules, customers: false }); const sw = find('switch'), sv = find('compute');
   for (const d of [sw, sv]) DC.act.mount(d.id, rack().id); assert.equal(DC.state.cables.length, 0);
-  const cash = DC.state.cash; assert.deepEqual(DC.act.technician(sw.id), { ok: true, count: 2 }); assert.equal(DC.act.technician(sw.id).ok, false); assert.ok(DC.act.technician(sv.id).ok);
-  run(.7); assert.equal(DC.state.cables.length, 1); run(6); assert.equal(DC.wants(sw).length + DC.wants(sv).length, 0); assert.equal(DC.technicianFor(sv.id), false); assert.ok(cash - DC.state.cash > 5 * 30);
+  const cash = DC.state.cash; assert.deepEqual(DC.act.technician(sw.id), { ok: true, count: 2, why: '' }); assert.equal(DC.act.technician(sw.id).ok, false); assert.ok(DC.act.technician(sv.id).ok);
+  assert.equal(DC.wants(sw).length + DC.wants(sv).length, 0); assert.ok(cash - DC.state.cash > 5 * 30);
 });
 test('realistic: a full rack warns that one feed cannot carry it, and then it trips', () => {
   MODE.set('real'); DC.newGame(); DC.setRules({ ...MODE.rules, money: false, customers: false }); const all = [find('switch'), find('compute')];

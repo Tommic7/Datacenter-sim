@@ -17,27 +17,16 @@
   const mount = DC.act.mount;
   DC.act.mount = (id, ...rest) => { const r = mount(id, ...rest); if (r.ok && DC.rules.autoCable) DC.wireAll(); return r; };
 
-  /* ---------- realistic: a technician runs one cable every half hour, and charges for it ---------- */
-  const HALF_HOUR = 0.5; let jobs = [];
-  DC.persist('technician', { save: () => jobs, load: (j) => { jobs = Array.isArray(j) ? j : []; } });
-  DC.technicianFor = (id) => jobs.some((j) => j.id === id);
+  /* ---------- realistic: a technician cables a whole machine at once, for a price per cable ---------- */
   DC.act.technician = (id) => {
-    const d = DC.device(id), n = d ? DC.wants(d).length : 0; if (!n) return { ok: false, why: 'Everything is already connected.' };
-    if (DC.technicianFor(id)) return { ok: false, why: 'A technician is already working on it.' };
-    jobs.push({ id, left: HALF_HOUR }); DC.changed('technician'); return { ok: true, count: n };
-  };
-  DC.on('tick', ({ hours }) => {
-    const j = jobs[0]; if (!j || (j.left -= hours) > 0) return; const d = DC.device(j.id), price = DC.rules.money ? DC.rules.technician : 0; let why = '';
-    const stop = () => { jobs.shift(); DC.changed('technician'); if (why) DC.emit('technician', { device: d, why }); };
-    if (!d || !d.rack) return stop();
+    const d = DC.device(id), n = d ? DC.wants(d).length : 0, price = DC.rules.money ? DC.rules.technician : 0; if (!n) return { ok: false, why: 'Everything is already connected.' };
+    let done = 0, why = '';
     for (const ref of DC.wants(d)) {
-      const to = DC.findPort(ref); if (!to) { why = 'no matching port is free'; continue; }
-      if (S().cash < price + 30 && DC.rules.money) { why = 'you are out of money'; break; }
-      const r = DC.act.connect(ref, to); quietly(r.ok ? 1 : 0); if (!r.ok) { why = r.why; continue; }
-      r.cable.tidy = true; S().cash -= price; S().ledger.bought += price; j.left = HALF_HOUR; if (!DC.wants(d).length) { why = ''; stop(); DC.emit('technician', { device: d }); } return;
+      const to = DC.findPort(ref); if (!to) { why = 'No matching port is free.'; continue; } if (price && S().cash < price + 30) { why = 'You are out of money.'; break; }
+      const r = DC.act.connect(ref, to); if (!r.ok) { why = r.why; continue; } if (done++) quietly(1); r.cable.tidy = true; S().cash -= price; S().ledger.bought += price;
     }
-    stop();
-  });
+    if (done) DC.changed('technician'); return done ? { ok: true, count: done, why } : { ok: false, why };
+  };
 
   /* ---------- realistic: what this rack does if one feed goes away ---------- */
   DC.withoutFeed = (rackId, side) => {
@@ -48,7 +37,6 @@
 
   if (typeof document === 'undefined') return;
   DC.on('ready', () => {
-    DC.on('technician', ({ device, why }) => { if (device) DC.say(why ? `The technician stopped at ${device.name}: ${why}.` : `${device.name} is cabled.`); });
     const panel = DC.panelFor;
     DC.panelFor = (id) => {
       const p = panel(id), d = id && DC.device(id); if (!p || !d) return p; const rules = DC.rules;
@@ -56,8 +44,8 @@
         p.node = null; p.facts = d.rack ? null : p.facts; }
       const i = p.buttons ? p.buttons.findIndex((b) => b.dataset && b.dataset.act === 'cable') : -1;
       if (i >= 0 && rules.technician) {
-        const n = DC.wants(d).length, busy = DC.technicianFor(id), cost = rules.money ? `, ${DC.euro(n * rules.technician)}` : '';
-        p.buttons[i] = DC.button(busy ? 'Technician at work' : `Send a technician${cost}`, () => { const r = DC.act.technician(id); DC.say(r.ok ? (S().speed ? 'A technician is on it, half an hour per cable.' : 'A technician will start when the clock runs.') : r.why); }, { id: 'technician', disabled: busy });
+        const n = DC.wants(d).length, cost = rules.money ? `, ${DC.euro(n * rules.technician)}` : '';
+        p.buttons[i] = DC.button(`Let a technician cable it${cost}`, () => { const r = DC.act.technician(id); DC.say(r.ok && !r.why ? `${r.count} cable${r.count > 1 ? 's' : ''} connected.` : r.why); }, { id: 'technician' });
       }
       return p;
     };

@@ -13,13 +13,15 @@
   const BASE = {
     money: true,        // false: nothing costs anything
     customers: true,    // false: no offers and no contracts
-    delivery: 6,        // game hours between order and arrival, 0 for at once
+    delivery: 0,        // game hours between order and arrival, 0 for at once
     hoursPerSecond: 1,  // game hours per real second at speed 1
     energyPrice: 0.28,  // euro per kWh
     income: 1,          // multiplies what customers pay
     startCash: 24000,
-    offerEvery: 60,     // game hours between new offers
-    graceHours: 72,     // how long a customer accepts being offline before leaving
+    offers: true,       // false: nobody new asks for anything
+    locks: false,       // true: some gear and rules open only after something is proved, see proofs.js
+    deadline: 1,        // multiplies the days agreed for a job, Infinity for no date
+    graceHours: 120,    // how long a customer accepts being offline before leaving
     rhythm: true,       // customers are busier at some hours than others; false: machines work at a fixed 55%
     tugOut: true,       // pulling hard on a cable takes its plug out; false: it only tightens
     breakerWatts: 3680, // one 16 A strip at 230 V
@@ -33,7 +35,7 @@
   DC.fresh = () => ({
     v: DC.VERSION, next: 1, hours: 0, cash: DC.rules.startCash, speed: 1,
     racks: [], devices: [], cables: [], orders: [], contracts: [], offers: [], vents: {},
-    feeds: { A: { up: true }, B: { up: true } }, ledger: { income: 0, energy: 0, bought: 0 }, offerIn: 0,
+    feeds: { A: { up: true }, B: { up: true } }, ledger: { income: 0, energy: 0, bought: 0 },
   });
   DC.state = DC.fresh();
   DC.id = (prefix) => prefix + DC.state.next++;

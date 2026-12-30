@@ -8,8 +8,8 @@
   const PRICE = { disk: 180, fan: 35, psu: 210, dimm: 140 };
 
   DC.addKind('gpu', {
-    name: 'GPU server', about: 'Four graphics processors for heavy maths. Fast and well paid, but it draws as much power as four normal servers.',
-    u: 2, price: 11800, idle: 260, max: 1450, kg: 34, gives: { compute: 40 }, drives: 2,
+    name: 'GPU server', about: 'Four graphics cards for heavy maths. Well paid, but it draws as much power as four normal servers.',
+    u: 2, price: 11800, idle: 260, max: 1450, kg: 34, gives: { compute: 16, gpu: 4 }, drives: 2,
     ports: [
       { id: 'psu1', type: 'c14', x: 34, y: 56, label: 'power supply 1' }, { id: 'psu2', type: 'c14', x: 112, y: 56, label: 'power supply 2' },
       { id: 'mgmt', type: 'rj45', x: 186, y: 69, label: 'management port' }, { id: 'eth1', type: 'rj45', x: 232, y: 69, label: 'network port 1' }, { id: 'eth2', type: 'rj45', x: 250, y: 69, label: 'network port 2' },

@@ -15,7 +15,7 @@ test('a power cut is followed back to the grid through generators and batteries'
   const t = told(); assert.equal(t[0], 'The grid failed.'); assert.equal(t[1], '2 generators did not start.'); assert.match(t[2], /batteries ran out/); assert.match(t[3], /went dark/); assert.equal(t[4], 'The school went offline.');
 });
 test('losing one feed overloads the other: the chain starts at the feed, not at the breaker', () => {
-  const { r } = base({ breakerWatts: 2300 }); DC.busy = () => 1; for (let i = 0; i < 2; i++) { const d = DC.place.device('gpu', { rack: r.id, slot: 6 + i * 2 }); ok(DC.act.cableUp(d.id)); DC.act.power(d.id, true); } run(20); rent('A game studio', 80); assert.equal(story.any, false);
+  const { r } = base({ breakerWatts: 2300 }); DC.busy = () => 1; for (let i = 0; i < 2; i++) { const d = DC.place.device('gpu', { rack: r.id, slot: 6 + i * 2 }); ok(DC.act.cableUp(d.id)); DC.act.power(d.id, true); } run(20); rent('A game studio', 40); assert.equal(story.any, false);
   fault('ups').start('B'); run(40); const t = told(); DC.busy = () => 0.55; assert.match(t[0], /battery unit on feed B failed/); assert.match(t[1], /Breaker A in Rack A opened. It carried 1\d A and is made for 10/); assert.match(t[2], /went dark/); assert.equal(t.at(-1), 'A game studio went offline.');
 });
 test('two faults at once: the one that did it is named, the other is left out', () => {

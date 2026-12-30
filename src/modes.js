@@ -7,13 +7,15 @@ const MODE = (function (root) {
   /* realistic values; other modes override some of them. Anything core.js has a rule for can be set here too */
   const BASE = {
     // money and customers (core.js)
-    delivery: 24,        // hours
+    delivery: 0,         // hours. Nobody enjoys waiting for a van
     startCash: 18000,    // GUESS
-    graceHours: 72,      // GUESS: long enough to boot a machine or wait for a spare part
+    graceHours: 120,     // GUESS: how long a customer puts up with being offline
+    locks: true,         // some gear opens once something is on your record, see proofs.js
+    deadline: 1,         // multiplies the days agreed for a job
     breakerWatts: 2300,  // a 10 A strip, common in small rooms
     // the simulation (plant.js)
     speed: 5,            // GUESS: heat, batteries and booting run this many times faster than life
-    boot: 60,            // seconds a machine takes to start, divided by speed
+    boot: 25,            // seconds a machine takes to start, divided by speed
     breakers: true, heat: true, throttle: true, batteryMinutes: 5,
     outages: 1,          // grid failures per hour of play
     genFail: .15,        // GUESS: chance that one generator does not start in a blackout
@@ -23,14 +25,14 @@ const MODE = (function (root) {
     rhythm: true,        // customers are busier at some hours
     // the interface
     autoCable: false,    // a mounted machine is cabled and switched on at once
-    technician: 30,      // euro per cable, 0 = cabling help is free and instant
+    technician: 30,      // euro per cable, 0 = cabling help is free
     oneStep: false,      // a repair takes one press
     detail: true,        // show watts, port lists and what a feed failure would do
     money: true, customers: true, time: true,
   };
   const LIST = {
-    easy: { n: 'Easy', d: 'Machines cable themselves and switch on. Breakers never trip and customers never leave.', rules: { delivery: 1, boot: 5, tugOut: false, startCash: 40000, graceHours: Infinity, breakerWatts: Infinity, breakers: false, throttle: false, batteryMinutes: 15, outages: 0, genFail: 0, faultRate: .4, maxFaults: 1, spares: false, warnEarly: true, autoCable: true, technician: 0, oneStep: true, detail: false } },
-    real: { n: 'Realistic', d: 'Overload a strip and its breaker opens. Deliveries take a day. Run every cable yourself, or pay a technician.', rules: {} },
+    easy: { n: 'Easy', d: 'Machines cable themselves and switch on. Breakers never trip, and customers never leave.', rules: { deadline: Infinity, boot: 5, tugOut: false, startCash: 40000, graceHours: Infinity, breakerWatts: Infinity, breakers: false, throttle: false, batteryMinutes: 15, outages: 0, genFail: 0, faultRate: .4, maxFaults: 1, spares: false, warnEarly: true, autoCable: true, technician: 0, oneStep: true, detail: false } },
+    real: { n: 'Realistic', d: 'Overload a strip and its breaker opens. Work has to be ready on the agreed day. Run every cable yourself, or pay a technician.', rules: {} },
   };
   const store = (v) => { try { if (v) root.localStorage.setItem(KEY, v); return root.localStorage.getItem(KEY); } catch { return null; } };
   let id = LIST[store()] ? store() : null, dlg;

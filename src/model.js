@@ -168,8 +168,6 @@
     },
     reset(id) { const d = DC.device(id); DC.mark(); d.tripped = false; DC.changed('power'); return yes(); },
     vent(x, y) { DC.mark(); const k = `${x},${y}`; if (S().vents[k]) delete S().vents[k]; else S().vents[k] = 1; DC.changed('floor'); return yes({ open: !!S().vents[k] }); },
-    accept(id) { const o = S().offers.find((x) => x.id === id); if (!o) return no('That offer has gone.'); DC.mark(); S().offers = S().offers.filter((x) => x !== o); S().contracts.push({ ...o, down: 0, since: S().hours }); DC.changed('contract'); return yes(); },
-    decline(id) { DC.mark(); S().offers = S().offers.filter((x) => x.id !== id); DC.changed('contract'); return yes(); },
   };
 
   /* ---------- find the port a careful technician would pick ---------- */
@@ -206,24 +204,7 @@
     S().orders = S().orders.filter((o) => o.hours > 0);
     for (const o of here) { const d = DC.place.device(o.kind); DC.emit('delivered', d); }
   }
-  const WHO = [['A bakery’s web shop', 4, 0, 0], ['The village school', 6, 0, 0], ['A podcast archive', 0, 80, 0], ['A dentist’s booking system', 4, 20, 1], ['A wedding photographer', 0, 60, 0], ['A bus timetable app', 8, 0, 1], ['A small game studio', 16, 40, 0], ['The town library', 4, 100, 0], ['A weather station network', 8, 60, 1], ['A ticket seller', 24, 0, 1], ['A regional hospital', 24, 160, 1], ['A film editor', 8, 240, 0]];
-  const offer = (n) => {
-    const [who, compute, storage, both] = WHO[n % WHO.length];
-    return { id: DC.id('k'), who, compute, storage, both: !!both, pays: Math.round((compute * 105 + storage * 5.5) * (both ? 1.35 : 1) / 10) * 10, left: 240 };
-  };
-  DC.capacity = () => {
-    const have = { compute: 0, storage: 0, bothCompute: 0, bothStorage: 0 };
-    for (const d of S().devices) { const g = DC.kind(d).gives; if (!(g.compute || g.storage) || !DC.online(d)) continue; have.compute += g.compute || 0; have.storage += g.storage || 0; if (DC.redundant(d)) { have.bothCompute += g.compute || 0; have.bothStorage += g.storage || 0; } }
-    return have;
-  };
-  DC.serve = () => { // customers who need two feeds go first, then the longest-standing
-    const h = DC.capacity(), out = {};
-    for (const c of [...S().contracts].sort((a, b) => b.both - a.both)) {
-      const ok = c.compute <= (c.both ? h.bothCompute : h.compute) && c.storage <= (c.both ? h.bothStorage : h.storage); out[c.id] = ok;
-      if (ok) { h.compute -= c.compute; h.storage -= c.storage; h.bothCompute = Math.min(h.bothCompute - (c.both ? c.compute : 0), h.compute); h.bothStorage = Math.min(h.bothStorage - (c.both ? c.storage : 0), h.storage); }
-    }
-    return out;
-  };
+  // who the customers are is in clients.js; who fits where, signing and leaving is in deals.js
   const MONTH = DC.MONTH = 720;
   DC.monthly = () => { const ok = DC.serve(), pay = S().contracts.reduce((n, c) => n + (ok[c.id] ? c.pays * DC.rules.income : 0), 0); return { income: pay, energy: DC.totalWatts() / 1000 * MONTH * DC.rules.energyPrice }; };
 
@@ -231,13 +212,6 @@
     const s = S(); s.hours += hours; deliver(hours);
     if (DC.rules.instantTrip) for (const [id, w] of Object.entries(DC.loads())) if (w > DC.rules.breakerWatts) { DC.device(id).tripped = true; DC.changed('power'); DC.emit('tripped', DC.device(id)); }
     if (DC.rules.money) { const m = DC.monthly(), i = m.income * hours / MONTH, e = m.energy * hours / MONTH; s.cash += i - e; s.ledger.income += i; s.ledger.energy += e; }
-    if (!DC.rules.customers) return;
-    const ok = DC.serve();
-    for (const c of [...s.contracts]) {
-      if (ok[c.id]) { c.served = true; c.down = 0; } else if (c.served) { c.down += hours; if (c.down > DC.rules.graceHours) { s.contracts = s.contracts.filter((x) => x !== c); DC.changed('contract'); DC.emit('left', c); } }
-    }
-    const before = s.offers.length; s.offers = s.offers.filter((o) => (o.left -= hours) > 0); if (before !== s.offers.length) DC.changed('contract');
-    if ((s.offerIn -= hours) <= 0 && s.offers.length < 3) { s.offerIn = DC.rules.offerEvery; const busy = new Set([...s.offers, ...s.contracts].map((o) => o.who)); s.offerN = s.offerN || 0; for (let i = 0; i < WHO.length; i++) { const o = offer(s.offerN++); if (!busy.has(o.who)) { s.offers.push(o); DC.changed('contract'); DC.emit('offer', o); break; } } }
   });
 
   /* ---------- the first morning ---------- */
@@ -246,6 +220,7 @@
     DC.place.device('carrier', { rack: r.id, slot: 0, name: 'Carrier panel', on: true });
     DC.place.device('switch', { name: 'Switch 1' }); DC.place.device('compute', { name: 'Compute server 1' });
     S().vents = { '5,6': 1, '6,6': 1 };
-    if (DC.rules.customers) S().offers.push(offer(0)), S().offerN = 1, S().offerIn = DC.rules.offerEvery;
+    if (DC.career) DC.career.refill();
   };
+  if (typeof module !== 'undefined') { require('./clients.js'); require('./deals.js'); }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -6,7 +6,7 @@
 const RESCUE = (function (root) {
   'use strict';
   const DC = root.DC, G = DC.plant, S = () => DC.state;
-  const rules = () => ({ ...(typeof MODE === 'undefined' ? {} : { detail: MODE.rules.detail }), delivery: 24, income: 0, energyPrice: 0, startCash: 400, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 2300, speed: 5, boot: 60, breakers: true, heat: true, throttle: true, outages: 0, genFail: 0, faultRate: 0, maxFaults: 0, spares: true, autoRepair: false, warnEarly: false, autoCable: false, technician: 0, oneStep: false, rhythm: false, tugOut: false, money: true, customers: true, time: true });
+  const rules = () => ({ ...(typeof MODE === 'undefined' ? {} : { detail: MODE.rules.detail }), delivery: 0, offers: false, income: 0, energyPrice: 0, startCash: 400, graceHours: Infinity, breakerWatts: 2300, speed: 5, boot: 60, breakers: true, heat: true, throttle: true, outages: 0, genFail: 0, faultRate: 0, maxFaults: 0, spares: true, autoRepair: false, warnEarly: false, autoCable: false, technician: 0, oneStep: false, rhythm: false, tugOut: false, money: true, customers: true, time: true });
 
   /* ---------- setting the scene ---------- */
   const must = (r) => { if (!r.ok) throw new Error(r.why); return r; }, rack = () => S().racks[0];
@@ -37,7 +37,7 @@ const RESCUE = (function (root) {
       build() {
         const sw = put('switch', 'Switch', 2, ['B']); wire(`${sw.id}:up1`, `${S().devices.find((d) => d.kind === 'carrier').id}:line1`); DC.setRules({ ...rules(), breakers: false });
         const gpus = [0, 1, 2, 3].map((i) => { const d = put('gpu', `Render server ${i + 1}`, 4 + i * 3, ['A']); wire(`${d.id}:eth1`, `${sw.id}:p${i * 2 + 1}`); return d; });
-        rent('A film studio', 160); run(16); DC.setRules(rules()); for (let i = 0; i < 60 && !DC.strip(rack().id, 'A').tripped; i++) run(1); run(22); // cool enough to reset, so the quick fix works for a few seconds
+        rent('A film studio', 64); run(16); DC.setRules(rules()); for (let i = 0; i < 60 && !DC.strip(rack().id, 'A').tripped; i++) run(1); run(22); // cool enough to reset, so the quick fix works for a few seconds
         return { strip: DC.strip(rack().id, 'A').id, rack: rack().id, sw: sw.id, servers: gpus.map((d) => d.id), need: [sw.id, ...gpus.map((d) => d.id)] };
       },
       /* running, and neither strip on its way to opening again */
@@ -83,7 +83,7 @@ const RESCUE = (function (root) {
 
   /* Build one in the current save slot. The caller has already put the player's own game away. */
   function build(id) {
-    const m = LIST.find((x) => x.id === id); DC.setRules(rules()); DC.newGame(); for (const d of DC.loose()) DC.place.remove(d.id); Object.assign(S(), { offers: [], offerIn: 1e9 });
+    const m = LIST.find((x) => x.id === id); DC.setRules(rules()); DC.newGame(); for (const d of DC.loose()) DC.place.remove(d.id); Object.assign(S(), { offers: [] });
     const at = m.build(); for (const c of S().cables) c.tidy = true; S().cash = DC.rules.startCash; S().hours = 9; DC.changed('new'); DC.forget(); return { ...m, at };
   }
   const whole = (m) => m.at.need.every((id) => DC.device(id) && DC.device(id).rack);

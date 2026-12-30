@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const DC = window.DC, view = DC.view, U = DC.U, phone = () => view.phone || DC.sideways(), scene = () => DC.scenes.rack;
-  const RULES = { ...MODE.rulesOf('real'), delivery: 2, startCash: 24000, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 3680, boot: 15, rhythm: false, outages: 0, faultRate: 0, maxFaults: 0, breakers: false, technician: 0 };
+  const RULES = { ...MODE.rulesOf('real'), locks: false, deadline: Infinity, startCash: 24000, graceHours: Infinity, breakerWatts: 3680, boot: 15, rhythm: false, outages: 0, faultRate: 0, maxFaults: 0, breakers: false, technician: 0 };
   let running = false;
 
   /* with plant.js in the game a feed fails through its battery unit, because the plant decides which feeds are up */
@@ -73,6 +73,6 @@
     if (running) COACH.stop(); if (MODE.chosen) MODE.end(); DC.save(); running = true; moved = 0; DC.setRules(RULES); DC.slot = 'tutorial'; DC.newGame(); COACH.start(STEPS(), leave);
   };
   function leave(finished) { running = false; MODE.apply(); DC.slot = MODE.id; if (!DC.load()) DC.newGame(); MODE.home(); if (MODE.chosen) MODE.begin(); MODE.pick(finished); }
-  DC.on('frame', () => { if (!running) return; if (!view.framed) moved = 1; for (const o of DC.state.offers) o.left = 240; }); // offers wait for slow readers
+  DC.on('frame', () => { if (!running) return; if (!view.framed) moved = 1; });
   MODE.ontutorial = play; DC.tutorial = { play, get on() { return running; } };
 })();
