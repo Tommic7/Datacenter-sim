@@ -20,6 +20,8 @@
     startCash: 24000,
     offerEvery: 60,     // game hours between new offers
     graceHours: 24,     // how long a customer accepts being offline before leaving
+    rhythm: true,       // customers are busier at some hours than others; false: machines work at a fixed 55%
+    tugOut: true,       // pulling hard on a cable takes its plug out; false: it only tightens
     breakerWatts: 3680, // one 16 A strip at 230 V
   };
   DC.rules = { ...BASE };
@@ -73,7 +75,11 @@
   const store = () => { try { return root.localStorage; } catch { return null; } };
   DC.save = () => { try { store().setItem(key(), JSON.stringify(DC.serialise())); return true; } catch { return false; } };
   DC.load = () => {
-    try { const raw = store().getItem(key()); if (!raw) return false; DC.restore(JSON.parse(raw)); DC.forget(); return true; } catch { return false; }
+    let raw = null;
+    try { raw = store().getItem(key()); if (!raw) return false; DC.restore(JSON.parse(raw)); DC.forget(); return true; } catch {
+      if (raw) { DC.unreadable = true; try { store().setItem(key() + '.unreadable', raw); } catch { /* full or private */ } } // the caller starts a new game over this save, so keep a copy
+      return false;
+    }
   };
   DC.useSlot = (name) => { DC.save(); DC.slot = name; if (!DC.load()) DC.newGame(); };
   DC.newGame = () => {

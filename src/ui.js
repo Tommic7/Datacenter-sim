@@ -27,7 +27,7 @@
 
   /* ---------- dock and tools ---------- */
   function drawDock() {
-    const d = $('#dock'); if (!d) return; d.replaceChildren(...dockOrder.filter((n) => DC.scenes[n] || sheets[n]).concat(Object.keys(DC.scenes).filter((n) => !dockOrder.includes(n))).map((n) => { const sc = DC.scenes[n], sh = sheets[n], on = sh ? open === n : !open && view.name === n, badge = (sh || sc).badge && (sh || sc).badge(); return el('button', { 'aria-pressed': String(on), 'data-dock': n, onclick: () => { if (sh) DC.openSheet(on ? null : n); else { const same = view.name === n; DC.openSheet(null); DC.select(null); DC.go(n); if (same) DC.fit(); } } }, icon(sc && sc.icon ? sc.icon : n), el('span', {}, (sh || sc).label), badge ? el('b', {}, String(badge)) : null); }));
+    const d = $('#dock'); if (!d) return; d.replaceChildren(...dockOrder.filter((n) => DC.scenes[n] || sheets[n]).concat(Object.keys(DC.scenes).filter((n) => !dockOrder.includes(n) && DC.scenes[n].dock !== false)).map((n) => { const sc = DC.scenes[n], sh = sheets[n], on = open === n || (!open && (view.name === n || (DC.scenes[view.name] || {}).parent === n)), badge = (sh || sc).badge && (sh || sc).badge(); return el('button', { 'aria-pressed': String(on), 'data-dock': n, onclick: () => { if (sh) DC.openSheet(open === n ? null : n); else { const same = view.name === n; DC.openSheet(null); DC.select(null); DC.go(n); if (same) DC.fit(); } } }, icon(sc && sc.icon ? sc.icon : n), el('span', {}, (sh || sc).label), badge ? el('b', {}, String(badge)) : null); }));
   }
   function drawTools() {
     const t = $('#tools'); if (!t) return; const list = tools.filter((x) => !x.scenes || x.scenes.includes(view.name));
@@ -38,9 +38,20 @@
   /* ---------- status line ---------- */
   const SPEEDS = [[0, 'Pause'], [1, '1×'], [3, '3×'], [8, '8×']];
   function drawStatus() {
-    const s = DC.state, day = Math.floor(s.hours / 24), m = Math.floor(day / 30) + 1; $('#cash').textContent = DC.rules.money ? DC.euro(s.cash) : 'Free build'; $('#cash').classList.toggle('low', DC.rules.money && s.cash < 0);
+    const s = DC.state, day = Math.floor((s.hours + (R() ? 8 : 0)) / 24), m = Math.floor(day / 30) + 1; $('#cash').textContent = DC.rules.money ? DC.euro(s.cash) : 'Free build'; $('#cash').classList.toggle('low', DC.rules.money && s.cash < 0);
     $('#date').textContent = `Month ${m}, day ${(day % 30) + 1}`; for (const b of $('#speed').children) b.setAttribute('aria-pressed', String(+b.dataset.speed === s.speed));
   }
+
+  /* ---------- when customers are busy ---------- */
+  const R = () => DC.rhythm && DC.rhythm.on() && DC.rhythm;
+  function curve(values, max, o = {}) { // a day from midnight to midnight, with a line at the present
+    const w = o.w || 132, h = o.h || 30, n = values.length - 1, y = (v) => (h - 1 - (v / max) * (h - 4)).toFixed(1), pts = values.map((v, i) => `${((i / n) * w).toFixed(1)},${y(v)}`).join(' '), x = (DC.rhythm.clock() / 24) * w, b = el('div', { class: 'curve', role: 'img', 'aria-label': o.label });
+    b.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:${h}px"><polygon points="0,${h} ${pts} ${w},${h}"/><polyline points="${pts}"/><line x1="${x}" x2="${x}" y1="0" y2="${h}"/></svg>`; return b;
+  }
+  const busiest = (who) => { const at = DC.rhythm.peak(who); return at == null ? 'Busy all day' : `Busiest around ${DC.rhythm.time(at)}`; };
+  const levels = (who) => Array.from({ length: 49 }, (_, i) => DC.rhythm.level(who, i / 2 - 8 + 24 * Math.floor((DC.state.hours + 8) / 24)));
+  const whoCurve = (who) => (R() ? el('div', { class: 'habit' }, curve(levels(who), 1, { label: busiest(who) }), el('small', {}, busiest(who))) : null);
+  function today() { const r = R(); if (!r || !DC.state.contracts.length) return null; const d = r.day(), top = Math.max(...d); return el('div', { class: 'today' }, el('h3', {}, 'Power through the day'), curve(d, top, { w: 600, h: 64, label: `Peak ${DC.watts(top)}` }), el('p', {}, `It is ${r.time(Math.floor(r.clock()))}. The peak is ${DC.watts(top)}, around ${r.time(d.indexOf(top) / 2 % 24)}.`)); }
 
   /* ---------- the one-line hint; the tutorial may replace DC.hint ---------- */
   DC.hint = () => {
@@ -74,7 +85,7 @@
     const wants = DC.wants(d); if (wants.length) B.push(button('Cable it up', () => { const q = DC.act.cableUp(id); did(q, q.ok ? `${q.count} cable${q.count > 1 ? 's' : ''} connected.` : ''); }, { main: true, id: 'cable' }));
     if (k.max) B.push(button(d.on ? 'Switch off' : 'Switch on', () => did(DC.act.power(id, !d.on)), { main: !wants.length && !d.on, id: 'power' }));
     if (!k.fixed) B.push(button('Take out', () => { if (did(DC.act.unmount(id))) DC.fit(); }, { quiet: true }));
-    const need = DC.needs(d), full = need.startsWith('Works'); return { title: d.name, status: !DC.inlets(d).length ? null : { text: need || (k.passes ? 'Online' : 'Online, on both feeds'), good: !need || full }, text: k.max ? null : k.about, facts: [k.max && ['Drawing', DC.watts(DC.draw(d))]], node: portList(d), buttons: B };
+    const need = DC.needs(d), full = need.startsWith('Works'); return { title: d.name, status: !DC.inlets(d).length ? null : { text: need || (k.passes ? 'Online' : 'Online, on both feeds'), good: !need || full }, text: k.max ? null : k.about, facts: [k.max && ['Drawing', DC.watts(DC.draw(d))], R() && (k.gives.compute || k.gives.storage) && DC.running(d) && ['Working at', `${Math.round(DC.busy(d) * 100)}%`], R() && (DC.rhythm.allot().on[id] || []).length && ['Runs', [...new Set(DC.rhythm.allot().on[id].map((x) => x.c.who))].join(', ')]], node: portList(d), buttons: B };
   }
   DC.panelFor = panelFor;
   let shown = ''; function drawPanel() {
@@ -84,7 +95,7 @@
     box.replaceChildren(el('header', {}, el('h2', {}, p.title), id ? el('button', { class: 'x', 'aria-label': 'Close', onclick: () => DC.select(null) }, icon('close')) : ''), el('div', { class: 'body' }, p.status ? el('p', { class: 'status' + (p.status.good ? ' good' : '') }, p.status.text) : null, p.text ? el('p', {}, p.text) : null, p.facts && p.facts.filter(Boolean).length ? facts(p.facts) : null, p.node || null, ...extra), p.buttons && p.buttons.length ? el('footer', {}, p.buttons) : '');
     if (was) { const l = box.querySelector('.ports'); if (l) l.scrollTop = was; } if (focus >= 0) { const b = box.querySelectorAll('button')[focus]; if (b) b.focus({ preventScroll: true }); } inset();
   }
-  function inset() { const phone = window.innerWidth < 760, card = $('#card'), H = window.innerHeight, dock = $('#dock').getBoundingClientRect(), top = $('#top').getBoundingClientRect(), hint = $('#hint'); const tl = $('#tools').getBoundingClientRect(), b = card.hidden ? H - (tl.height ? tl.top - 4 : dock.top) : H - card.getBoundingClientRect().top; DC.setInset(phone ? { t: (hint.hidden ? top.bottom : hint.getBoundingClientRect().bottom) + 4, r: 0, b: b + 4, l: 0 } : { t: top.bottom + 8, l: 0, r: card.hidden ? 0 : card.offsetWidth + 20, b: H - dock.top + 8 }); }
+  function inset() { const phone = DC.phoneSize(), card = $('#card'), H = window.innerHeight, dock = $('#dock').getBoundingClientRect(), top = $('#top').getBoundingClientRect(), hint = $('#hint'); const tl = $('#tools').getBoundingClientRect(), b = card.hidden ? H - (tl.height ? tl.top - 4 : dock.top) : H - card.getBoundingClientRect().top; if (DC.sideways()) { const low = [hint, $('#tools')].map((e) => e.getBoundingClientRect()).filter((q) => q.height).map((q) => q.top); return DC.setInset({ t: top.bottom + 6, l: dock.right + 6, r: card.hidden ? 0 : window.innerWidth - card.getBoundingClientRect().left + 6, b: H - Math.min(H, ...low) + 4 }); } DC.setInset(phone ? { t: (hint.hidden ? top.bottom : hint.getBoundingClientRect().bottom) + 4, r: 0, b: b + 4, l: 0 } : { t: top.bottom + 8, l: 0, r: card.hidden ? 0 : card.offsetWidth + 20, b: H - dock.top + 8 }); }
 
   /* ---------- sheets ---------- */
   function drawSheet() { const s = $('#sheet'); s.hidden = !open; if (!open) return; const sh = sheets[open], body = el('div', { class: 'body' }); s.replaceChildren(el('header', {}, el('h2', {}, sh.title || sh.label), el('button', { class: 'x', 'aria-label': 'Close', onclick: () => DC.openSheet(null) }, icon('close'))), body); sh.render(body); }
@@ -97,9 +108,9 @@
   DC.addSheet('customers', { label: 'Customers', badge: () => DC.state.offers.length, render(b) {
     const s = DC.state, h = DC.capacity(), ok = DC.serve(), want = s.contracts.reduce((n, c) => ({ compute: n.compute + c.compute, storage: n.storage + c.storage }), { compute: 0, storage: 0 }), m = DC.monthly();
     const ask = (o) => [o.compute && `${o.compute} cores`, o.storage && `${o.storage} TB`, o.both && 'on both feeds'].filter(Boolean).join(', ');
-    b.append(facts([['Cores rented', `${want.compute} of ${h.compute}`, want.compute > h.compute], ['Storage rented', `${want.storage} of ${h.storage} TB`, want.storage > h.storage], ['Income', `${DC.euro(m.income)} a month`], ['Electricity', `${DC.euro(m.energy)} a month`]]));
-    b.append(el('h3', {}, 'Offers'), s.offers.length ? el('ul', { class: 'deals' }, s.offers.map((o) => { const enough = o.compute <= (o.both ? h.bothCompute : h.compute) - (want.compute) && o.storage <= (o.both ? h.bothStorage : h.storage) - want.storage; return el('li', {}, el('strong', {}, o.who), el('span', {}, `${ask(o)}, ${DC.euro(o.pays)} a month`), enough ? null : el('small', {}, 'You need more online capacity first, or they will wait.'), el('div', {}, button('Accept', () => { did(DC.act.accept(o.id), `${o.who} signed.`); DC.redrawSheet(); }, { main: enough, id: 'accept' }), button('Decline', () => { DC.act.decline(o.id); DC.redrawSheet(); }, { quiet: true }))); })) : el('p', {}, DC.rules.customers ? 'Nobody is asking right now. New offers come every few days.' : 'There are no customers in this mode.'));
-    if (s.contracts.length) b.append(el('h3', {}, 'Signed'), el('ul', { class: 'deals' }, s.contracts.map((c) => el('li', {}, el('strong', {}, c.who), el('span', {}, `${ask(c)}, ${DC.euro(c.pays)} a month`), el('small', { class: ok[c.id] ? 'good' : 'warn' }, ok[c.id] ? 'Online and paying' : c.served ? isFinite(DC.rules.graceHours) ? `Offline. They will leave if this lasts ${DC.rules.graceHours === 24 ? 'a day' : DC.rules.graceHours % 24 ? DC.rules.graceHours + ' hours' : DC.rules.graceHours / 24 + ' days'}.` : 'Offline, so not paying. They will wait for you.' : 'Waiting for you to bring enough servers online')))));
+    b.append(facts([['Cores rented', `${want.compute} of ${h.compute}`, want.compute > h.compute], ['Storage rented', `${want.storage} of ${h.storage} TB`, want.storage > h.storage], ['Income', `${DC.euro(m.income)} a month`], ['Electricity', `${DC.euro(m.energy)} a month`]])); const now = today(); if (now) b.append(now);
+    b.append(el('h3', {}, 'Offers'), s.offers.length ? el('ul', { class: 'deals' }, s.offers.map((o) => { const enough = o.compute <= (o.both ? h.bothCompute : h.compute) - (want.compute) && o.storage <= (o.both ? h.bothStorage : h.storage) - want.storage; return el('li', {}, el('strong', {}, o.who), el('span', {}, `${ask(o)}, ${DC.euro(o.pays)} a month`), whoCurve(o.who), enough ? null : el('small', {}, 'You need more online capacity first, or they will wait.'), el('div', {}, button('Accept', () => { did(DC.act.accept(o.id), `${o.who} signed.`); DC.redrawSheet(); }, { main: enough, id: 'accept' }), button('Decline', () => { DC.act.decline(o.id); DC.redrawSheet(); }, { quiet: true }))); })) : el('p', {}, DC.rules.customers ? 'Nobody is asking right now. New offers come every few days.' : 'There are no customers in this mode.'));
+    if (s.contracts.length) b.append(el('h3', {}, 'Signed'), el('ul', { class: 'deals' }, s.contracts.map((c) => el('li', {}, el('strong', {}, c.who), el('span', {}, `${ask(c)}, ${DC.euro(c.pays)} a month`), whoCurve(c.who), el('small', { class: ok[c.id] ? 'good' : 'warn' }, ok[c.id] ? 'Online and paying' : c.served ? isFinite(DC.rules.graceHours) ? `Offline. They will leave if this lasts ${DC.rules.graceHours === 24 ? 'a day' : DC.rules.graceHours % 24 ? DC.rules.graceHours + ' hours' : DC.rules.graceHours / 24 + ' days'}.` : 'Offline, so not paying. They will wait for you.' : 'Waiting for you to bring enough servers online'), R() && ok[c.id] ? el('div', { class: 'home' }, el('small', {}, `Runs on ${(DC.rhythm.allot().of[c.id] || []).map((x) => DC.device(x).name).join(' and ')}`), button('Move', () => { const q = DC.act.moveCustomer(c.id); did(q, q.ok ? `Moved to ${q.to.name}.` : ''); DC.redrawSheet(); }, { quiet: true })) : null))));
   } });
   const toggle = (label, about, get, set) => el('label', { class: 'switch' }, el('span', {}, label, about ? el('small', {}, about) : null), (() => { const i = el('input', { type: 'checkbox', role: 'switch', onchange: () => set(i.checked) }); i.checked = get(); return i; })());
   DC.toggle = toggle;
@@ -110,6 +121,8 @@
   } });
 
   /* ---------- start ---------- */
+  const lost = () => { if (DC.unreadable) { DC.unreadable = false; DC.say('Your saved game could not be opened, so this is a new one. A copy of the old save is kept.'); } };
+  DC.on('ready', lost); DC.on('restore', () => setTimeout(lost));
   DC.startUI = () => {
     $('#speed').append(...SPEEDS.map(([s, l]) => el('button', { 'data-speed': s, 'aria-label': s ? `Speed ${l}` : 'Pause', onclick: () => { DC.state.speed = s; } }, l)));
     $('#menu').append(el('button', { id: 'undo', 'aria-label': 'Undo', title: 'Undo', onclick: () => { if (DC.undo()) DC.say('Undone.'); } }, icon('undo')), el('button', { 'aria-label': 'Settings', title: 'Settings', onclick: () => DC.openSheet(open === 'settings' ? null : 'settings') }, icon('settings')));
