@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
 const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
 const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
 async function play(b, name, o, night) {
-  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.addInitScript(() => localStorage.setItem('coldaisle.mode', 'real')); await p.goto(url); await p.waitForTimeout(500);
+  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(url); await p.evaluate(() => localStorage.setItem('coldaisle.mode', 'real')); await p.reload(); /* past the mode picker. Not with addInitScript: on file:// that makes Chromium drop the storage on reload */ await p.waitForTimeout(500);
   const shot = async (n) => { if (out) await p.screenshot({ path: `${out}/${name}-${n}.png` }); }, press = (sel) => (o.hasTouch ? p.tap(sel) : p.click(sel)), wait = (ms) => p.waitForTimeout(ms), at = async (id) => mid(await p.evaluate((q) => DC.screenRect(q), id));
   const cdp = o.hasTouch && await p.context().newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, id: 0 })) });
   const drag = async (a, z) => { if (cdp) await touch('touchStart', [a]); else { await p.mouse.move(...a); await p.mouse.down(); } for (let i = 1; i <= 12; i++) { const q = [a[0] + (z[0] - a[0]) * i / 12, a[1] + (z[1] - a[1]) * i / 12]; if (cdp) await touch('touchMove', [q]); else await p.mouse.move(...q); await wait(16); } if (cdp) await touch('touchEnd', []); else await p.mouse.up(); await wait(400); };
