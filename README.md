@@ -77,6 +77,7 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.faults.start("feed", "p1:A")`, `stop(…)`, `on(…)` | trouble by name. Add a sort with `faults.add(name, start, stop)` |
 | `game.gear.cable_at("d6:psu1")`, `far_end(ref)`, `best_port(ref)`, `in_rack(id)`, `loose()` | machines and cables |
 | `game.money.cannot(price)`, `pay`, `refund`, `earn` | money |
+| `game.part("story").chains()` | why it went wrong, see below |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
 
 `power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
@@ -89,6 +90,20 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 
 ### Events
 `game.happened` tells what took place: `delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
+
+### What went wrong
+`game.part("story")` follows an outage back to its first cause. `chains()` gives the lines for the card, worst first: `{ steps = [{ text, after, at }], hurt, left, seconds, over, tip }`. `happened` tells `outage` and `outage_over`. It works from the wiring, so most new things need nothing extra. A part that knows more teaches it, in its own `begin()`:
+
+```gdscript
+var story := game.part("story")
+story.explain("feed", func(feed: String) -> Array:    # also "breaker", "network" and "machine", see story.gd
+	if not flat(feed): return []                       # nothing to say about this one
+	return [story.known("batt " + feed, func() -> int: return story.note("batt " + feed, "batt", "The batteries on feed B", "ran out",
+		{ group = "sets of batteries", because = [the_grid_note], tip = "Batteries only buy time." }))])
+story.clear("batt " + feed)                           # when it is over, so the next time is a new note
+```
+- Whoever owns customers says `customer_off { customer, name, machines, why }`, `customer_on { customer }` and `customer_left { customer, name }`. `why` is a sentence for when no machine explains it.
+- `tripped` carries `device`, `watts` (what it carried) and `starting` (ids of machines that were starting).
 
 ### Places
 A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, open floor tiles, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
