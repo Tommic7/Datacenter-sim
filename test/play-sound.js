@@ -1,11 +1,13 @@
 /* Listens to the game in a real browser. Needs Playwright: node test/play-sound.js [folder for screenshots and a recording] */
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs');
 const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
+/* Picks realistic mode beforehand, so the choice of modes doesn't cover the game. */
+const enter = async (p) => { await p.goto(url); await p.evaluate(() => localStorage.setItem('coldaisle.mode', 'real')); await p.reload(); await p.waitForTimeout(500); };
 /* Puts a meter in front of the speakers, so the test hears what the player hears. */
 const METER = () => { window.meters = []; const connect = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...a) { if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) { const m = this.context.createAnalyser(); m.fftSize = 8192; connect.call(this, m); window.meters.push(m); } return connect.call(this, to, ...a); }; window.loud = () => { const m = window.meters[0]; if (!m || m.context.state !== 'running') return 0; const x = new Float32Array(m.fftSize); m.getFloatTimeDomainData(x); return Math.sqrt(x.reduce((n, v) => n + v * v, 0) / x.length); }; };
 const FILL = () => { DC.setRules({ faultRate: 0, outages: 0, customers: false, money: false }); const r = DC.state.racks[0], ids = {}; for (const k of ['switch', 'compute']) { const d = DC.state.devices.find((q) => q.kind === k); DC.act.mount(d.id, r.id); ids[k] = d.id; } DC.place.device('storage', { rack: r.id, slot: 6 }); DC.place.device('compute', { rack: r.id, slot: 12 }); for (const d of DC.state.devices.filter((q) => DC.inlets(q).length)) { DC.act.cableUp(d.id); DC.act.power(d.id, true); } for (let i = 0; i < 400; i++) DC.step(0.1); return { ...ids, rack: r.id }; };
 async function play(b, name, o) {
-  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.addInitScript(METER); await p.goto(url); await p.waitForTimeout(500);
+  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.addInitScript(METER); await enter(p);
   const wait = (ms) => p.waitForTimeout(ms), shot = async (n) => { if (out) await p.screenshot({ path: `${out}/${name}-${n}.png` }); }, press = (s) => (o.hasTouch ? p.tap(s) : p.click(s)), loud = async () => { let most = 0; for (let i = 0; i < 4; i++) { most = Math.max(most, await p.evaluate(() => window.loud())); await wait(90); } return most; };
   const id = await p.evaluate(FILL), plant = await p.evaluate(() => !!DC.plant), ms = await p.evaluate(() => { const t = performance.now(); for (let i = 0; i < 2000; i++) DC.sound.mix(); return (performance.now() - t) / 2000; }); await wait(300);
   assert.equal(await p.evaluate(() => window.meters.length), 0, 'silent until the first tap'); await press('[data-dock=room]'); await wait(900); assert.ok(await loud() > 0.002, 'then the room is heard'); await press('[data-dock=rack]'); await wait(900); const calm = await loud(); assert.ok(calm > 0.002 && calm < 0.3, `calm ${calm}`);
@@ -22,7 +24,7 @@ async function play(b, name, o) {
 }
 /* A recording of one bad morning, made faster than real time: calm, a rattle, the fan dies, heat, a power cut, silence. */
 async function record(b) {
-  const p = await (await b.newContext({ viewport: { width: 1360, height: 800 } })).newPage(); await p.goto(url); await p.waitForTimeout(500); if (!await p.evaluate(() => !!DC.plant)) return; await p.evaluate(FILL);
+  const p = await (await b.newContext({ viewport: { width: 1360, height: 800 } })).newPage(); await enter(p); if (!await p.evaluate(() => !!DC.plant)) return; await p.evaluate(FILL);
   const r = await p.evaluate(async () => {
     const SECS = 48, ctx = new OfflineAudioContext(2, SECS * 44100, 44100), pl = DC.sound.player(ctx), P = DC.plant.st, sv = DC.state.devices.find((d) => d.kind === 'compute').id, f = (n, t, s, k) => PLANT.faults.get(n).start(P, DC.plant.room(), t, s, k), R = P.racks[DC.state.racks[0].id]; pl.volume(0.6, 0); DC.fit(null, true);
     const at = { 6: () => f('fan', sv, 0.1, 2), 12: () => { P.units[sv].parts.fan[2].t = 0; }, 28: () => { P.gens.forEach((g) => { g.bad = true; }); f('grid', 'grid', 1); }, 36: () => { P.feeds.A.batt = P.feeds.B.batt = 0.2; }, 41: () => { P.feeds.A.batt = P.feeds.B.batt = 0; } };
