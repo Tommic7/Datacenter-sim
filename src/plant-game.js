@@ -9,7 +9,7 @@
 
   DC.addKind('gpu', {
     name: 'GPU server', about: 'Four graphics processors for heavy maths. Fast and well paid, but it draws as much power as four normal servers.',
-    u: 2, price: 11800, idle: 260, max: 1450, kg: 34, gives: { compute: 40 }, drives: 2,
+    u: 2, price: 11800, idle: 260, max: 1450, kg: 34, gives: { compute: 16, gpu: 4 }, drives: 2,
     ports: [
       { id: 'psu1', type: 'c14', x: 34, y: 56, label: 'power supply 1' }, { id: 'psu2', type: 'c14', x: 112, y: 56, label: 'power supply 2' },
       { id: 'mgmt', type: 'rj45', x: 186, y: 69, label: 'management port' }, { id: 'eth1', type: 'rj45', x: 232, y: 69, label: 'network port 1' }, { id: 'eth2', type: 'rj45', x: 250, y: 69, label: 'network port 2' },
@@ -34,7 +34,7 @@
         const breath = racks.reduce((n, o) => { if (o === r) return n; const b = { x: o.x, w: DC.RACK.w, y: o.facing === 'down' ? o.y - 0.6 : o.y + DC.RACK.d, h: 0.6 }; return n + overlap(f, b) / (DC.RACK.w * 0.6) * 0.2; }, 0); // the back of another rack blows into this front
         const lit = all.filter((d) => DC.kind(d).max && d.on), gapsBelow = lit.length ? r.units - used : 0;
         return { id: r.id, name: r.name, x: r.x + DC.RACK.w / 2, y: r.y + (up ? 0 : DC.RACK.d), units: r.units, openU: Math.max(0, gapsBelow * 0.5), groups: 1, amps: DC.rules.breakerWatts / PLANT.VOLTS, tiles: Math.round(share[i] * 1e6) / 1e6, breath: Math.min(0.4, breath), // half: brushes and side panels stop some of it
-          gear: all.filter((d) => DC.inlets(d).length).map((d) => ({ id: d.id, name: d.name, first: { switch: 0, storage: 1 }[d.kind] ?? 2, u: r.units - d.slot, h: DC.kind(d).u, watts: DC.kind(d).idle + (DC.kind(d).max - DC.kind(d).idle) * DC.busy(d), raid: G.parts(d).raid, parts: G.parts(d), cords: DC.inlets(d).map((i) => { const o = i.from && DC.owner(i.from); return o && o.kind === 'strip' ? { side: o.side, group: 0 } : null; }) })) };
+          gear: all.filter((d) => DC.inlets(d).length).map((d) => ({ id: d.id, name: d.name, first: { switch: 0, storage: 1 }[d.kind] ?? 2, u: r.units - d.slot, h: DC.kind(d).u, watts: DC.kind(d).idle + (DC.kind(d).max - DC.kind(d).idle) * DC.busy(d), raid: G.parts(d).raid, rebuild: G.parts(d).rebuild, parts: G.parts(d), cords: DC.inlets(d).map((i) => { const o = i.from && DC.owner(i.from); return o && o.kind === 'strip' ? { side: o.side, group: 0 } : null; }) })) };
       }),
     };
   }
@@ -70,6 +70,8 @@
     const u = unit(d); if (d.rack && d.on && DC.inlets(d).length && base.powered(d)) { if (!DC.powered(d)) return 'Needs a new power supply'; const say = SAY[u ? u.state : 'boot'] || (u.state === 'on' ? '' : 'Starting up'); if (say) return say; }
     return base.needs(d);
   };
+
+  DC.on('refit', ({ device, parts, disks }) => PLANT.refit(st, device.id, parts, disks));
 
   // ---------- actions
   G.sync = () => { mirror(); DC.changed('plant'); for (const e of st.q.splice(0)) DC.emit('plant', e); };

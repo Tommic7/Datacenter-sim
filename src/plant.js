@@ -190,7 +190,7 @@ const PLANT = (() => {
         u.state = !u.on ? 'off' : !fed ? 'dark' : heat === 'off' ? 'hot' : wait ? 'wait' : !p ? 'halt' : u.boot > 0 ? 'boot' : u.lost ? 'lost' : u.restore > 0 ? 'restore' : 'on';
         if (u.state !== was) { if (u.state === 'dark' && was !== 'dark') say(st, 'machine-dark', g.id); if (was === 'boot' && u.state === 'on') say(st, 'machine-up', g.id); }
         if (u.state === 'restore' && (u.restore -= dt) <= 0) say(st, 'restored', g.id);
-        if (u.array === 'rebuilding' && p && (u.rebuild += dt) >= 300 / T.speed) {
+        if (u.array === 'rebuilding' && p && (u.rebuild += dt * (g.rebuild || 1)) >= 300 / T.speed) {
           u.rebuild = 0; const d = u.parts.disk.find((x) => x.s === 'new'); d.s = 'ok'; if (arrayOf(u) === 'ok') say(st, 'rebuilt', g.id);
         }
         const load = u.state === 'boot' ? 1.25 : heat === 'slow' ? .6 : u.state === 'lost' ? .5 : 1;
@@ -341,6 +341,12 @@ const PLANT = (() => {
     scrap(st, room, a) { const n = st.tray.length; st.tray = st.tray.filter((x) => x.id !== a.part); return n === st.tray.length ? no('missing') : yes(); },
   };
   const act = (st, room, a) => (Object.hasOwn(DO, a.do) ? DO[a.do](st, room, a) : no('unknown'));
+  /* The owner changed what is inside a switched-off machine. Slots that stay keep their part and its wear; emptied tail slots go first. */
+  function refit(st, id, parts, disks) {
+    const u = st.units[id]; if (!u) return; const want = (k) => parts[k] || 0;
+    for (const k of KINDS) { const l = u.parts[k]; while (l.length > want(k)) { const bad = l.findIndex((p) => !works(p)); l.splice(bad < 0 ? l.length - 1 : bad, 1); } while (l.length < want(k)) l.push({ s: 'ok', w: 0, t: 0 }); }
+    if (disks && !u.lost) { u.rebuild = 0; u.restore = 60; for (const p of u.parts.disk) if (p.s === 'new') p.s = 'ok'; } // new disks start empty, so the data comes back from the backup
+  }
   /* Call when a machine is sold or thrown away. One that only moves keeps its parts and its faults. */
   const forget = (st, id) => { delete st.units[id]; delete st.racks[id]; delete st.coolers[id]; };
 
@@ -428,7 +434,7 @@ const PLANT = (() => {
   }
 
   return { VOLTS, BRANCH, PHASE, SPEED, BATTERY, TILE, COOL_AIR, COOL_KW, amps, breaker, tripIn, together, flow, failover, need, air, ease, fans, health, outage, supplied, nines,
-    TUNE, KINDS, NAME, WHY, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
+    TUNE, KINDS, NAME, WHY, create, step, act, forget, refit, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
 })();
 if (typeof module !== 'undefined') module.exports = PLANT;
 if (typeof window !== 'undefined') window.PLANT = PLANT;
