@@ -247,6 +247,15 @@ function mipFor(size, onScreen, levels) {
   return clamp(Math.round(Math.log2(size / onScreen)), 0, levels - 1);
 }
 
+// Inverse-square falloff, eased to zero at the edge of a light's reach (d = 1).
+const falloff = d => (d >= 1 ? 0 : (1 - d * d) ** 2 / (1 + 5 * d * d));
+
+/** A #rrggbb colour under a light of [r, g, b] in 0..1. */
+function under(hex, light) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v * light[i])).join(',')})`;
+}
+
 const defaultCanvas = (w, h) => {
   if (typeof document !== 'undefined') return Object.assign(document.createElement('canvas'), { width: w, height: h });
   return new OffscreenCanvas(w, h);
@@ -417,7 +426,8 @@ function createMaterials({ settings = {}, onChange = () => {}, canvas = defaultC
     },
 
     /** A round cable. trace(ctx) begins and lays its centre line, and is called once per layer. */
-    cable(ctx, trace, width, color, { rough = 0.6 } = {}) {
+    cable(ctx, trace, width, hex, { rough = 0.6, light = [1, 1, 1] } = {}) {
+      const color = under(hex, light), round = state.shading && width * scale > 2.5;
       ctx.save();
       ctx.lineCap = ctx.lineJoin = 'round';
       const stroke = (style, w, up) => {
@@ -429,14 +439,13 @@ function createMaterials({ settings = {}, onChange = () => {}, canvas = defaultC
         ctx.lineWidth = w;
         ctx.stroke();
       };
-      stroke(color, width, 0);
-      if (state.shading && width * scale > 2.5) {
+      stroke(round ? under(hex, light.map(v => v * 0.78)) : color, width, 0);
+      if (round) {
         const r = state.roughness ? rough : 0.55;
-        stroke('rgba(0,0,0,.22)', width, 0);
         stroke(color, width * 0.74, 0.08);
-        // Two strokes, one wide and one narrow, read as a soft round highlight.
+        // One wide and one narrow stroke read as a soft round highlight. Thin cables only show one.
         stroke(ink(0.08 + 0.12 * (1 - r)), width * (0.24 + 0.24 * r), 0.18);
-        stroke(ink(0.04 + 0.4 * (1 - r) ** 1.5), width * (0.08 + 0.12 * r), 0.18);
+        if (width * scale > 7) stroke(ink(0.04 + 0.4 * (1 - r) ** 1.5), width * (0.08 + 0.12 * r), 0.18);
       }
       ctx.restore();
     },
@@ -457,6 +466,17 @@ function createMaterials({ settings = {}, onChange = () => {}, canvas = defaultC
         if (dw > 0 && dh > 0) ctx.drawImage(shadowSprite, S[i], S[j], S[i + 1] - S[i], S[j + 1] - S[j], X[i], Y[j], dw, dh);
       }
       ctx.globalAlpha = old;
+    },
+
+    /** The room light at one point, as [r, g, b] in 0..1. */
+    lightAt(x, y, lights = [], { ambient = [232, 236, 240] } = {}) {
+      if (!state.shading) return [1, 1, 1];
+      const dark = ambient.map(v => 1 - v / 255);
+      for (const l of lights) {
+        const f = falloff(Math.hypot(x - l.x, y - l.y) / l.radius) * clamp(l.power ?? 1, 0, 1);
+        if (f > 0) (l.color || [255, 255, 255]).forEach((v, i) => { dark[i] *= 1 - f * v / 255; });
+      }
+      return dark.map(v => 1 - v);
     },
 
     /** Room light over the finished scene. Draw it last, before the interface.
@@ -501,10 +521,9 @@ function createMaterials({ settings = {}, onChange = () => {}, canvas = defaultC
       const size = 128, c = size / 2;
       s = canvas(size, size);
       const g = s.getContext('2d'), grad = g.createRadialGradient(c, c, 0, c, c, c);
-      // Inverse-square falloff, eased to zero at the edge of its reach. The sprite
-      // is opaque and fades to black, because faint see-through colours lose their hue.
+      // The sprite is opaque and fades to black, because faint see-through colours lose their hue.
       for (let i = 0; i <= 16; i++) {
-        const d = i / 16, f = (1 - d * d) ** 2 / (1 + 5 * d * d);
+        const d = i / 16, f = falloff(d);
         grad.addColorStop(d, `rgb(${color.map(v => Math.round(v * f)).join(',')})`);
       }
       g.fillStyle = grad;
@@ -527,7 +546,7 @@ function makeShadow(canvas) {
 
 // ---------------------------------------------------------------- the game
 
-const api = { MATERIALS, noise, fbm, cells, highlight, sheen, shadeStops, bakeTile, mipFor, createMaterials };
+const api = { MATERIALS, noise, fbm, cells, highlight, sheen, shadeStops, bakeTile, mipFor, under, createMaterials };
 if (typeof module !== 'undefined') module.exports = api;
 const DC = root.DC;
 if (!DC || !DC.paint) return;
@@ -537,9 +556,9 @@ const ALIAS = { enamel: 'powdercoat', wall: 'plaster' };
 const mat = DC.materials = createMaterials({ onChange: () => DC.clearSprites() });
 
 // Machine sprites and shop pictures are drawn in millimetres on canvases of their own.
-// On the stage, a scene with metres: true is in metres.
+// On the stage and in stills, a scene with metres: true is in metres.
 function ready(c) {
-  const onStage = c.canvas.id === 'stage', scene = DC.scenes[view.name];
+  const onStage = c.canvas.id === 'stage' || c.canvas.world, scene = DC.scenes[view.name];
   mat.begin(onStage ? view.s * view.dpr : c.getTransform().a, onStage && scene && scene.metres ? 0.001 : 1);
 }
 const colour = (name, o) => ({ ...o, color: o.tint || pal[name] || pal.steel });
@@ -550,6 +569,18 @@ Object.assign(DC.paint, {
   path(c, name, path, bounds, o = {}) { ready(c); mat.path(c, ALIAS[name] || name, path, bounds, colour(name, o)); },
   shadow(c, x, y, w, h, o = {}) { ready(c); mat.shadow(c, x, y, w, h, o); },
   cable(c, trace, width, tint, o) { ready(c); mat.cable(c, trace, width, tint, o); },
+  // Light over a still, which covers the region { x, y, w, h }.
+  light(c, region) { const l = DC.light(view.name); if (l) { ready(c); mat.light(c, region, l.lights, l); } },
+  // Light over one moving part. Small enough that one brightness does for all of it.
+  lit(c, x, y, w, h, wx = x, wy = y) {
+    if (!DC.settings.shading) return;
+    c.save();
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = under('#ffffff', DC.paint.lightAt(wx + w / 2, wy + h / 2));
+    c.fillRect(x, y, w, h);
+    c.restore();
+  },
+  lightAt(x, y) { const l = DC.light(view.name); return l ? mat.lightAt(x, y, l.lights, l) : [1, 1, 1]; },
 });
 
 /* The light in a scene. Replace DC.light to change it, for a blackout say:
@@ -560,14 +591,6 @@ DC.light = (name) => {
   if (name === 'room') { const { w, h } = DC.ROOM; return { ambient, lights: [0.25, 0.75].map((k) => ({ x: w * k, y: h / 2, radius: Math.max(w, h) * 0.6, color, power: 0.9 })) }; }
   return null;
 };
-const shine = (name) => (c, v) => {
-  const l = DC.light(name);
-  if (!l) return;
-  ready(c);
-  mat.light(c, { x: v.x, y: v.y, w: v.w / v.s, h: v.h / v.s }, l.lights, l);
-};
-for (const name of ['room', 'rack']) DC.addLayer(name, shine(name));
-
 const NAMES = ['textures', 'shading', 'roughness'];
 const sync = () => {
   const now = mat.settings;

@@ -82,10 +82,12 @@
   };
 
   /* ---------- sprites ---------- */
-  let sprites = {}; const clear = () => { sprites = {}; }; DC.on('palette', clear); DC.on('settings', clear); DC.clearSprites = clear;
-  DC.drawMachine = (c, d, face, view) => {
+  let sprites = {}; const clear = () => { sprites = {}; DC.clearStills(); }; if (document.fonts) document.fonts.addEventListener('loadingdone', clear); DC.on('palette', clear); DC.on('settings', clear); DC.clearSprites = clear;
+  /* part: 'body' for the parts that never change, 'lights' for those that do, or nothing for both */
+  DC.drawMachine = (c, d, face, view, part) => {
+    if (part === 'lights') { if (art[d.kind].lights) art[d.kind].lights(c, d, face, view.time); return; }
     const k = DC.kind(d), a = art[d.kind], w = k.w || W, h = k.h || k.u * U, want = view.s * view.dpr, r = Math.min(8, Math.pow(2, Math.ceil(Math.log2(want) * 2) / 2)), key = `${d.kind} ${face} ${r}`;
     if (!sprites[key]) { const el = document.createElement('canvas'); el.width = Math.ceil(w * r); el.height = Math.ceil(h * r); const q = el.getContext('2d'); q.scale(el.width / w, el.height / h); (a[face] || a.front)(q, k); sprites[key] = el; if (Object.keys(sprites).length > 60) { const el2 = sprites[key]; sprites = { [key]: el2 }; } }
-    c.drawImage(sprites[key], 0, 0, w, h); if (a.lights) a.lights(c, d, face, view.time);
+    c.drawImage(sprites[key], 0, 0, w, h); if (a.lights && !part) a.lights(c, d, face, view.time);
   };
 })();

@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-const { MATERIALS, bakeTile, createMaterials, fbm, cells, highlight, mipFor, noise, sheen, shadeStops } = require('../src/materials.js');
+const { MATERIALS, bakeTile, createMaterials, fbm, cells, highlight, mipFor, noise, sheen, shadeStops, under } = require('../src/materials.js');
 
 // A stand-in canvas that records every fill.
 function fakeCanvas(w = 1, h = 1) {
@@ -99,4 +99,12 @@ test('small tiles use smaller copies, and tiny ones none', () => {
 
 test('an unknown material is an error that names it', () => {
   assert.throws(() => make().rect(fakeCanvas().getContext(), 'cheese', 0, 0, 1, 1), /cheese/);
+});
+
+test('light at a point fades with distance and never dims below the room light', () => {
+  const mat = make(), lamp = [{ x: 0, y: 0, radius: 100, color: [255, 255, 255], power: 1 }], room = { ambient: [51, 51, 51] };
+  const at = x => mat.lightAt(x, 0, lamp, room)[0];
+  assert.ok(Math.abs(at(0) - 1) < 1e-9 && at(20) > at(60) && Math.abs(at(200) - 0.2) < 1e-9);
+  assert.deepEqual(make({ shading: false }).lightAt(0, 0, lamp, room), [1, 1, 1]);
+  assert.equal(under('#ff8000', [0.5, 0.5, 0.5]), 'rgb(128,64,0)');
 });

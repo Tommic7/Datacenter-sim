@@ -47,17 +47,19 @@
     const n = DC.hash(+cable.id.slice(1)), right = a.x + b.x > W ? 1 : cable.type === 'power' ? 0 : 1, cx = right ? W + 14 + n * 38 : -14 - n * 38, drop = (p) => (p.x < -50 || p.x > W + 50 ? p.y : (Math.floor(p.y / U) + 1) * U - 3 + n * 2), ya = drop(a), yb = drop(b), r = 9;
     c.beginPath(); c.moveTo(a.x, a.y); if (ya !== a.y) c.arcTo(a.x, ya, cx, ya, Math.min(r, Math.abs(ya - a.y))); c.arcTo(cx, ya, cx, yb, Math.min(r, Math.abs(yb - ya) / 2)); c.arcTo(cx, yb, b.x, yb, Math.min(r, Math.abs(yb - ya) / 2)); if (yb !== b.y) c.arcTo(b.x, yb, b.x, b.y, Math.min(r, Math.abs(yb - b.y))); c.lineTo(b.x, b.y);
   }
-  const jacket = (c, d, colour, trace) => { trace(c); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(5,24,30,.34)'; c.lineWidth = d + 1.8; c.stroke(); P.cable(c, trace, d, colour); };
+  const jacket = (c, d, colour, trace, light) => { trace(c); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(5,24,30,.34)'; c.lineWidth = d + 1.8; c.stroke(); P.cable(c, trace, d, colour, { light }); };
   const visible = () => DC.state.cables.filter((k) => DC.owner(k.a) && DC.owner(k.b) && (portAt(k.a) || portAt(k.b)));
+  const dimmed = () => { const d = DC.selected && DC.device(DC.selected); return d && d.rack === rackId && d.kind !== 'strip' ? d.id + ':' : null; };
+  const faded = (k, dim) => dim && !k.a.startsWith(dim) && !k.b.startsWith(dim);
+  function drawPlugs(c) { const dim = dimmed(); for (const k of visible()) for (const ref of [k.a, k.b]) { const at = portAt(ref); if (!at) continue; const p = DC.port(ref), s = DC.PORT[p.type]; c.save(); if (faded(k, dim)) c.globalAlpha = 0.28; c.translate(at.x - s.w / 2, at.y - s.h / 2); DC.art.plug(c, p, colourOf(k)); c.restore(); } }
   function drawCables(c) {
-    const list = visible(), sel = DC.selected, dim = sel && DC.device(sel) && DC.device(sel).rack === rackId && DC.device(sel).kind !== 'strip' ? sel + ':' : null;
+    const list = visible(), sel = DC.selected, dim = dimmed();
     for (const k of list) {
-      const a = portAt(k.a) || EXIT, b = portAt(k.b) || EXIT, colour = colourOf(k), d = DC.CABLE[k.type].d; c.save(); if (dim && !k.a.startsWith(dim) && !k.b.startsWith(dim)) c.globalAlpha = 0.28;
-      for (const ref of [k.a, k.b]) { const at = portAt(ref); if (!at) continue; const p = DC.port(ref), s = DC.PORT[p.type]; c.save(); c.translate(at.x - s.w / 2, at.y - s.h / 2); DC.art.plug(c, p, colour); c.restore(); }
-      if (sel === k.id) { path(c, k, a, b); c.strokeStyle = pal.ink; c.lineWidth = d + 6; c.lineCap = 'round'; c.stroke(); } jacket(c, d, colour, (q) => path(q, k, a, b)); c.restore();
+      const a = portAt(k.a) || EXIT, b = portAt(k.b) || EXIT, colour = colourOf(k), d = DC.CABLE[k.type].d; c.save(); if (faded(k, dim)) c.globalAlpha = 0.28;
+      if (sel === k.id) { path(c, k, a, b); c.strokeStyle = pal.ink; c.lineWidth = d + 6; c.lineCap = 'round'; c.stroke(); } jacket(c, d, colour, (q) => path(q, k, a, b), P.lightAt((a.x + b.x) / 2, (a.y + b.y) / 2)); c.restore();
     }
-    for (const f of falling) { c.save(); c.globalAlpha = Math.min(1, f.life * 2); jacket(c, f.d, f.colour, (q) => f.rope.path(q)); c.restore(); }
-    if (drag && drag.rope) { const colour = drag.to ? DC.wireColour({ type: DC.cableFor(DC.port(drag.from).type, DC.port(drag.to).type), a: drag.from, b: drag.to }) : pal.violet; jacket(c, drag.d, colour, (q) => drag.rope.path(q)); }
+    for (const f of falling) { c.save(); c.globalAlpha = Math.min(1, f.life * 2); jacket(c, f.d, f.colour, (q) => f.rope.path(q), P.lightAt(f.rope.p[0].x, f.rope.p[0].y)); c.restore(); }
+    if (drag && drag.rope) { const colour = drag.to ? DC.wireColour({ type: DC.cableFor(DC.port(drag.from).type, DC.port(drag.to).type), a: drag.from, b: drag.to }) : pal.violet; jacket(c, drag.d, colour, (q) => drag.rope.path(q), P.lightAt(drag.rope.p[0].x, drag.rope.p[0].y)); }
   }
   function path(c, k, a, b) { if (k.tidy) tidyPath(c, k, a, b); else { if (!ropes[k.id]) ropes[k.id] = new DC.Rope(a.x, a.y, b.x, b.y, 1.08, k.type === 'power' ? 60 : 44); ropes[k.id].path(c); } }
 
@@ -73,19 +75,28 @@
     DC.text(c, `${rack().name}, ${face}`, x0 + 20, -35, 20, { fill: '#dcebea', weight: 600 });
     if (view.s > 0.5) for (let i = 0; i < rack().units; i += view.s > 1 ? 1 : 2) DC.text(c, String(rack().units - i), -27, i * U + U / 2, 9, { align: 'right', fill: 'rgba(215,232,230,.6)' });
   }
-  function drawDevice(c, d) {
+  const still = (d) => !slide[d.id] && !(drag && drag.box && drag.id === d.id), shown = () => here().filter((d) => !(DC.kind(d).vertical && face === 'front'));
+  function drawBody(c, r) { // the rack, everything resting in it and the plugs, under the room light
+    drawFrame(c); for (const d of shown()) if (still(d)) { const o = originOf(d); c.save(); c.translate(o.x, o.y); DC.drawMachine(c, d, face, view, 'body'); c.restore(); }
+    if (face === 'rear') drawPlugs(c);
+    const h = H(), x = -SIDE, w = W + SIDE * 2; c.beginPath(); c.roundRect(x, -56, w, h + 112, 8); for (const f of [x + 34, x + w - 74]) c.rect(f, h + 56, 40, 22); c.clip(); P.light(c, r);
+  }
+  const bodyKey = () => JSON.stringify([rackId, rack().name, rack().units, face, dimmed(), shown().filter(still).map((d) => [d.id, d.slot]), face === 'rear' ? visible().map((k) => [k.id, k.a, k.b, colourOf(k)]) : 0, DC.light('rack')]);
+  scene.backdrop = (c) => {
+    const f = floor(); DC.still(c, 'wall', JSON.stringify([f, DC.light('rack')]), { x: -9000, y: -9000, w: 20000, h: 20000 }, (q, r) => { q.fillStyle = pal.ground; q.fillRect(r.x, r.y, r.w, r.h); P.rect(q, 'floor', -9000, f, 20000, 6000); q.fillStyle = pal.line; q.fillRect(-9000, f, 20000, 3); P.light(q, r); });
+  };
+  function drawDevice(c, d) { // the live half: lights, and the whole machine while it slides
     const o = originOf(d), k = DC.kind(d), s = slide[d.id]; c.save(); c.translate(o.x, o.y);
     if (s) { const z = 1 + s.x * 0.05; c.translate(W / 2, (k.u * U) / 2); c.scale(z, z); c.translate(-W / 2, -(k.u * U) / 2 - s.x * 10); P.shadow(c, 0, 0, W, k.u * U, { height: s.x * 26 }); }
-    DC.drawMachine(c, d, face, view); c.restore();
+    if (s) { DC.drawMachine(c, d, face, view, 'body'); P.lit(c, 0, 0.5, k.w || W, (k.h || k.u * U) - 1, o.x, o.y); } DC.drawMachine(c, d, face, view, 'lights'); if (k.vertical) P.lit(c, 0, 0, k.w, 90, o.x, o.y); c.restore();
     if (d.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(o.x - 3 / view.s, o.y - 3 / view.s, (k.w || W) + 6 / view.s, (k.h || k.u * U) + 6 / view.s, 5 / view.s); c.stroke(); }
   }
   scene.draw = (c) => {
-    const f = floor(); P.rect(c, 'floor', -9000, f, 20000, 6000); c.fillStyle = pal.line; c.fillRect(-9000, f, 20000, 3);
     c.save(); const turn = Math.max(0.03, Math.abs(flip.x)); if (turn < 0.999) { c.translate(W / 2, 0); c.scale(turn, 1); c.translate(-W / 2, 0); }
-    drawFrame(c); for (const d of here()) if (!(DC.kind(d).vertical && face === 'front') && !(drag && drag.box && drag.id === d.id)) drawDevice(c, d);
+    DC.still(c, 'rack', bodyKey(), { x: -SIDE - 40, y: -96, w: W + SIDE * 2 + 80, h: H() + 260 }, drawBody); for (const d of shown()) if (!(drag && drag.box && drag.id === d.id)) drawDevice(c, d);
     if (face === 'rear') { drawCables(c); drawHints(c); } c.restore();
     if (drag && drag.box && drag.slot >= 0) { const u = DC.kind(DC.device(drag.id)).u; c.fillStyle = pal.violet; c.globalAlpha = 0.22; c.beginPath(); c.roundRect(0, drag.slot * U, W, u * U, 3); c.fill(); c.globalAlpha = 1; c.strokeStyle = pal.violet; c.lineWidth = 2.5 / view.s; c.stroke(); }
-    for (const b of pile ? pile.boxes : []) { const d = DC.device(b.id); if (!d) continue; c.save(); c.translate(b.x, b.y); P.shadow(c, 0, 0, b.w, b.h, { height: b.held ? 24 : 5 }); DC.drawMachine(c, d, 'front', view); c.restore(); if (b.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 4); c.stroke(); } }
+    for (const b of pile ? pile.boxes : []) { const d = DC.device(b.id); if (!d) continue; c.save(); c.translate(b.x, b.y); P.shadow(c, 0, 0, b.w, b.h, { height: b.held ? 24 : 5 }); DC.drawMachine(c, d, 'front', view, 'body'); P.lit(c, 0, 0.5, b.w, b.h - 1, b.x, b.y); DC.drawMachine(c, d, 'front', view, 'lights'); c.restore(); if (b.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 4); c.stroke(); } }
   };
   function drawHints(c) { // ports the cable in your hand, or the port you tapped, would fit
     const from = drag && drag.rope ? drag.from : armed; if (!from || !DC.owner(from)) return; const ok = fitsWith(from), r = 3 / view.s, pulse = DC.settings.calm ? 1 : 0.7 + 0.3 * Math.sin(view.time * 5);
