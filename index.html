@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cold Aisle</title>
+<meta name="description" content="Build and run a small datacenter: rack the gear, plug in every cable, keep customers online.">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<canvas id="stage" tabindex="0" role="img" aria-label="The datacenter. Arrow keys move the view, plus and minus zoom, 0 shows everything."></canvas>
+<div id="top"><div id="money"><span id="cash"></span><span id="date"></span></div><div id="speed" role="group" aria-label="Game speed"></div><div id="menu"></div></div>
+<div id="hint" hidden></div>
+<div id="tools" role="toolbar" aria-label="Tools"></div>
+<section id="card" aria-label="Details" hidden></section>
+<section id="sheet" aria-label="Menu" hidden></section>
+<nav id="dock" aria-label="Places"></nav>
+<div id="say" role="status"></div>
+<script src="src/core.js"></script>
+<script src="src/catalog.js"></script>
+<script src="src/model.js"></script>
+<script src="src/physics.js"></script>
+<script src="src/view.js"></script>
+<script src="src/art.js"></script>
+<script src="src/scene-room.js"></script>
+<script src="src/scene-rack.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
