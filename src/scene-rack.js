@@ -85,8 +85,8 @@
   scene.backdrop = (c) => {
     const f = floor(), paint = look('room') || {}, wall = paint.wall || pal.ground, ground = paint.floor || pal.floor, { shade } = DC.art.kit;
     DC.still(c, 'wall', JSON.stringify([f, wall, ground, DC.light('rack')]), { x: -9000, y: -9000, w: 20000, h: 20000 }, (q, r) => {
-      P.rect(q, 'wall', -9000, -9000, 20000, 9000 + f, { tint: wall }); P.rect(q, 'floor', -9000, f, 20000, 6000, { tint: ground }); q.fillStyle = shade(wall, -0.16); q.fillRect(-9000, f - 46, 20000, 46); q.fillStyle = shade(wall, -0.3); q.fillRect(-9000, f - 3, 20000, 3); // skirting board
-      q.strokeStyle = 'rgba(70,82,110,.14)'; q.lineWidth = 2.5; q.beginPath(); for (let x = Math.floor((r.x - 200) / 600) * 600; x < r.x + r.w + 600; x += 600) { const mid = W / 2; q.moveTo(x + 58, f); q.lineTo(mid + (x + 58 - mid) * 1.55, f + 330); } for (const y of [150, 330]) { q.moveTo(-9000, f + y); q.lineTo(11000, f + y); } q.stroke(); P.light(q, r); // raised floor tiles
+      P.rect(q, 'wall', -9000, -9000, 20000, 9000 + f, { tint: wall }); P.rect(q, 'floor', -9000, f, 20000, 6000, { tint: ground }); q.fillStyle = shade(wall, DC.night() ? 0.1 : -0.16); q.fillRect(-9000, f - 46, 20000, 46); q.fillStyle = shade(wall, -0.3); q.fillRect(-9000, f - 3, 20000, 3); // skirting board
+      q.strokeStyle = DC.night() ? 'rgba(200,212,240,.09)' : 'rgba(70,82,110,.14)'; q.lineWidth = 2.5; q.beginPath(); for (let x = Math.floor((r.x - 200) / 600) * 600; x < r.x + r.w + 600; x += 600) { const mid = W / 2; q.moveTo(x + 58, f); q.lineTo(mid + (x + 58 - mid) * 1.55, f + 330); } for (const y of [150, 330]) { q.moveTo(-9000, f + y); q.lineTo(11000, f + y); } q.stroke(); P.light(q, r); // raised floor tiles
     });
     drawAround(c);
   };
@@ -98,7 +98,7 @@
     if (busy || !all[i + 1]) out.push({ board: true, x: busy ? 740 : 800, w: 420 }); else out.push({ rack: all[i + 1], x: STEP, w: W + SIDE * 2 }); return out.map((o) => (o.rack ? { ...o, x: o.x - SIDE } : o)).filter((o) => seen(o.x, o.w));
   };
   const as = (id, fn) => { const was = rackId; rackId = id; try { fn(); } finally { rackId = was; } };
-  const veil = (c, x, y, w, h) => { c.globalAlpha = 0.34; c.fillStyle = (look('room') || {}).wall || pal.ground; c.beginPath(); c.roundRect(x, y, w, h, 12); c.fill(); c.globalAlpha = 1; };
+  const veil = (c, x, y, w, h) => { c.globalAlpha = DC.night() ? 0.5 : 0.34; c.fillStyle = (look('room') || {}).wall || pal.ground; c.beginPath(); c.roundRect(x, y, w, h, 12); c.fill(); c.globalAlpha = 1; };
   function drawAround(c) {
     const f = floor();
     for (const o of beside()) {

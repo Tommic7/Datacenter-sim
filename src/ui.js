@@ -57,7 +57,7 @@
   /* ---------- the one-line hint; the tutorial may replace DC.hint ---------- */
   DC.hint = () => {
     const s = DC.state, loose = DC.loose()[0], here = view.name === 'rack';
-    if (loose) return { text: `${loose.name} is waiting on the floor.`, label: 'Show it', run: () => DC.focus(loose.id) };
+    if (loose) return { text: `${loose.name} is waiting on the trolley.`, label: 'Show it', run: () => DC.focus(loose.id) };
     const d = s.devices.find((x) => DC.kind(x).max && DC.needs(x) && !DC.needs(x).startsWith('Works')); if (d) return { text: `${d.name}: ${DC.needs(d).toLowerCase()}.`, label: DC.selected === d.id && here ? null : 'Show it', run: () => DC.focus(d.id) };
     if (s.offers.length && !s.contracts.length) return { text: 'Your first server is online. Someone wants to rent it.', label: 'See offers', run: () => DC.openSheet('customers') };
     return null;
@@ -103,7 +103,7 @@
   DC.redrawSheet = () => { if (open) { const b = $('#sheet .body'), y = b ? b.scrollTop : 0; drawSheet(); $('#sheet .body').scrollTop = y; } };
   const thumb = (kind) => { const k = DC.catalog[kind], cv = el('canvas', { class: 'thumb', width: 560, height: Math.ceil((560 * k.u * DC.U) / DC.W) }), c = cv.getContext('2d'); c.scale(560 / DC.W, 560 / DC.W); DC.art[kind] && DC.art[kind].front(c, k); return cv; };
   DC.addSheet('shop', { label: 'Shop', render(b) {
-    const cost = (n) => (DC.rules.money ? DC.euro(n) : 'Free'), wait = DC.rules.delivery ? `Deliveries take ${DC.rules.delivery} ${DC.rules.delivery === 1 ? 'hour' : 'hours'} and arrive beside the rack.` : 'Orders arrive at once, beside the rack.';
+    const cost = (n) => (DC.rules.money ? DC.euro(n) : 'Free'), wait = DC.rules.delivery ? `Deliveries take ${DC.rules.delivery} ${DC.rules.delivery === 1 ? 'hour' : 'hours'} and arrive on the trolley beside the rack.` : 'Orders arrive at once, on the trolley beside the rack.';
     b.append(el('p', {}, wait), el('ul', { class: 'goods' }, Object.values(DC.catalog).filter((k) => k.shop).map((k) => { const n = DC.state.orders.filter((o) => o.kind === k.kind).length; return el('li', {}, DC.art[k.kind] ? thumb(k.kind) : null, el('h3', {}, k.name), el('p', {}, k.about), el('div', { class: 'buy' }, el('span', {}, `${cost(k.price)}${n ? `, ${n} on the way` : ''}`), button('Order', () => { if (did(DC.act.order(k.kind), `${k.name} ordered.`)) DC.redrawSheet(); }, { main: true, id: 'order-' + k.kind }))); }),
       DC.RACK.units.map((u) => el('li', {}, el('h3', {}, `${u}U rack`), el('p', {}, u > 24 ? 'Full height, for when floor space runs out. Comes with two power strips.' : 'Half height and easy to reach. Comes with two power strips.'), el('div', { class: 'buy' }, el('span', {}, cost(DC.RACK.price * (u > 24 ? 1.6 : 1))), button('Choose a spot', () => { DC.openSheet(null); DC.placeRack({ units: u }); DC.refresh(); }, { main: true, id: 'rack-' + u })))))); } });
   DC.addSheet('customers', { label: 'Customers', badge: () => DC.state.offers.length, render(b) {

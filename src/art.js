@@ -70,7 +70,7 @@
   const bay = (c, b, latch) => {
     P.rect(c, 'plastic', b.x, b.y, b.w, b.h, { radius: 2.2, tint: BAY, raise: 0.7 }); c.fillStyle = latch; c.beginPath();
     if (b.h > b.w) c.roundRect(b.x + 3, b.y + 3, b.w - 6, 4, 2); else c.roundRect(b.x + 3.2, b.y + 4, 4, b.h - 8, 2); c.fill();
-    if (b.h > b.w * 0.8) vents(c, b.x + 4, b.y + 11, b.w - 8, b.h - 19, 6); else vents(c, b.x + 13, b.y + 6, b.w - 27, b.h - 12, 7);
+    if (b.h > b.w) vents(c, b.x + 4, b.y + 11, b.w - 8, b.h - 19, 6); else if (b.h > b.w * 0.6) vents(c, b.x + 11, b.y + 7, b.w - 16, b.h - 17, 6); else vents(c, b.x + 13, b.y + 6, b.w - 27, b.h - 12, 7);
   };
   const boxOf = (k) => (i) => DC.driveBox(DC.catalog[k.kind] ? k.kind : k, i);
   const server = (big) => ({
