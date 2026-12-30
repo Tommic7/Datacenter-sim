@@ -18,6 +18,10 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/art.js` | how each machine looks |
 | `src/scene-room.js`, `src/scene-rack.js` | the two places |
 | `src/ui.js`, `css/game.css` | everything around the canvas |
+| `src/net.js` | network rules: VLANs, addresses, routing, and why something fails |
+| `src/radio.js`, `src/traffic.js` | radio and Wi-Fi, and real bytes cut into packets |
+| `src/network.js` | the network of this game: router, PoE switch, access points, settings, faults |
+| `src/scene-net.js`, `src/net-ui.js`, `css/network.css` | the Network screen: map, floor plan with waves, cards |
 
 ## Adding to the game
 
@@ -44,3 +48,11 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 **Interface**: `DC.addTool`, `DC.addSheet`, `DC.addPanelPart(id => node)`, `DC.addSetting({name, label, about})`, `DC.say(text)`, `DC.el`, `DC.button`. Buttons in the page carry `data-act`, `data-dock` or `data-tool`.
 
 **Drawing** is Canvas 2D. Fill physical surfaces with `DC.paint.rect(c, material, x, y, w, h, {radius, tint, raise})` and `DC.paint.shadow(...)`, so textures and shading apply. Colours are in `DC.pal` and change with day and night. Machine faces are kept as sprites; call `DC.clearSprites()` if your change affects them.
+
+## The network
+
+`DC.net.now()` is the current network; `DC.net.ping(fromId, toId | 'router' | 'internet')` returns `{ok, ms, path}` or `{ok: false, why: {code, text, fix, at}}`. `DC.online(device)` means it can really reach the internet. Change things with `DC.net.setHost / setPort / setNet / setAp`, move access points and people with `DC.net.move(id, x, y)`, and use `DC.net.breakIt()` and `DC.net.mend()` for faults. Until a router is cabled to the carrier panel, the carrier's box runs one network with automatic addresses, so a first server just works. The rule `manualAddresses: true` makes servers start without an address.
+
+`DC.ether` is the one shared radio space and `DC.traffic` moves real bytes; both report through `DC.on('data', ({event, job, packet}) => {})`. `DC.netDevices()` lists `{id, name, x, y}` in metres, `DC.radioWalls()` all walls, and `DC.addRadioWalls(() => walls)` adds more. `DC.plan` is the storey around the room.
+
+Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, an access point uses one band at a time, and two cables between the same switches do no harm.

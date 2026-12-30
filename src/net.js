@@ -18,7 +18,7 @@ const NET = (() => {
   };
 
   /* ---------- world ----------
-     nodes  { id, kind: switch|router|host|ap|patch, name, up, vlan: the network its ports start in }
+     nodes  { id, kind: switch|router|host|ap|patch, name, up, vlan: the network its ports start in, wan: a router that is itself the outside line }
      links  { id, a: 'node:port', b, out, bad }
      ifaces { id, node, name, ports: [refs] } and, for Wi-Fi devices, air: { ap, snr, rate } or null
      cfg    { nets: [{ id, name, ip, prefix, dhcp }], port: { ref: vlan|'trunk' }, host: { iface: { mode, ip, prefix, gw } } } */
@@ -27,7 +27,7 @@ const NET = (() => {
     const node = new Map(w.nodes.map((n) => [n.id, n])), at = new Map(), nOf = (ref) => node.get(ref.slice(0, ref.indexOf(':')));
     for (const l of w.links) { at.set(l.a, l); at.set(l.b, l); }
     const peer = (ref) => { const l = at.get(ref); return l && (l.a === ref ? l.b : l.a); };
-    const net = (id) => w.cfg.nets.find((v) => v.id === id), router = w.nodes.find((n) => n.kind === 'router' && n.up) || w.nodes.find((n) => n.kind === 'router');
+    const net = (id) => w.cfg.nets.find((v) => v.id === id), router = w.nodes.find((n) => n.id === w.router) || w.nodes.find((n) => n.kind === 'router' && n.up) || w.nodes.find((n) => n.kind === 'router');
     const bridge = (n) => n && (n.kind === 'switch' || n.kind === 'router');
     const live = (l) => l && !l.out && [l.a, l.b].every((r) => { const n = nOf(r); return n && n.up; });
     function auto(ref) { const p = peer(ref), q = p && nOf(p); if (bridge(q)) return 'trunk'; if (q && q.kind === 'ap') return q.vlan || 30; return nOf(ref).vlan || 10; }
@@ -62,7 +62,7 @@ const NET = (() => {
     }
     const cache = new Map(), reach = (s) => { const k = s.iface ? s.iface.id : s.node + '|' + s.vlan; if (!cache.has(k)) cache.set(k, flood(s)); return cache.get(k); };
     const walk = (seen, key) => { const out = []; for (let k = key; k; k = seen.get(k).prev) out.unshift({ node: seen.get(k).node, link: seen.get(k).link }); return out; };
-    const wan = () => { if (!router || !router.up) return null; for (const r of portsOf.get(router.id) || []) { const p = nOf(peer(r)); if (p && p.kind === 'patch' && live(at.get(r))) return { link: at.get(r).id, node: p.id }; } return null; };
+    const wan = () => { if (!router || !router.up) return null; if (router.wan) return { node: router.id }; for (const r of portsOf.get(router.id) || []) { const p = nOf(peer(r)); if (p && p.kind === 'patch' && live(at.get(r))) return { link: at.get(r).id, node: p.id }; } return null; };
 
     /* ---------- addresses ---------- */
     const addr = new Map(), servedBy = (i) => { if (!router || !router.up) return null; const s = reach({ iface: i }); return w.cfg.nets.find((v) => s.has(router.id + '|' + v.id)) || null; };
@@ -100,9 +100,10 @@ const NET = (() => {
     }
     const netName = (v) => { const n = net(v); return n ? n.name : 'network ' + v; };
     function backbone(i, v) { // the device is wired, but its VLAN does not get as far as the router
-      const seen = reach({ iface: i }), sw = [...seen.values()].map((s) => node.get(s.node)).filter((n) => n && n.kind === 'switch');
+      const seen = reach({ iface: i }); if (router && !net(v) && seen.has(router.id + '|' + v)) return why('noroute', `${router.name} doesn’t serve the network that ${nm(i)}’s port is in.`, router.wan ? 'Put the port back in the Servers network, or add your own router for more networks.' : 'Put the port in one of your networks.', { port: (i.ports || []).filter((r) => at.get(r)).map(peer)[0], iface: i.id });
+      const sw = [...seen.values()].map((s) => node.get(s.node)).filter((n) => n && n.kind === 'switch');
       for (const s of sw) for (const r of portsOf.get(s.id) || []) { const q = nOf(peer(r)); if (!bridge(q)) continue; if (live(at.get(r)) && [r, peer(r)].some((x) => mode(x) !== 'trunk')) return why('uplink', `The cable between ${s.name} and ${q.name} doesn’t carry the ${netName(v)} network.`, 'Set both ends of that cable to carry all networks.', { port: mode(r) !== 'trunk' ? r : peer(r) }); if (at.get(r).out) return why('unplugged', `The cable between ${s.name} and ${q.name} is unplugged.`, 'Seat the connector again.', { link: at.get(r).id }); }
-      const s = sw[0]; return why('path', `${s ? s.name : nm(i)} has no cable to the router.`, 'Run a cable from the switch to the router.', { node: s ? s.id : i.node });
+      const s = sw[0]; return why('path', `${s ? s.name : nm(i)} has no cable to ${router ? router.name : 'the router'}.`, `Run a cable from ${s ? s.name : 'it'} to ${router ? router.name : 'the router'}.`, { node: s ? s.id : i.node });
     }
     const noRouter = () => !router ? why('norouter', 'There is no router in the rack, so separate networks can’t reach each other.', 'Mount a router and connect it to the switches.', {}) : why('off', `${router.name} has no power.`, 'Check its power cords in the rack.', { node: router.id });
 
@@ -150,7 +151,7 @@ const NET = (() => {
     }
     function route(dst, dstIp, target) { // from the router onwards
       const start = [{ node: router.id }];
-      if (target === INTERNET) { const x = wan(); if (x) return { ok: 1, path: [...start, { node: x.node, link: x.link }, { node: INTERNET, link: 'wan' }] }; return { why: why('nowan', `${router.name} has no line to the outside.`, 'Run a fibre from the router to the patch panel.', { node: router.id }), path: start }; }
+      if (target === INTERNET) { const x = wan(); if (x) return { ok: 1, path: [...start, ...(x.link ? [{ node: x.node, link: x.link }] : []), { node: INTERNET, link: 'wan' }] }; return { why: why('nowan', `${router.name} has no line to the outside.`, 'Run a fibre from the router to the carrier panel.', { node: router.id }), path: start }; }
       if (w.cfg.nets.some((n) => parse(n.ip) === dst)) return { ok: 1, path: start };
       const n = [...w.cfg.nets].sort((p, q) => q.prefix - p.prefix).find((x) => inNet(dst, parse(x.ip), x.prefix));
       if (!n) return { why: why('nonet', `${router.name} doesn’t know any network that contains ${dstIp}.`, target ? `Give ${nm(target)} an address inside one of your networks.` : 'Check the address.', target ? { iface: target.id } : {}), path: start };

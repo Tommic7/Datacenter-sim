@@ -4,7 +4,7 @@
    Path loss is the free-space loss at one metre plus 10 n log10(distance), with n = 2.2 indoors.
    Wall losses are typical survey figures, not measurements of a real building. */
 const AIR = (() => {
-  const WALL = { glass: { n: 'glass', 2: 2, 5: 3 }, dry: { n: 'plasterboard', 2: 3, 5: 4 }, brick: { n: 'brick', 2: 7, 5: 12 }, conc: { n: 'concrete', 2: 13, 5: 23 }, rack: { n: 'a rack row', 2: 16, 5: 22 } };
+  const WALL = { glass: { n: 'glass', 2: 2, 5: 3 }, dry: { n: 'plasterboard', 2: 3, 5: 4 }, brick: { n: 'brick', 2: 7, 5: 12 }, conc: { n: 'concrete', 2: 13, 5: 23 }, rack: { n: 'a rack', 2: 9, 5: 13 } };
   const BAND = { 2: { n: '2.4 GHz', mhz: 2437, ch: [1, 6, 11], width: 20, floor: -95 }, 5: { n: '5 GHz', mhz: 5500, ch: [36, 52, 100, 149], width: 80, floor: -89 } };
   const JOIN = -80, GAIN = 3;
   // signal-to-noise needed for each 802.11ax rate, and the rate in Mb/s for two streams in 20 MHz; 80 MHz carries 4.19 times as much
