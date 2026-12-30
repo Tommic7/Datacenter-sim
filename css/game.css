@@ -81,3 +81,4 @@ ul{list-style:none;padding:0}
 }
 @media (max-width:379px){#top{padding-left:10px;gap:5px}#money{padding:4px 9px}#cash{font-size:16px}#date{font-size:12px}#speed button{min-width:32px;padding:0 4px!important}#menu button{width:34px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.switch.slide input{appearance:auto;width:150px;height:30px;background:none;accent-color:var(--accent)}.switch.slide input::before{content:none}
