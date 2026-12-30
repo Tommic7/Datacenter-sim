@@ -5,7 +5,7 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } e
   const c = await b.newContext(o), p = await c.newPage(); p.setDefaultTimeout(4000); p.on('pageerror', e => ok(0, d + ' ERR ' + e.stack.slice(0, 300))); await p.goto(PAGE);
   const J = (f, a) => p.evaluate(`(${f})(${JSON.stringify(a ?? null)})`), act = (x) => p.click(`[data-act="${x}"]`), dock = (x) => p.click(`[data-dock="${x}"]`), w = (t) => p.waitForTimeout(t);
   ok(!await p.isVisible('[data-dock=sandbox]'), d + ' hidden in normal mode');
-  await p.click('[aria-label=Settings]'); await act('sandbox'); await w(500); ok(await J('()=>DC.sandbox.on&&DC.state.cables.length>8'), d + ' starts with running rack');
+  const picker = await J('()=>typeof MODE!=="undefined"'); if (picker) { await w(200); await p.click('[data-mode=sandbox]'); } else { await p.click('[aria-label=Settings]'); await act('sandbox'); } await w(500); ok(await J('()=>DC.sandbox.on&&DC.state.cables.length>8'), d + ' starts with running rack');
   const online = () => J('()=>DC.state.devices.filter(x=>DC.kind(x).max&&DC.online(x)).length'); ok(await online() === 5, d + ' all online ' + await online());
   // events
   await dock('sandbox'); await w(200); await act('event-feed'); await p.selectOption('.sand-opts select', 'A'); await p.click('text="15 s"'); await w(100); await act('trigger'); await w(200); ok(!await J('()=>DC.state.feeds.A.up'), d + ' feed down');
@@ -27,5 +27,5 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } e
   await p.reload(); await w(500); ok(await J('()=>DC.sandbox.on&&DC.lab.all().length===6&&DC.state.feeds.A.up'), d + ' survives reload'); await dock('lab'); await w(300);
   const fps = await p.evaluate(() => new Promise(r => { let n = 0, t = performance.now(); (function f() { n++; performance.now() - t < 800 ? requestAnimationFrame(f) : r(n / .8); })(); }));
   ok(await J('()=>document.documentElement.scrollWidth<=innerWidth'), d + ' no sideways scroll');
-  await p.click('[aria-label=Settings]'); await act('sandbox'); await w(300); ok(await J('()=>!DC.sandbox.on&&DC.rules.money&&!DC.scenes.lab&&DC.lab.all().length===0&&DC.state.cables.length===0'), d + ' leave restores normal game'); console.log(d, 'done, fps', Math.round(fps));
+  await p.click('[aria-label=Settings]'); if (picker) { await act('mode'); await p.click('[data-mode=real]'); } else await act('sandbox'); await w(300); ok(await J('()=>!DC.sandbox.on&&DC.rules.money&&!DC.scenes.lab&&DC.lab.all().length===0&&DC.state.cables.length===0'), d + ' leave restores normal game'); console.log(d, 'done, fps', Math.round(fps));
  } catch (e) { ok(0, d + ' ' + e.message.slice(0, 400)); } })); console.log(n, 'ok'); await b.close(); process.exit(bad ? 1 : 0); })();
