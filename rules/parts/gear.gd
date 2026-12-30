@@ -197,15 +197,16 @@ func cannot_join(a: String, b: String) -> String:
 	if cable_at(a) or cable_at(b): return "That port is already in use."
 	return ""
 
-func connect_ports(a: String, b: String) -> Dictionary:
+## `choice` is what the player picked for the cable, see rules/parts/wiring.gd. Without it the usual one.
+func connect_ports(a: String, b: String, choice := {}) -> Dictionary:
 	var why := cannot_join(a, b)
 	if why: return Game.no(why)
-	var made: Dictionary = Catalog.CABLE[Catalog.cable_for(port(a).type, port(b).type)]
-	why = game.money.cannot(made.price)
+	var made := game.wiring.plan(a, b, choice)
+	why = made.why if made.why else game.money.cannot(made.price)
 	if why: return Game.no(why)
 	game.mark()
 	game.money.pay(made.price, made.name)
-	return Game.yes({ cable = join(a, b).id })
+	return Game.yes({ cable = join(a, b, made.more).id })
 
 func unplug(id: String) -> Dictionary:
 	var c := game.cable(id)
@@ -283,11 +284,12 @@ func cable_up(id: String) -> Dictionary:
 			var type: String = port(ref).type
 			why = "No power outlet is free in this rack." if type == "c14" else "No carrier line is free." if type == "sfp" else "Add a switch first, there is no free network port."
 			continue
-		var price: int = Catalog.CABLE[Catalog.cable_for(port(ref).type, port(to).type)].price
-		var poor := game.money.cannot(price)
+		var made := game.wiring.plan(ref, to)
+		if not made.ok: why = made.why; continue
+		var poor := game.money.cannot(made.price)
 		if poor: why = poor; break
-		game.money.pay(price, "Cables")
-		join(ref, to)
+		game.money.pay(made.price, "Cables")
+		join(ref, to, made.more)
 		n += 1
 	game.end_group()
 	if n == 0: game.unmark()

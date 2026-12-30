@@ -34,6 +34,8 @@ var network: NetworkPart
 var air: AirPart
 var faults: FaultsPart
 var bench: BenchPart
+var wiring: WiringPart
+var looks: LooksPart
 
 ## Who is acting now: "player", "rule" or "robot". See act_as.
 var who := "player"

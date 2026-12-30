@@ -315,6 +315,15 @@ func put(id: String, machine: String, place: String) -> Dictionary:
 	if why: return Game.no(why)
 	if from and from.id != machine: for c: Dictionary in _cables(p):
 		for ref: String in [c.a, c.b]: if game.gear.owner(ref).get("id") == machine: return Game.no("One of its cables goes to that machine. Unplug it first.")
+	if from and sorts[p.sort].ports and _cables(p): # try it, to see if the cables still reach
+		from.parts.erase(was)
+		d.parts[place] = p
+		game.touch("parts")
+		var short := game.wiring.too_short()
+		d.parts.erase(place)
+		from.parts[was] = p
+		game.touch("parts")
+		if short: return Game.no("One of its cables is too short for that.")
 	game.mark()
 	if from: from.parts.erase(was)
 	else: data.shelf.erase(id)
@@ -378,7 +387,7 @@ func describe(k: Dictionary) -> String:
 func drop_design(id: String) -> Dictionary:
 	if not game.state.kinds.has(id): return Game.no("That design is already gone.")
 	game.mark()
-	if game.devices().any(func(d: Dictionary) -> bool: return d.kind == id): game.state.kinds[id].shop = false
+	if game.devices().any(func(d: Dictionary) -> bool: return d.kind == id) or game.part("templates").uses(id): game.state.kinds[id].shop = false
 	else: game.state.kinds.erase(id)
 	game.touch("design")
 	return Game.yes()
@@ -465,6 +474,10 @@ func clean(s: Dictionary) -> void:
 		if p and p.id == id: shelf[id] = p
 		else: shelf.erase(id)
 
+## Are these settings for ports that this block has?
+func good_settings(s: String, ports: Dictionary) -> bool:
+	return ports.keys().all(func(n: Variant) -> bool: return n is String and ports[n] is Dictionary and n.to_int() >= 1 and n.to_int() <= sorts[s].ports.size() and not FIXED.any(func(f: String) -> bool: return ports[n].has(f)))
+
 func _good(raw: Variant, seen: Dictionary) -> Dictionary:
 	if not raw is Dictionary or not raw.get("sort") is String or not sorts.has(raw.sort): return {}
 	var p := Game.fill(raw, _part(raw.sort, ""))
@@ -472,6 +485,6 @@ func _good(raw: Variant, seen: Dictionary) -> Dictionary:
 	seen[p.id] = true
 	p.wear = clampf(p.wear, 0.0, 1.0) if is_finite(p.wear) else 0.0
 	for n in p.ports.keys():
-		if not n is String or not p.ports[n] is Dictionary or n.to_int() < 1 or n.to_int() > sorts[p.sort].ports.size(): p.ports.erase(n); continue
+		if not (n is String or n is StringName) or not p.ports[n] is Dictionary or n.to_int() < 1 or n.to_int() > sorts[p.sort].ports.size(): p.ports.erase(n); continue
 		for f in FIXED: p.ports[n].erase(f)
 	return p

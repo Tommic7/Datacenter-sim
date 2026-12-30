@@ -133,6 +133,12 @@ func move_rack(id: String, at: Vector2, facing := "") -> Dictionary:
 	var r := game.rack(id)
 	if not is_free(Rect2(at, RACK), id, r.room): return Game.no("A rack does not fit there.")
 	if game.gear.in_rack(id).any(game.power.running): return Game.no("Switch off everything in the rack before you roll it.")
+	var was := Vector2(r.x, r.y)
+	r.x = at.x
+	r.y = at.y
+	if game.wiring.too_short(): r.x = was.x; r.y = was.y; return Game.no("One of its cables is too short for that.")
+	r.x = was.x
+	r.y = was.y
 	game.mark("move " + id)
 	r.x = at.x
 	r.y = at.y

@@ -89,7 +89,9 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 - Port settings (`name`, `network`, `speed`, `on`…) go through `game.bench.set_port(ref, name, value)` and come back in `game.gear.port(ref)`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.
 - Traffic passes through a machine whose `passes` is `"network"` (between all ports, a switch) or `"pairs"` (in at a port, out at its partner in `pairs`, a firewall).
-- A cable has a type, two ends, `paint`, `label`, `tidy`, and `spec` for anything else.
+- A cable has a type, two ends, `paint`, `label`, `tidy`, and `spec` with `sort length stripe plug_a plug_b`. Leave them out for Automatic: the usual sort in the shortest length that reaches. `game.wiring` answers `rating(c)` (speed, reach), `length_of(c)`, `need(a, b)`, `slack_in(rack)` and `use_of(a, b)`; `plan(a, b, choice)` gives the price before `gear.connect_ports(a, b, choice)`. Presets: `save_preset`, `follow("feed A", preset)`.
+- Paint is `"#rrggbb"`, or `""` for a thing that follows the look. `game.looks` paints anything by id or port ref, finds everything `alike`, and keeps the company's name and logo.
+- `game.part("templates")` saves a finished rack and builds it again.
 
 ### Events
 `game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
