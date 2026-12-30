@@ -16,11 +16,17 @@ func order() -> int: return 100
 ## Rules this part adds, with the numbers a normal game uses. Modes and the player can change them.
 func rules() -> Dictionary: return {}
 
+## Which of them the player may change one by one, in words. See LIST in rules/parts/ownrules.gd.
+func choices() -> Dictionary: return {}
+
 ## The section as it is in a new game.
 func fresh() -> Dictionary: return {}
 
 ## Machine kinds this part adds, id -> spec. See rules/catalog.gd.
 func kinds() -> Dictionary: return {}
+
+## Sorts of part this part adds for the workbench, id -> spec. See SORTS in rules/parts/bench.gd.
+func part_sorts() -> Dictionary: return {}
 
 ## Called once, when every part exists. Connect to the game's signals here.
 func begin() -> void: pass

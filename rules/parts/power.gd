@@ -20,6 +20,14 @@ func rules() -> Dictionary:
 		surge_gap = 1.0, ## seconds between machines that start one by one
 	}
 
+func choices() -> Dictionary:
+	return {
+		breakers = { group = "Power", name = "Breakers", about = "Off: they never open." },
+		instant_trip = { group = "Power", name = "Breakers open at once", about = "Off: they warm up first, as in life." },
+		surge_amps = { group = "Power", name = "Everything starting together", options = [[0.0, "does no harm"], [20.0, "can open a breaker"]] },
+		start_seconds = { group = "Power", name = "Machines start", options = [[0.0, "at once"], [5.0, "as usual"], [20.0, "slowly"]] },
+	}
+
 func fresh() -> Dictionary:
 	return {
 		down = {}, ## feeds that are cut off
@@ -84,18 +92,16 @@ func live(ref: String) -> bool:
 	var d := game.gear.owner(ref)
 	return not d.is_empty() and game.gear.is_strip(d) and not tripped(d.id) and feed_up(feed_of(d))
 
-## The machine's power inlets: [{ ref, from }]. `from` is the outlet it is plugged into, or "".
+## The machine's power inlets: [{ ref, from, dead }]. `from` is the outlet it is plugged into, or "". dead: its power supply is broken.
 func inlets(d: Dictionary) -> Array:
 	return game.remember("inlets " + d.id, func() -> Array:
 		return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return p.type == "c14").map(func(p: Dictionary) -> Dictionary:
-			var ref := "%s:%s" % [d.id, p.id]
-			return { ref = ref, from = game.gear.far_end(ref) }))
+			var ref := game.gear.ref_of(d, p)
+			return { ref = ref, from = game.gear.far_end(ref), dead = p.get("broken", false) or game.hardware.dead(d, p.id) }))
 
-## The inlets with voltage on them and a power supply that works. Supply n belongs to inlet n.
+## The inlets with voltage on them and a power supply that works.
 func live_inlets(d: Dictionary) -> Array:
-	return game.remember("live " + d.id, func() -> Array:
-		var all := inlets(d)
-		return range(all.size()).filter(func(i: int) -> bool: return all[i].from != "" and live(all[i].from) and game.hardware.works(d.id, "psu", i)).map(func(i: int) -> Dictionary: return all[i]))
+	return game.remember("live " + d.id, func() -> Array: return inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "" and not i.dead and live(i.from)))
 func powered(d: Dictionary) -> bool: return inlets(d).is_empty() or not live_inlets(d).is_empty()
 
 ## "off", "starting", "running", "dark" (switched on, no power) or "broken" (has power and does not work, see trouble).
@@ -108,14 +114,14 @@ func condition(d: Dictionary) -> String:
 	return "starting" if game.rules.start_seconds > 0.0 and inlets(d) and data.lit.get(d.id) != true else "running"
 func running(d: Dictionary) -> bool: return condition(d) == "running"
 
-## Why a machine with power does not work: "repair", "heat", "memory", "data", "restoring" or "".
+## Why a machine with power does not work: "repair", "heat", "parts" (something is missing), "data", "restoring" or "".
 func trouble(d: Dictionary) -> String:
 	if d.broken: return "repair"
 	if game.air.shut(d.id): return "heat"
 	return game.hardware.trouble(d)
 ## The same in one short sentence.
 func trouble_text(d: Dictionary) -> String:
-	return { repair = "Needs a repair", heat = "Too hot to run", memory = "Has no working memory", data = "Lost its data, needs its backup", restoring = "Copying its backup back" }.get(trouble(d), "")
+	return { repair = "Needs a repair", heat = "Too hot to run", parts = game.kind(d).lacks.trim_suffix("."), data = "Lost its data, needs its backup", restoring = "Copying its backup back" }.get(trouble(d), "")
 ## How much of its full speed a machine gives, 0 to 1. Heat and dead memory slow it down.
 func work(d: Dictionary) -> float: return (0.6 if game.air.slow(d.id) else 1.0) * game.hardware.memory(d) if running(d) else 0.0
 
@@ -172,8 +178,7 @@ func forecast(rack: String) -> Dictionary:
 	var all := game.gear.in_rack(rack).filter(func(d: Dictionary) -> bool: return d.on and not inlets(d).is_empty())
 	var cords := {} # machine -> strips it hangs on
 	for d: Dictionary in all:
-		var list := inlets(d)
-		cords[d.id] = range(list.size()).filter(func(i: int) -> bool: return list[i].from != "" and game.hardware.works(d.id, "psu", i)).map(func(i: int) -> Dictionary: return game.gear.owner(list[i].from))
+		cords[d.id] = inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "" and not i.dead).map(func(i: Dictionary) -> Dictionary: return game.gear.owner(i.from))
 	var sides := {}
 	for d: Dictionary in all: for s: Dictionary in cords[d.id]: sides[feed_of(s)] = true
 	for gone: String in sides:
@@ -278,7 +283,7 @@ func _weigh() -> void:
 		var k := game.kind(d)
 		if k.max <= 0.0: continue
 		var base := _base(d, k)
-		if inlets(d).any(func(i: Dictionary) -> bool: return i.from != "" and not tripped(i.from.get_slice(":", 0))): _wanted[game.rack(d.rack).room] = _wanted.get(game.rack(d.rack).room, 0.0) + base
+		if inlets(d).any(func(i: Dictionary) -> bool: return i.from != "" and not tripped(game.gear.owner(i.from).id)): _wanted[game.rack(d.rack).room] = _wanted.get(game.rack(d.rack).room, 0.0) + base
 		var w := 0.0
 		match condition(d):
 			"running": w = (base if not game.air.slow(d.id) else base * 0.6) * game.air.fans(d.id)
@@ -290,7 +295,7 @@ func _weigh() -> void:
 		_racks[d.rack] = _racks.get(d.rack, 0.0) + w
 		var from := live_inlets(d)
 		for i: Dictionary in from:
-			var s: String = i.from.get_slice(":", 0)
+			var s: String = game.gear.owner(i.from).id
 			_loads[s] = _loads.get(s, 0.0) + w / from.size()
 	for s: String in _loads:
 		var f := feed_of(game.device(s))
@@ -326,6 +331,8 @@ func _close(s: String) -> void:
 func switch_on(id: String, on: bool) -> Dictionary:
 	var d := game.device(id)
 	if on and d.broken: return Game.no("It needs a repair first.")
+	if on and game.kind(d).lacks: return Game.no(game.kind(d).lacks)
+	if on and game.kind(d).lacks: return Game.no(game.kind(d).lacks)
 	if on and not powered(d): return Game.no("Its power strip is off." if inlets(d).any(func(i: Dictionary) -> bool: return i.from != "") else "It has no power cord yet.")
 	game.mark()
 	d.on = on

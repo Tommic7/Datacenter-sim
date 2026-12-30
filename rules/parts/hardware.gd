@@ -1,11 +1,10 @@
 class_name HardwarePart extends Part
-## What is inside a machine and can wear out: disks, fans, power supplies and memory. Swapped by hand, with a shelf for used parts.
-## A slot is a sort and a number: "disk", 3. A part is only written down once something happens to it: a slot without one
-## holds the part the machine came with. Every part has { sort, wear (years), state }, and `state` is
-## "ok", "worn" (complains, goes on for now), "dead", or for a disk "new" (is being filled from the others).
+## Parts that wear out and break: disks, fans, power supplies and memory. The parts themselves are in d.parts and on the
+## shelf of the workbench, see bench.gd. This file says when one breaks, what that does to its machine, and swaps it.
+## A place is written as on the workbench: "disk3", "psu1". A part is "ok", "worn" (it complains, and goes on for now),
+## "dead", or "new" for a disk that is still being filled from the others.
 
-const SORTS := ["disk", "fan", "psu", "dimm"]
-const NAME := { disk = "disk", fan = "fan", psu = "power supply", dimm = "memory stick" }
+const SORTS := { disk = "disk", fan = "fan", psu = "power supply", mem = "memory stick" }
 
 func order() -> int: return 12
 
@@ -13,176 +12,188 @@ func rules() -> Dictionary:
 	return {
 		breakdowns = 0.0, ## parts that fail by themselves: 0 never, 1 as often as in life, 10 ten times as often
 		part_year = 800.0, ## game hours in which a part ages a year
-		disk_fails = 0.014, fan_fails = 0.008, psu_fails = 0.01, dimm_fails = 0.005, ## chance in a year at 25 degrees. It doubles every 10 degrees
-		disk_warns = 0.7, fan_warns = 0.8, psu_warns = 0.2, dimm_warns = 0.8, ## how often it complains before it dies
+		part_life = 8.0, ## years until it is worn out
+		disk_fails = 0.014, fan_fails = 0.008, psu_fails = 0.01, mem_fails = 0.005, ## chance in a year at 25 degrees, when new. It doubles every 10 degrees
+		disk_warns = 0.7, fan_warns = 0.8, psu_warns = 0.2, mem_warns = 0.8, ## how often it complains before it dies
 		warn_least = 60.0, warn_most = 180.0, ## hours it complains
-		disk_price = 180, fan_price = 35, psu_price = 210, dimm_price = 140,
 		hot_swap = true, ## disks, fans and power supplies may come out while the machine runs
-		rebuild_seconds = 60.0, ## to fill a new disk
+		rebuild_seconds = 60.0, ## to fill a new hard disk
 		restore_seconds = 60.0, ## to copy a backup back
 	}
 
+func choices() -> Dictionary:
+	return { breakdowns = { group = "Trouble", name = "Parts fail by themselves", options = [[0.0, "never"], [1.0, "now and then, as in life"], [5.0, "often"], [20.0, "all the time"]] } }
+
 func fresh() -> Dictionary:
 	return {
-		items = {}, ## id -> { sort, wear, state, t, since }. t: hours a worn part has left. since: hours the machine had run when it was fitted
-		slots = {}, ## machine -> { "disk:3" -> item id, or "" for an empty slot }
-		age = {}, ## machine -> hours it has run
+		hurt = {}, ## machines with a broken part in them
+		worn = {}, ## part id -> hours it has left
+		filling = {}, ## part id of a new disk -> seconds it has been filling
+		gone = {}, ## machine -> { place -> sort } of disks that were taken out and held data
+		run = {}, ## machine -> hours it ran that are not in the wear of its parts yet
 		lost = {}, ## machines that lost their data
 		left = {}, ## machine -> seconds until its backup is back
-		rebuild = {}, ## machine -> seconds a new disk has been filling
 	}
 
-var _one_step := false # several swaps that undo together
-
-func _mark() -> void: if not _one_step: game.mark()
-
 func begin() -> void:
-	var machines := func(sort: String) -> Array: return game.devices().filter(func(d: Dictionary) -> bool: return count(d, sort) > 0).map(func(d: Dictionary) -> String: return d.id)
 	for sort: String in SORTS:
-		game.faults.add(sort, func(m: String, strength: float) -> bool:
+		game.faults.add("memory" if sort == "mem" else sort, func(m: String, strength: float) -> bool:
 			var d := game.device(m)
-			if not d: return false
-			for i in count(d, sort):
-				if not works(m, sort, i): continue
-				if strength < 0.5: warn(m, sort, i, lerpf(game.rules.warn_most, game.rules.warn_least, strength))
-				else: kill(m, sort, i)
+			for place: String in places(d, sort):
+				if state(d.parts[place]) not in ["ok", "new"]: continue
+				if strength < 0.5: warn(m, place, lerpf(game.rules.warn_most, game.rules.warn_least, strength))
+				else: kill(m, place)
 				return true
 			return false, func(m: String) -> void: _heal(m, sort),
-			{ title = "A %s fails" % NAME[sort], group = "hardware", on = "machine", targets = machines.bind(sort) })
+			{ title = "A %s fails" % SORTS[sort], group = "hardware", on = "machine", targets = func() -> Array:
+				return game.devices().filter(func(d: Dictionary) -> bool: return not places(d, sort).is_empty()).map(func(d: Dictionary) -> String: return d.id) })
+	game.happened.connect(_on)
 	var story := game.part("story")
 	if story and story.has_method("explain"): story.explain("machine", _story)
 
 func loaded() -> void:
-	for k in data.items.keys():
-		var x: Variant = data.items[k]
-		if not (k is String and x is Dictionary and x.get("sort") is String): data.items.erase(k); continue
-		x = Game.fill(x, _new_item(x.sort))
-		for f in ["wear", "t", "since"]: if not is_finite(x[f]) or x[f] < 0.0: x[f] = 0.0
-		if x.state not in ["ok", "worn", "dead", "new"]: x.state = "ok"
-		data.items[k] = x
-	var used := {}
-	for m in data.slots.keys():
-		if not (m is String and game.device(m) and data.slots[m] is Dictionary): data.slots.erase(m); continue
-		for s in data.slots[m].keys():
-			var i: Variant = data.slots[m][s]
-			if not (s is String and i is String and s.get_slice(":", 1).to_int() < count(game.device(m), s.get_slice(":", 0)) and (i == "" or (data.items.has(i) and data.items[i].sort == s.get_slice(":", 0) and not used.has(i)))): data.slots[m].erase(s)
-			else: used[i] = true
-	for list: String in ["age", "left", "rebuild"]: for m in data[list].keys(): if not m is String or not data[list][m] is float or not is_finite(data[list][m]) or data[list][m] < 0.0: data[list].erase(m)
-	for m in data.lost.keys(): if not m is String or not data.lost[m] is bool: data.lost.erase(m)
+	for list: String in ["worn", "filling", "run", "left"]: for k in data[list].keys(): if not k is String or not data[list][k] is float or not is_finite(data[list][k]) or data[list][k] < 0.0: data[list].erase(k)
+	for k in data.lost.keys(): if not k is String or not data.lost[k] is bool: data.lost.erase(k)
+	for m in data.gone.keys():
+		if not (m is String and data.gone[m] is Dictionary): data.gone.erase(m); continue
+		for place in data.gone[m].keys(): if not (place is String and data.gone[m][place] is String and game.bench.sorts.has(data.gone[m][place])): data.gone[m].erase(place)
+	_look_again()
+
+func _look_again() -> void:
+	data.hurt = {}
+	for d: Dictionary in game.devices(): _mark_hurt(d)
+	for m: String in data.gone.keys():
+		var d := game.device(m)
+		for place: String in data.gone[m].keys(): if d.get("parts", {}).has(place): data.gone[m].erase(place)
+		if not d or data.gone[m].is_empty(): data.gone.erase(m)
+func _mark_hurt(d: Dictionary) -> void:
+	if d.get("parts", {}).values().any(func(p: Dictionary) -> bool: return p.broken): data.hurt[d.id] = true
+	else: data.hurt.erase(d.id)
 
 ## Parts go back to where they were, but nothing gets younger. What broke is written into the older states too, see _by_itself.
 func undone(was: Dictionary) -> void:
-	data.age = was.age
-	data.rebuild = was.rebuild
-	for i: String in data.items: if was.items.has(i): data.items[i].t = was.items[i].t
-	for m: String in data.left: if was.left.has(m): data.left[m] = was.left[m]
+	was.gone.merge(data.gone)
+	game.state.parts[id] = was
+	_look_again()
 
 # ---------- questions ----------
 
-func _new_item(sort: String, wear := 0.0) -> Dictionary: return { sort = sort, wear = wear, state = "ok", t = 0.0, since = 0.0 }
-
-## How many of these a machine has room for.
-func count(d: Dictionary, sort: String) -> int:
-	return game.remember("count %s %s" % [d.id if d.spec else d.kind, sort], func() -> int:
-		var k := game.kind(d)
-		if k.parts.get(sort) is Array: return k.parts[sort].size()
-		match sort:
-			"disk": return k.drives
-			"psu": return k.ports.filter(func(p: Dictionary) -> bool: return p.type == "c14").size()
-			"fan": return 0 if k.max <= 0.0 else 2 if k.sort != "server" else 6 if k.u == 1 else 4
-			"dimm": return 8 if k.sort == "server" else 0
-		return 0)
-## The part in a slot, or {} when nothing ever happened to it. See state() and wear().
-func part_in(m: String, sort: String, slot: int) -> Dictionary: return data.items.get(data.slots.get(m, {}).get("%s:%d" % [sort, slot], ""), {})
-## "ok", "worn", "dead", "new" or "empty".
-func state(m: String, sort: String, slot: int) -> String:
-	var i: Variant = data.slots.get(m, {}).get("%s:%d" % [sort, slot])
-	return "ok" if i == null else data.items[i].state if i else "empty"
-func works(m: String, sort: String, slot: int) -> bool: return not data.slots.has(m) or state(m, sort, slot) in ["ok", "worn"]
-## Years of use.
-func wear(m: String, sort: String, slot: int) -> float:
-	var x := part_in(m, sort, slot)
-	return x.get("wear", 0.0) + (data.age.get(m, 0.0) - x.get("since", 0.0)) / game.rules.part_year
-func _states(d: Dictionary, sort: String) -> Array: return range(count(d, sort)).map(func(i: int) -> String: return state(d.id, sort, i))
-func _failed(d: Dictionary, sort: String) -> int:
-	if not data.slots.has(d.id): return 0
-	return range(count(d, sort)).filter(func(i: int) -> bool: return not works(d.id, sort, i)).size()
+func places(d: Dictionary, sort: String) -> Array: return d.get("parts", {}).keys().filter(func(place: String) -> bool: return BenchPart.goes(place) == sort)
+func state(p: Dictionary) -> String: return "dead" if p.broken else "worn" if data.worn.has(p.id) else "new" if data.filling.has(p.id) else "ok"
+## Is the part in this place broken?
+func dead(d: Dictionary, place: String) -> bool: return data.hurt.has(d.id) and d.get("parts", {}).get(place, {}).get("broken", false)
+## How far a part in a machine is worn, 0 to 1.
+func wear(d: Dictionary, place: String) -> float: return minf(1.0, d.parts[place].wear + data.run.get(d.id, 0.0) / _life())
+func _life() -> float: return game.rules.part_year * game.rules.part_life
+func _dead(d: Dictionary, sort: String) -> int: return places(d, sort).filter(func(place: String) -> bool: return d.parts[place].broken).size() if data.hurt.has(d.id) else 0
 
 ## How many disks this machine can lose without losing its data.
 func survives(d: Dictionary) -> int:
-	var n := count(d, "disk")
-	return game.kind(d).get("spare_disks", 2 if n > 8 else 1 if n > 1 else 0)
-## Its disks together: "none", "ok", "rebuilding", "degraded" (no disk may fail now) or "lost".
+	var base := game.catalog.kind(d.kind)
+	return d.get("guard", base.build.guard) if base.build else 0
+## Its disks together: "none", "ok", "rebuilding", "degraded" (a disk is missing or dead) or "lost".
 func array(d: Dictionary) -> String:
-	if count(d, "disk") == 0: return "none"
 	if data.lost.has(d.id): return "lost"
-	if not data.slots.has(d.id): return "ok"
-	var all := _states(d, "disk")
-	return "rebuilding" if "new" in all else "degraded" if "dead" in all or "empty" in all else "ok"
-func dead_fans(d: Dictionary) -> float: return float(_failed(d, "fan")) / count(d, "fan") if data.slots.has(d.id) and count(d, "fan") else 0.0
+	var all := places(d, "disk")
+	if not all and not data.gone.has(d.id): return "none"
+	if data.gone.has(d.id) or _dead(d, "disk"): return "degraded"
+	return "rebuilding" if data.filling and all.any(func(place: String) -> bool: return data.filling.has(d.parts[place].id)) else "ok"
+func dead_fans(d: Dictionary) -> float: return float(_dead(d, "fan")) / places(d, "fan").size() if data.hurt.has(d.id) and places(d, "fan") else 0.0
 ## The share of its memory that works.
-func memory(d: Dictionary) -> float: return 1.0 - float(_failed(d, "dimm")) / count(d, "dimm") if data.slots.has(d.id) and count(d, "dimm") else 1.0
-## Why it cannot work: "memory", "data", "restoring" or "".
+func memory(d: Dictionary) -> float: return 1.0 - float(_dead(d, "mem")) / places(d, "mem").size() if data.hurt.has(d.id) and places(d, "mem") else 1.0
+## Why it cannot work: "parts", "data", "restoring" or "".
 func trouble(d: Dictionary) -> String:
-	if data.lost.has(d.id): return "data"
-	if data.left.has(d.id): return "restoring"
-	return "memory" if memory(d) <= 0.0 else ""
+	if game.kind(d).lacks: return "parts"
+	return "data" if data.lost.has(d.id) else "restoring" if data.left.has(d.id) else ""
 
-func item(i: String) -> Dictionary: return data.items.get(i, {})
-## Ids of the parts that are in no machine.
-func shelf() -> Array:
-	return game.remember("shelf", func() -> Array:
-		var used := {}
-		for m: String in data.slots: for i: String in data.slots[m].values(): used[i] = true
-		return data.items.keys().filter(func(i: String) -> bool: return not used.has(i)))
-func price(sort: String) -> float: return float(game.rules.get(sort + "_price", 0))
-## What a part on the shelf brings in.
-func worth(i: String) -> float: return 0.0 if item(i).state == "dead" else floorf(price(item(i).sort) / 2.0 * maxf(0.1, 1.0 - item(i).wear / 8.0) * (0.4 if item(i).state == "worn" else 1.0))
+## Everything in a machine that wants attention: [{ place, sort, state }]. `sort` is what belongs there. state: dead, worn or empty.
+func wrong(d: Dictionary) -> Array:
+	var out := []
+	for place: String in d.get("parts", {}):
+		var s := state(d.parts[place])
+		if s in ["dead", "worn"] and SORTS.has(BenchPart.goes(place)): out.append({ place = place, sort = d.parts[place].sort, state = s })
+	for place: String in data.gone.get(d.id, {}): out.append({ place = place, sort = data.gone[d.id][place], state = "empty" })
+	return out
 
 # ---------- what happens to parts ----------
 
 ## Nature does this, not the player: an undo afterwards leaves it as it is.
 func _by_itself(work: Callable) -> void: game.act_as("nature", work)
 
-## The part in this slot, written down.
-func _own(m: String, sort: String, slot: int) -> Dictionary:
-	var key := "%s:%d" % [sort, slot]
-	if not data.slots.get(m, {}).has(key):
-		var i := game.new_id("i")
-		data.items[i] = _new_item(sort)
-		data.slots.get_or_add(m, {})[key] = i
-	return data.items[data.slots[m][key]]
-
-func warn(m: String, sort: String, slot: int, hours := 120.0) -> void:
-	if state(m, sort, slot) != "ok": return
-	_by_itself(func() -> void: _own(m, sort, slot).merge({ state = "worn", t = hours }, true))
+func warn(m: String, place: String, hours := 120.0) -> void:
+	var p: Dictionary = game.device(m).parts[place]
+	if state(p) in ["dead", "worn"]: return
+	data.worn[p.id] = hours
 	game.touch("hardware")
-	game.happened.emit("part_worn", { device = m, sort = sort, slot = slot })
+	game.happened.emit("part_worn", { device = m, place = place, part = p.id })
 
-func kill(m: String, sort: String, slot: int) -> void:
-	if state(m, sort, slot) in ["dead", "empty"]: return
-	var had: bool = data.lost.has(m)
-	_by_itself(func() -> void:
-		_own(m, sort, slot).merge({ state = "dead", t = 0.0 }, true)
-		_check_data(m))
+func kill(m: String, place: String) -> void:
+	var p: Dictionary = game.device(m).parts[place]
+	if p.broken: return
+	_by_itself(func() -> void: p.broken = true)
+	data.worn.erase(p.id)
+	data.filling.erase(p.id)
+	data.hurt[m] = true
+	var lost := _check_data(m)
 	game.touch("hardware")
-	if sort == "dimm": game.power.restart(m) # a memory error crashes a machine. It comes back with less
-	game.happened.emit("part_dead", { device = m, sort = sort, slot = slot })
-	if data.lost.has(m) and not had: game.happened.emit("data_lost", { device = m })
+	if BenchPart.goes(place) == "mem": game.power.restart(m) # a memory error crashes a machine. It comes back with less
+	game.happened.emit("part_dead", { device = m, place = place, part = p.id })
+	if lost: game.happened.emit("data_lost", { device = m })
 
 func _check_data(m: String) -> bool: ## too many disks gone: the data is gone
 	var d := game.device(m)
-	if data.lost.has(m) or range(count(d, "disk")).filter(func(i: int) -> bool: return not works(m, "disk", i)).size() <= survives(d): return false
+	if data.lost.has(m) or not data.run.has(m): return false # a machine that never ran holds nothing
+	var bad: int = _dead(d, "disk") + data.gone.get(m, {}).size() + places(d, "disk").filter(func(place: String) -> bool: return data.filling.has(d.parts[place].id)).size()
+	if bad <= survives(d): return false
 	data.lost[m] = true
 	data.left.erase(m)
-	data.rebuild.erase(m)
 	return true
 
 func _heal(m: String, sort: String) -> void: ## a fault is taken away again, as if it never was
-	if not game.device(m): return
-	for i in count(game.device(m), sort):
-		if state(m, sort, i) == "dead" or state(m, sort, i) == "worn": part_in(m, sort, i).merge({ state = "ok", t = 0.0 }, true)
-	if sort == "disk" and _failed(game.device(m), "disk") == 0: data.lost.erase(m)
+	var d := game.device(m)
+	for place: String in places(d, sort):
+		var p: Dictionary = d.parts[place]
+		data.worn.erase(p.id)
+		if p.broken: _by_itself(func() -> void: p.broken = false)
+	_mark_hurt(d)
+	if sort == "disk" and not data.gone.has(m): data.lost.erase(m)
+
+func _on(what: String, info: Dictionary) -> void:
+	match what:
+		"part_out":
+			var d := game.device(info.device)
+			var p := game.bench.get_part(info.part)
+			_mark_hurt(d)
+			if BenchPart.goes(info.place) != "disk" or not p: return
+			data.filling.erase(info.part)
+			if data.run.has(d.id) and not data.lost.has(d.id): data.gone.get_or_add(d.id, {})[info.place] = p.sort
+			if _check_data(d.id):
+				game.touch("hardware")
+				game.happened.emit("data_lost", { device = d.id })
+		"part_in":
+			var d := game.device(info.device)
+			_mark_hurt(d)
+			if BenchPart.goes(info.place) == "disk":
+				_forget_gone(d.id, info.place)
+				if data.run.has(d.id) and not data.lost.has(d.id) and survives(d) > 0 and not d.parts[info.place].broken: data.filling[info.part] = 0.0
+			_settle(d)
+			game.touch("hardware")
+		"refit":
+			_mark_hurt(game.device(info.device))
+			data.gone.erase(info.device)
+			_settle(game.device(info.device))
+			game.touch("hardware")
+func _forget_gone(m: String, place: String) -> void:
+	if not data.gone.has(m): return
+	data.gone[m].erase(place)
+	if data.gone[m].is_empty(): data.gone.erase(m)
+
+## Once the last bad part of a sort is replaced, that trouble is over.
+func _settle(d: Dictionary) -> void:
+	var bad := wrong(d).map(func(w: Dictionary) -> String: return BenchPart.goes(w.place))
+	for sort: String in SORTS: if sort not in bad: game.faults.over("memory" if sort == "mem" else sort, d.id)
+
+# ---------- the clock ----------
 
 func tick(hours: float, seconds: float) -> void:
 	for m: String in data.left.keys():
@@ -191,33 +202,37 @@ func tick(hours: float, seconds: float) -> void:
 		if data.left[m] > 0.0: continue
 		data.left.erase(m)
 		game.touch("hardware")
-		game.happened.emit("restored_data", { device = m })
+		game.happened.emit("backup_back", { device = m })
 	if not each_second(): return
 	hours *= 10.0
-	for m: String in data.slots.keys() + data.age.keys() + data.lost.keys(): if not game.device(m): _forget(m)
 	for d: Dictionary in game.devices():
-		if d.on and d.rack and game.power.watts(d) > 0.0:
-			data.age[d.id] = data.age.get(d.id, 0.0) + hours
-			if game.rules.breakdowns > 0.0: _maybe_break(d, hours)
-	for m: String in data.slots.keys():
-		for key: String in data.slots[m].keys():
-			var x := item(data.slots[m][key])
-			if not x or x.state != "worn" or not game.power.watts(game.device(m)) > 0.0: continue
-			x.t -= hours
-			if x.t <= 0.0: kill(m, key.get_slice(":", 0), key.get_slice(":", 1).to_int())
-		if array(game.device(m)) == "rebuilding" and game.power.running(game.device(m)): _fill(m)
-
-func _fill(m: String) -> void:
-	data.rebuild[m] = data.rebuild.get(m, 0.0) + 1.0
-	if data.rebuild[m] < game.rules.rebuild_seconds: return
-	data.rebuild.erase(m)
-	_by_itself(func() -> void:
-		for i in count(game.device(m), "disk"):
-			if state(m, "disk", i) != "new": continue
-			part_in(m, "disk", i).state = "ok"
-			break)
-	game.touch("hardware")
-	if array(game.device(m)) == "ok": game.happened.emit("rebuilt", { device = m })
+		if not d.has("parts") or game.power.watts(d) <= 0.0: continue
+		data.run[d.id] = data.run.get(d.id, 0.0) + hours
+		if data.run[d.id] > _life() / 200.0: # a machine that is looked at every minute need not be added up every minute
+			for place: String in d.parts: d.parts[place].wear = wear(d, place)
+			data.run[d.id] = 0.0
+		if game.rules.breakdowns > 0.0: _maybe_break(d, hours)
+	for i: String in data.worn.keys():
+		var d := game.bench.home(i)
+		if not d:
+			if not game.bench.data.shelf.has(i): data.worn.erase(i)
+		elif game.power.watts(d) > 0.0:
+			data.worn[i] -= hours
+			if data.worn[i] <= 0.0: kill(d.id, game.bench.place_of(i))
+	var busy := {} # one disk of a machine at a time
+	for i: String in data.filling.keys():
+		var d := game.bench.home(i)
+		if not d: data.filling.erase(i)
+		elif game.power.running(d) and not busy.has(d.id):
+			busy[d.id] = true
+			data.filling[i] += maxf(0.25, game.kind(d).get("rebuild", 1.0))
+			if data.filling[i] < game.rules.rebuild_seconds: continue
+			data.filling.erase(i)
+			game.touch("hardware")
+			if array(d) == "ok": game.happened.emit("rebuilt", { device = d.id })
+	for list: String in ["run", "lost", "left", "gone", "hurt"]: for m: String in data[list].keys(): if not game.device(m):
+		data[list].erase(m)
+		for sort: String in SORTS: game.faults.over("memory" if sort == "mem" else sort, m)
 
 ## Warmth doubles the chance every ten degrees, age adds to it, and a rebuild works the other disks hard.
 func _maybe_break(d: Dictionary, hours: float) -> void:
@@ -225,169 +240,126 @@ func _maybe_break(d: Dictionary, hours: float) -> void:
 	var sum := 0.0
 	var odds := []
 	var hard := 4.0 if array(d) == "rebuilding" else 1.0
-	for sort: String in SORTS:
-		var one: float = game.rules[sort + "_fails"] * warm * (hard if sort == "disk" else 1.0)
-		for i in count(d, sort):
-			if state(d.id, sort, i) != "ok": continue
-			var w := wear(d.id, sort, i)
-			sum += one * (1.0 + w * w * 0.1)
-			odds.append([sum, sort, i])
+	for place: String in d.parts:
+		var sort := BenchPart.goes(place)
+		if not SORTS.has(sort) or state(d.parts[place]) != "ok": continue
+		var w := wear(d, place) * 8.0
+		sum += game.rules[sort + "_fails"] * warm * (hard if sort == "disk" else 1.0) * (1.0 + w * w * 0.1)
+		odds.append([sum, place])
 	if game.faults.roll() >= sum: return
 	var pick := game.faults.roll() * sum
 	for o: Array in odds:
 		if o[0] < pick: continue
-		if game.faults.roll() < game.rules[o[1] + "_warns"]: warn(d.id, o[1], o[2], lerpf(game.rules.warn_least, game.rules.warn_most, game.faults.roll()))
-		else: kill(d.id, o[1], o[2])
+		if game.faults.roll() < game.rules[BenchPart.goes(o[1]) + "_warns"]: warn(d.id, o[1], lerpf(game.rules.warn_least, game.rules.warn_most, game.faults.roll()))
+		else: kill(d.id, o[1])
 		return
-
-func _forget(m: String) -> void:
-	for i: String in data.slots.get(m, {}).values(): data.items.erase(i)
-	for list: String in ["slots", "age", "lost", "left", "rebuild"]: data[list].erase(m)
-	for sort: String in SORTS: game.faults.over(sort, m)
 
 # ---------- what the player does ----------
 
-func _closed(m: String, sort: String) -> String: ## why this slot cannot be reached now, or ""
-	var d := game.device(m)
-	if not d: return "That is already gone."
-	var on: bool = d.on and game.power.watts(d) > 0.0
-	if on and sort == "dimm": return "Switch the machine off first."
-	if on and not game.rules.hot_swap: return "Switch the machine off first. You do not know yet how to do this while it runs."
+## An unused part of the same sort from the shelf, or "".
+func spare(sort: String) -> String:
+	for p: Dictionary in game.bench.data.shelf.values(): if p.sort == sort and state(p) == "ok" and p.wear < 0.05: return p.id
 	return ""
 
-## Take a part out. It goes on the shelf. -> { ok, why, part }
-func pull(m: String, sort: String, slot: int) -> Dictionary:
-	var why := _closed(m, sort)
-	if not why and (slot < 0 or slot >= count(game.device(m), sort)): why = "There is no such slot."
-	if not why and state(m, sort, slot) == "empty": why = "That slot is empty."
+## Swap one part for a good one: from the shelf, or bought. The old one goes on the shelf, and the cord of a power supply
+## goes straight back in. -> { ok, why, part, old, bought }
+func swap(m: String, place: String) -> Dictionary:
+	var d := game.device(m)
+	if not d: return Game.no("That is already gone.")
+	var why := _cannot(d, place)
 	if why: return Game.no(why)
-	_mark()
-	var years := wear(m, sort, slot)
-	var x := _own(m, sort, slot)
-	var key := "%s:%d" % [sort, slot]
-	var part: String = data.slots[m][key]
-	x.wear = years
-	if x.state == "new": x.state = "ok"
-	data.slots[m][key] = ""
-	var lost := false
-	if sort == "disk":
-		data.rebuild.erase(m)
-		lost = _check_data(m)
-	game.touch("hardware")
-	if lost: game.happened.emit("data_lost", { device = m })
-	game.happened.emit("part_out", { device = m, sort = sort, slot = slot, part = part })
-	return Game.yes({ part = part })
+	game.mark()
+	return _swap(d, place)
 
-## Put a part in an empty slot: one from the shelf, or without a name an unused one, bought if there is none.
-func fit(m: String, sort: String, slot: int, part := "") -> Dictionary:
-	var why := _closed(m, sort)
-	if not why and (slot < 0 or slot >= count(game.device(m), sort)): why = "There is no such slot."
-	if not why and state(m, sort, slot) != "empty": why = "There is already a part in there."
-	if not why and part and part not in shelf(): why = "That part is not on the shelf."
-	if not why and part and item(part).sort != sort: why = "That part does not fit here."
-	if why: return Game.no(why)
-	if not part: for i: String in shelf(): if item(i).sort == sort and item(i).state == "ok" and item(i).wear < 0.05: part = i; break
-	if not part: why = game.money.cannot(price(sort))
-	if why: return Game.no(why)
-	_mark()
-	if not part: part = _buy(sort)
-	var x := item(part)
-	x.since = data.age.get(m, 0.0)
-	if sort == "disk" and x.state != "dead" and not data.lost.has(m): x.state = "new"
-	data.slots[m]["%s:%d" % [sort, slot]] = part
-	_settle(m)
-	game.touch("hardware")
-	game.happened.emit("part_in", { device = m, sort = sort, slot = slot, part = part })
-	return Game.yes({ part = part })
+func _cannot(d: Dictionary, place: String) -> String:
+	var sort := _belongs(d, place)
+	if not sort: return "There is nothing there."
+	if not SORTS.has(BenchPart.goes(place)): return "Use the workbench for that."
+	if d.on and BenchPart.goes(place) == "mem": return "Switch it off first."
+	if d.on and not game.rules.hot_swap: return "Switch it off first. You do not know yet how to do this while it runs."
+	return "" if spare(sort) else game.money.cannot(game.bench.sorts[sort].price)
+func _belongs(d: Dictionary, place: String) -> String: return d.parts[place].sort if d.get("parts", {}).has(place) else data.gone.get(d.id, {}).get(place, "")
 
-## Once the last bad part of a sort is replaced, that trouble is over.
-func _settle(m: String) -> void:
-	for sort: String in SORTS:
-		var all := _states(game.device(m), sort)
-		if not all.any(func(s: String) -> bool: return s in ["dead", "worn", "empty"]): game.faults.over(sort, m)
+func _swap(d: Dictionary, place: String) -> Dictionary:
+	var sort := _belongs(d, place)
+	var part := spare(sort)
+	var shelf: Dictionary = game.bench.data.shelf
+	var bought := part == ""
+	if bought:
+		part = game.new_id("x")
+		shelf[part] = game.bench._part(sort, part)
+		game.money.pay(game.bench.sorts[sort].price, game.bench.sorts[sort].name)
+	var old := ""
+	if d.parts.has(place):
+		old = d.parts[place].id
+		d.parts[place].wear = wear(d, place)
+		shelf[old] = d.parts[place]
+		data.filling.erase(old)
+	d.parts[place] = shelf[part]
+	shelf.erase(part)
+	game.touch("parts")
+	game.happened.emit("part_in", { device = d.id, place = place, part = part })
+	game.happened.emit("part_swapped", { device = d.id, place = place, part = part, old = old })
+	return Game.yes({ part = part, old = old, bought = bought })
 
-## Copy the data back once every disk works.
-func restore(m: String) -> Dictionary:
-	if not data.lost.has(m): return Game.no("Its data is fine.")
-	if _states(game.device(m), "disk").any(func(s: String) -> bool: return s in ["dead", "empty"]): return Game.no("Fit working disks first.")
-	_mark()
-	data.lost.erase(m)
-	data.left[m] = game.rules.restore_seconds
-	game.touch("hardware")
-	return Game.yes()
-
-## Everything wrong with one machine in one press: new parts in, old ones on the shelf, data back.
+## What fix() would buy, in euro.
+func fix_price(m: String) -> int:
+	return wrong(game.device(m)).reduce(func(n: int, w: Dictionary) -> int: return n + (0 if spare(w.sort) else game.bench.sorts[w.sort].price), 0)
+## Everything wrong with one machine in one press: good parts in, old ones on the shelf, data back.
 func fix(m: String) -> Dictionary:
 	var d := game.device(m)
 	if not d: return Game.no("That is already gone.")
-	var bad := []
-	for sort: String in SORTS: for i in count(d, sort): if state(m, sort, i) in ["dead", "worn", "empty"]: bad.append([sort, i])
+	var bad := wrong(d)
 	if not bad and not data.lost.has(m): return Game.no("Nothing is wrong with it.")
 	var why := ""
 	var done := 0
 	game.mark()
-	_one_step = true
-	for b: Array in bad:
-		if game.money.cannot(price(b[0])): why = game.money.cannot(price(b[0])); break
-		var got: Dictionary = pull(m, b[0], b[1]) if state(m, b[0], b[1]) != "empty" else Game.yes()
-		if got.ok: got = fit(m, b[0], b[1])
-		if got.ok: done += 1
-		else: why = got.why
-	if data.lost.has(m) and restore(m).ok: done += 1
-	_one_step = false
+	for w: Dictionary in bad:
+		var no := _cannot(d, w.place)
+		if no: why = no; continue
+		_swap(d, w.place)
+		done += 1
+	if data.lost.has(m) and _restore(d): done += 1
 	if done == 0: game.unmark()
-	return Game.yes({ count = done, left = bad.size() - done }) if done else Game.no(why)
+	return Game.yes({ count = done, left = wrong(d).size() }) if done else Game.no(why if why else "Fit working disks first.")
 
-func buy_part(sort: String) -> Dictionary:
-	if price(sort) <= 0.0: return Game.no("That is not for sale.")
-	var why := game.money.cannot(price(sort))
-	if why: return Game.no(why)
-	_mark()
-	var part := _buy(sort)
+## Copy the data back once enough disks work. The disks that are in it then are all it has.
+func restore(m: String) -> Dictionary:
+	if not data.lost.has(m): return Game.no("Its data is fine.")
+	return Game.yes() if _restore(game.device(m)) else Game.no("Fit working disks first.")
+func _restore(d: Dictionary) -> bool:
+	if _dead(d, "disk") or places(d, "disk").size() <= survives(d): return false
+	data.lost.erase(d.id)
+	data.gone.erase(d.id)
+	data.left[d.id] = game.rules.restore_seconds
 	game.touch("hardware")
-	return Game.yes({ part = part })
-func _buy(sort: String) -> String:
-	game.money.pay(price(sort), NAME.get(sort, sort).capitalize())
-	return add_item(sort)
-## Put a part on the shelf without paying, for rescues and the second-hand pile.
-func add_item(sort: String, more := {}) -> String:
-	var i := game.new_id("i")
-	data.items[i] = _new_item(sort).merged(more, true)
-	game.touch("hardware")
-	return i
-
-func sell_part(i: String) -> Dictionary:
-	if i not in shelf(): return Game.no("That part is not on the shelf.")
-	_mark()
-	game.money.refund(worth(i))
-	data.items.erase(i)
-	game.touch("hardware")
-	return Game.yes()
+	return true
 
 # ---------- what the player is told ----------
 
 func alerts() -> Array:
 	var out := []
-	for m: String in data.slots.keys() + data.lost.keys().filter(func(k: String) -> bool: return not data.slots.has(k)):
-		var d := game.device(m)
-		if not d or not d.rack: continue
+	for d: Dictionary in game.devices():
+		if not d.rack or not d.has("parts"): continue
+		var m: String = d.id
 		var more := { rack = d.rack, place = game.rack(d.rack).room }
 		if data.lost.has(m): out.append(AlertsPart.say("data " + m, 1, m, d.name + " lost its data", "Fit working disks, then bring its backup back.", more))
-		elif d.on and memory(d) <= 0.0: out.append(AlertsPart.say("memory " + m, 1, m, d.name + " does not start", "It has no working memory. Fit some.", more))
-		if array(d) == "rebuilding": out.append(AlertsPart.say("rebuild " + m, 3, m, d.name + " is filling a new disk", "Leave its other disks alone until it is done.", more))
-		for sort: String in SORTS: for i in count(d, sort):
-			var s := state(m, sort, i)
-			if s in ["ok", "new"]: continue
-			var at := more.merged({ sort = sort, slot = i })
-			var what := "%s %d of %s" % [NAME[sort].capitalize() if sort != "psu" else "Power supply", i + 1, d.name]
-			if s == "dead": out.append(AlertsPart.say("%s:%d %s" % [sort, i, m], 2, m, what + " failed", "Switch the machine off, then swap it." if sort == "dimm" else "Take it out and fit a new one.", at))
-			elif s == "worn": out.append(AlertsPart.say("%s:%d %s" % [sort, i, m], 3, m, what + " is wearing out", "Swap it before it fails.", at))
-			else: out.append(AlertsPart.say("%s:%d %s" % [sort, i, m], 2 if sort == "disk" else 3, m, what + " is missing", "Fit one.", at))
+		if d.on and game.kind(d).lacks and game.power.powered(d): out.append(AlertsPart.say("parts " + m, 1, m, d.name + " does not start", game.kind(d).lacks, more))
+		if data.filling and array(d) == "rebuilding": out.append(AlertsPart.say("rebuild " + m, 3, m, d.name + " is filling a new disk", "Leave its other disks alone until it is done.", more))
+		if not (data.hurt.has(m) or data.worn or data.gone.has(m)): continue
+		for w: Dictionary in wrong(d):
+			var sort := BenchPart.goes(w.place)
+			var name := "%s %d of %s" % [SORTS[sort].left(1).to_upper() + SORTS[sort].substr(1), BenchPart.number(w.place), d.name]
+			var at := more.merged({ part = w.place })
+			match w.state:
+				"dead": out.append(AlertsPart.say("%s %s" % [w.place, m], 2, m, name + " failed", "Switch the machine off, then swap it." if sort == "mem" else "Swap it. The machine can stay on.", at))
+				"worn": out.append(AlertsPart.say("%s %s" % [w.place, m], 3, m, name + " is wearing out", "Swap it before it fails.", at))
+				"empty": out.append(AlertsPart.say("%s %s" % [w.place, m], 2, m, name + " is missing", "Fit one before another fails.", at))
 	return out
 
+## Why a machine stopped, for "What went wrong".
 func _story(d: Dictionary) -> Dictionary:
-	var dead := func(sort: String) -> int: return _failed(d, sort)
-	if data.lost.has(d.id): return { sort = "data", one = "lost its data after %d disks failed" % dead.call("disk"), many = "lost their data", because = [], tip = "Swap a dead disk soon. This server survives %d at a time." % survives(d) }
-	if memory(d) <= 0.0: return { sort = "memory", one = "has no working memory left", many = "have no working memory left", because = [] }
-	if game.power.condition(d) == "dark" and dead.call("psu") == count(d, "psu") and dead.call("psu") > 0: return { sort = "psu", one = "has no working power supply left", many = "have no working power supply left", because = [] }
+	if data.lost.has(d.id): return { sort = "data", one = "lost its data because too many disks were gone", many = "lost their data", because = [], tip = "Swap a dead disk soon. This machine survives losing %d at a time." % survives(d) }
+	if _dead(d, "psu") and _dead(d, "psu") == places(d, "psu").size(): return { sort = "psu", one = "has no working power supply left", many = "have no working power supply left", because = [] }
+	if _dead(d, "mem") and memory(d) <= 0.0: return { sort = "memory", one = "has no working memory left", many = "have no working memory left", because = [] }
 	return {}

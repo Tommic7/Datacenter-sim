@@ -28,8 +28,14 @@ func rules() -> Dictionary:
 		filter_years = 2.5, ## until a filter is full, if breakdowns are on
 		air_carries = 1206.0, ## J that warm a cubic metre of air by a degree. The sandbox may bend it
 		gap_leak = 0.006, ## share of warm air that comes round for each open rack unit
-		cable_leak = 0.002, ## and for each cable that hangs loose behind the rack
+		cable_leak = 0.004, ## and for each metre of cable that hangs loose behind the rack
 		belt_price = 90, compressor_price = 900, filter_price = 40,
+	}
+
+func choices() -> Dictionary:
+	return {
+		heat = { group = "Heat", name = "Heat", about = "Off: it is the same temperature everywhere." },
+		outside = { group = "Heat", name = "Around the building it is", options = [[12.0, "cold"], [22.0, "mild"], [30.0, "hot"]] },
 	}
 
 func fresh() -> Dictionary:
@@ -150,12 +156,13 @@ func leak(r: Dictionary) -> float:
 		var inside := game.gear.in_rack(r.id)
 		if not inside.any(func(d: Dictionary) -> bool: return d.on and game.kind(d).max > 0.0): return 0.0
 		var open: float = r.units
-		var loose := {}
 		for d: Dictionary in inside:
-			open += game.kind(d).get("open_bays", 0) * 0.3 - game.kind(d).u
-			for c: Dictionary in game.gear.cables_of(d.id): if not c.tidy: loose[c.id] = 1.0 + float(c.spec.get("slack", 0.0))
-		var n: float = maxf(0.0, open) * game.rules.gap_leak + minf(0.1, loose.values().reduce(func(a: float, b: float) -> float: return a + b, 0.0) * game.rules.cable_leak)
+			open += _open_bays(d) * 0.1 - game.kind(d).u
+		var n: float = maxf(0.0, open) * game.rules.gap_leak + minf(0.1, game.wiring.slack_in(r.id) * game.rules.cable_leak)
 		return n * (0.25 if game.room.get_room(r.room).get("aisle_doors", false) else 1.0) + breath(r))
+func _open_bays(d: Dictionary) -> int: # bays without a block or a cover plate
+	var build: Dictionary = game.catalog.kind(d.kind).build
+	return BenchPart.CASES[build.case].places.bay - game.kind(d).parts.get("bay", []).size() if build else 0
 ## Air this much power needs, m3 an hour.
 func need(watts: float) -> float: return watts * 3600.0 / (game.rules.air_carries * RISE)
 

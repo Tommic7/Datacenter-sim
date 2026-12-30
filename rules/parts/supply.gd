@@ -29,6 +29,13 @@ func rules() -> Dictionary:
 		cooling_power = 0.29, ## what cooling asks for every watt the machines use
 	}
 
+func choices() -> Dictionary:
+	return {
+		grid_cuts = { group = "Trouble", name = "The grid fails by itself", options = [[0.0, "never"], [1.0, "now and then"], [6.0, "often"]] },
+		generator_fails = { group = "Trouble", name = "Generators do not start", options = [[0.0, "never"], [0.1, "one time in ten"], [0.35, "one time in three"]] },
+		battery_minutes = { group = "Power", name = "Batteries last", options = [[2.5, "half as long"], [5.0, "as usual"], [15.0, "three times as long"]] },
+	}
+
 func fresh() -> Dictionary: return { places = {}, cut = 0.0 } ## cut: seconds until the grid is back, for a cut that came by itself
 
 func _new_feed(kw: float) -> Dictionary: return { kw = kw, batt = 1.0, health = 1.0, bad = false }

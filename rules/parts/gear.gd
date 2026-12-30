@@ -1,6 +1,7 @@
 class_name GearPart extends Part
 ## Machines and cables: where they are, what is plugged into what, and everything the player does with them.
-## A port is written "d3:psu1": the machine's id and the port's id.
+## A port is written "d3:psu1": the machine's id and the port's id. One in a block of ports is "x12:1": the block's id and
+## the number, so that it stays the same when the block moves. Never put a ref together yourself, ask ref_of(machine, port).
 ## Every action gives { ok, why }. `why` is a plain sentence for the player.
 
 func order() -> int: return 1
@@ -12,16 +13,15 @@ func kinds() -> Dictionary:
 	return {
 		compute = {
 			name = "Compute server", about = "Runs customers' software. Two power supplies, so it can survive losing one feed.",
-			sort = "server", price = 3200, idle = 110.0, max = 360.0, kg = 17.0, gives = { compute = 8 }, drives = 8, ports = Catalog.server_ports(1),
+			sort = "server", build = BenchPart.recipe("1u", { cpu = "cpu-8", mem = ["mem-s", 2], disk = ["flash", 8], fan = ["fan", 6], psu = ["psu", 2], ctl = "ctl", bay = "cu-2" }, 1),
 		},
 		storage = {
 			name = "Storage server", about = "Twelve large drives for files, backups and video.",
-			sort = "server", latch = "storage", u = 2, price = 5400, idle = 170.0, max = 320.0, kg = 31.0, gives = { storage = 160 }, drives = 12, ports = Catalog.server_ports(2),
+			sort = "server", latch = "storage", build = BenchPart.recipe("2u", { cpu = "cpu-4", mem = ["mem-s", 2], disk = ["big", 12], fan = ["fan", 4], psu = ["psu", 2], ctl = "ctl", bay = "cu-2" }, 2),
 		},
 		switch = {
 			name = "24-port switch", about = "Joins machines into one network. Copper to the servers, fibre to the carrier or another switch.",
-			sort = "network", price = 1450, idle = 45.0, max = 70.0, kg = 4.0, passes = "network",
-			ports = [{ id = "psu1", type = "c14", x = 34.0, y = 12.0, label = "power inlet" }] + Catalog.two_rows(24, "p", "rj45", 92, 16.4, "port") + Catalog.two_rows(4, "up", "sfp", 326, 18, "fibre port"),
+			sort = "network", build = BenchPart.recipe("switch", { psu = "psu", bay = ["cu-4", 6, "sfp-2", 2] }),
 		},
 		carrier = {
 			name = "Carrier panel", about = "Where the internet enters the room. Four fibre lines, no power needed.",
@@ -46,12 +46,20 @@ func seed_game() -> void:
 
 # ---------- finding things ----------
 
-func owner(ref: String) -> Dictionary: return game.device(ref.get_slice(":", 0))
+func owner(ref: String) -> Dictionary: ## the machine this port is on
+	var first := ref.get_slice(":", 0)
+	return game.device(first) if game.state.devices.has(first) else game.bench.home(first)
 func port(ref: String) -> Dictionary:
 	var d := owner(ref)
-	return ports_of(d).get(ref.get_slice(":", 1), {}) if d else {}
+	if not d: return {}
+	var last := ref.get_slice(":", 1)
+	return ports_of(d).get(last if ref.begins_with(d.id + ":") else "%s.%s" % [game.bench.place_of(ref.get_slice(":", 0)), last], {})
+static func ref_of(d: Dictionary, p: Dictionary) -> String: return p.ref if p.has("ref") else "%s:%s" % [d.id, p.id]
+## Every port of a machine as a ref. With a role ("net", "power", "manage") only those.
+func refs(d: Dictionary, role := "") -> Array:
+	return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return role == "" or p.get("role") == role).map(func(p: Dictionary) -> String: return ref_of(d, p))
 func ports_of(d: Dictionary) -> Dictionary: ## port id -> port
-	return game.remember("ports " + (d.id if d.get("spec") else d.kind), func() -> Dictionary:
+	return game.remember("ports " + (d.id if d.get("spec") or d.has("parts") else d.kind), func() -> Dictionary:
 		var out := {}
 		for p: Dictionary in game.kind(d).ports: out[p.id] = p
 		return out)
@@ -75,7 +83,7 @@ func cables_of(id: String) -> Array:
 	var by: Dictionary = game.remember("cables by machine", func() -> Dictionary:
 		var out := {}
 		for c: Dictionary in game.cables():
-			for ref: String in [c.a, c.b]: out.get_or_add(ref.get_slice(":", 0), []).append(c)
+			for ref: String in [c.a, c.b]: out.get_or_add(owner(ref).get("id", ""), []).append(c)
 		return out)
 	return by.get(id, [])
 
@@ -114,6 +122,7 @@ func add(kind: String, where := {}) -> Dictionary:
 		for o: Dictionary in game.devices(): taken[o.name] = true
 		while taken.has("%s %d" % [game.catalog.kind(kind).name, n]): n += 1
 		d.name = "%s %d" % [game.catalog.kind(kind).name, n]
+	if game.catalog.kind(kind).build and not d.has("parts"): d.parts = game.bench.parts_for(game.catalog.kind(kind))
 	game.state.devices[d.id] = d
 	game.touch("device")
 	return d
@@ -151,7 +160,7 @@ func sell(id: String) -> Dictionary:
 	if game.kind(d).fixed: return Game.no("This belongs to the room and stays where it is.")
 	if d.rack: return Game.no("Take it out of the rack first.")
 	game.mark()
-	game.money.refund(game.kind(d).price / 2)
+	game.money.refund(game.bench.machine_worth(d))
 	remove(id)
 	return Game.yes()
 
@@ -192,19 +201,20 @@ func cannot_join(a: String, b: String) -> String:
 	var q := port(b)
 	if not p or not q or a == b: return "Pick two ports."
 	if not Catalog.cable_for(p.type, q.type): return "A %s and a %s do not fit the same cable." % [Catalog.PORT[p.type].name, Catalog.PORT[q.type].name]
-	if a.get_slice(":", 0) == b.get_slice(":", 0): return "That would connect the machine to itself."
+	if owner(a).id == owner(b).id: return "That would connect the machine to itself."
 	if cable_at(a) or cable_at(b): return "That port is already in use."
 	return ""
 
-func connect_ports(a: String, b: String) -> Dictionary:
+## `choice` is what the player picked for the cable, see rules/parts/wiring.gd. Without it the usual one.
+func connect_ports(a: String, b: String, choice := {}) -> Dictionary:
 	var why := cannot_join(a, b)
 	if why: return Game.no(why)
-	var made: Dictionary = Catalog.CABLE[Catalog.cable_for(port(a).type, port(b).type)]
-	why = game.money.cannot(made.price)
+	var made := game.wiring.plan(a, b, choice)
+	why = made.why if made.why else game.money.cannot(made.price)
 	if why: return Game.no(why)
 	game.mark()
 	game.money.pay(made.price, made.name)
-	return Game.yes({ cable = join(a, b).id })
+	return Game.yes({ cable = join(a, b, made.more).id })
 
 func unplug(id: String) -> Dictionary:
 	var c := game.cable(id)
@@ -250,7 +260,7 @@ func best_port(ref: String) -> String:
 	var far := func(x: Dictionary) -> int: return absi(x.slot - d.slot) if x.rack == d.rack else 1000
 	here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	var open := func(x: Dictionary) -> Array:
-		return game.kind(x).ports.filter(func(q: Dictionary) -> bool: return Catalog.cable_for(p.type, q.type) != "" and not cable_at("%s:%s" % [x.id, q.id]))
+		return game.kind(x).ports.filter(func(q: Dictionary) -> bool: return Catalog.cable_for(p.type, q.type) != "" and not cable_at(ref_of(x, q)))
 	if p.type == "c14": # the other supply goes on the other feed, in the outlet nearest its height
 		var used := game.power.inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "").map(func(i: Dictionary) -> String: return owner(i.from).get("side", ""))
 		var want := "B" if "A" in used else "A" if "B" in used else "B" if p.id == "psu2" else "A"
@@ -260,7 +270,7 @@ func best_port(ref: String) -> String:
 			var free: Array = open.call(s)
 			var y: float = d.slot * Catalog.U - strip_y(d.rack)
 			free.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.y - y) < absf(b.y - y))
-			if free: return "%s:%s" % [s.id, free[0].id]
+			if free: return ref_of(s, free[0])
 		return ""
 	var good: Array
 	if p.type == "c13": good = here.filter(func(x: Dictionary) -> bool: return game.power.inlets(x).size() > 0)
@@ -269,15 +279,15 @@ func best_port(ref: String) -> String:
 	for x: Dictionary in good:
 		if p.type != "rj45" and cables_of(d.id).any(func(c: Dictionary) -> bool: return owner(c.a).id == x.id or owner(c.b).id == x.id): continue
 		var free: Array = open.call(x)
-		if free: return "%s:%s" % [x.id, free[0].id]
+		if free: return ref_of(x, free[0])
 	return ""
 
 ## Ports this machine still needs a cable in: every power inlet and one way onto the network.
 func wants(d: Dictionary) -> Array:
 	var out := game.power.inlets(d).filter(func(i: Dictionary) -> bool: return i.from == "").map(func(i: Dictionary) -> String: return i.ref)
 	var k := game.kind(d)
-	var net: Array = k.ports.filter(func(p: Dictionary) -> bool: return p.type == "sfp" if k.passes else p.id.begins_with("eth"))
-	if net and not net.any(func(p: Dictionary) -> bool: return not cable_at("%s:%s" % [d.id, p.id]).is_empty()): out.append("%s:%s" % [d.id, net[0].id])
+	var net: Array = k.ports.filter(func(p: Dictionary) -> bool: return p.type == "sfp" if k.passes else p.get("role") == "net" or p.id.begins_with("eth"))
+	if net and not net.any(func(p: Dictionary) -> bool: return not cable_at(ref_of(d, p)).is_empty()): out.append(ref_of(d, net[0]))
 	return out
 
 ## Hang everything one machine needs. One undo takes it all back.
@@ -291,11 +301,12 @@ func cable_up(id: String) -> Dictionary:
 			var type: String = port(ref).type
 			why = "No power outlet is free in this rack." if type == "c14" else "No carrier line is free." if type == "sfp" else "Add a switch first, there is no free network port."
 			continue
-		var price: int = Catalog.CABLE[Catalog.cable_for(port(ref).type, port(to).type)].price
-		var poor := game.money.cannot(price)
+		var made := game.wiring.plan(ref, to)
+		if not made.ok: why = made.why; continue
+		var poor := game.money.cannot(made.price)
 		if poor: why = poor; break
-		game.money.pay(price, "Cables")
-		join(ref, to)
+		game.money.pay(made.price, "Cables")
+		join(ref, to, made.more)
 		n += 1
 	game.end_group()
 	if n == 0: game.unmark()
@@ -305,7 +316,8 @@ func cable_up(id: String) -> Dictionary:
 
 func checked(s: Dictionary) -> Dictionary:
 	var kinds := func(id: Variant) -> bool: return id is String and (game.catalog._own.has(id) or s.kinds.has(id))
-	var built := func(d: Dictionary) -> Dictionary: return (s.kinds[d.kind] if s.kinds.has(d.kind) else game.catalog._own[d.kind]).merged(d.get("spec", {}), true)
+	var built := func(d: Dictionary) -> Dictionary: return game.built(d, s.kinds[d.kind] if s.kinds.has(d.kind) else game.catalog._own[d.kind])
+	game.bench.clean(s)
 	for id in s.racks.keys():
 		var r: Variant = s.racks[id]
 		if not (id is String and r is Dictionary): s.racks.erase(id); continue
@@ -327,13 +339,16 @@ func checked(s: Dictionary) -> Dictionary:
 		var spots := range(d.slot, d.slot + u).map(func(i: int) -> String: return "%s %d" % [d.rack, i])
 		if d.slot < 0 or d.slot + u > s.racks[d.rack].units or spots.any(func(k: String) -> bool: return taken.has(k)): d.rack = ""; d.slot = 0; d.on = false
 		else: for k in spots: taken[k] = true
+	var homes := BenchPart._homes(s.devices)
 	var used := {}
 	for id in s.cables.keys():
 		var c: Variant = s.cables[id]
 		var ends := []
 		if c is Dictionary: for ref in [c.get("a"), c.get("b")]:
-			if ref is String and s.devices.has(ref.get_slice(":", 0)) and not used.has(ref):
-				for p: Dictionary in built.call(s.devices[ref.get_slice(":", 0)]).ports: if p.id == ref.get_slice(":", 1): ends.append(p.type)
+			if ref is String and not used.has(ref):
+				var first: String = ref.get_slice(":", 0)
+				var d: Dictionary = s.devices.get(homes[first][0] if homes.has(first) else first, {})
+				if d: for p: Dictionary in built.call(d).ports: if ref_of(d, p) == ref: ends.append(p.type)
 		if not (id is String and ends.size() == 2 and c.a != c.b and Catalog.cable_for(ends[0], ends[1]) != ""): s.cables.erase(id); continue
 		s.cables[id] = Game.fill(c, { id = id, type = "", a = "", b = "", tidy = false, paint = "", label = "", spec = {} })
 		s.cables[id].type = Catalog.cable_for(ends[0], ends[1])
