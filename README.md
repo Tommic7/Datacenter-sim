@@ -98,6 +98,9 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 
 `rules/parts/sandbox.gd`: `open_copy(slot)` plays on in a copy and only reads the real save, `rewind(seconds)` goes back about a minute at most, `bend(rule, value)` changes a law of nature, `to_code()` and `from_code(text)` share a layout. Any part can offer a law with `law(rule, label, least, most, step)`.
 
+### The Lab
+`rules/parts/lab.gd`, with its gadgets in `rules/lab/gadgets.gd`. Gadgets lie on the floor, and wires carry messages of real bytes between them. A gadget only knows how to take a message and how to send one, so new ones work with all the others by themselves. Your part can add one in `begin()`: `game.part("lab").gadget("tuner", { name, group, about, takes, sends, settings, take, tick, act })`. A new thing to measure goes in `sensors`. `now(gadget)` holds what a screen shows (`say`, `show`, `lit`, `blink`, `last`), and `flying` the messages on their way. Gadgets that work the room do so in the sandbox only.
+
 ### Machines, ports and cables are data
 - `game.kind(d)` is what a machine is made of: size, watts, ports, what it gives. It is its kind from the shop, with the machine's own `d.spec` on top. So one server can have other ports or chips than another: change `d.spec`, then `touch`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.
