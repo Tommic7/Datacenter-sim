@@ -196,7 +196,7 @@
   Object.assign(S, {
     show(mode) { if (S.mode === mode) return; S.mode = mode; S.zoom = mode === 'map' ? { min: 0.6, max: 7 } : { min: 0.7, max: 7 }; if (view.name === 'network') { DC.fit(null, true); DC.emit('net-mode', mode); } },
     enter(o) { if (o.mode) S.mode = o.mode; sync(); DC.emit('net-mode', S.mode); }, leave() { S.line = null; probe = null; },
-    home() { if (S.mode === 'radio') return { x: -0.5, y: -0.5, w: PLAN.w + 1, h: PLAN.h + 1 }; sync(); const b = map.box, w = Math.max(b.w, view.phone ? 370 : 980); if (view.phone) return { x: b.x - (w - b.w) / 2, y: b.y, w, h: Math.min(Math.max(b.h, 420), w * 1.5) }; const h = Math.max(b.h, 560); return { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h }; },
+    home() { if (S.mode === 'radio') return { x: -0.5, y: -0.5, w: PLAN.w + 1, h: PLAN.h + 1 }; sync(); const b = map.box, w = Math.max(b.w, view.phone ? 370 : 980); if (view.phone) return { x: b.x - (w - b.w) / 2, y: b.y, w, h: b.h < w * 1.9 ? Math.max(b.h + 24, 420) : w * 1.5 }; const h = Math.max(b.h, 560); return { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h }; },
     limits() { return S.mode === 'radio' ? { x: 0, y: 0, w: PLAN.w, h: PLAN.h } : map.box; },
     draw(c) { if (S.mode === 'radio') drawPlan(c); else drawMap(c); },
     frame(dt) { sync(); stepProbe(dt); life(dt); for (const q of map.nodes.values()) { q.sx.step(dt); q.sy.step(dt); } },
