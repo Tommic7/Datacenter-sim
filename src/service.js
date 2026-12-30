@@ -67,6 +67,9 @@ const SERVICE = (() => {
     const act = (a) => { const r = PLANT.act(st, room, a); tell(a, r); return r; }, tell = (a, r) => { api.note = r.ok ? '' : PLANT.WHY[r.why]; noteT = 2.6; did(a, r); };
     const grab = (kind, part, x, y, from) => ({ kind, part, x, y, px: x, py: y, vx: 0, vy: 0, a: 0, va: 0, from, s: 'ok' });
     const api = {
+      recolor: (p) => { Object.assign(C, p); },
+      /* would a drag from here move something? */
+      grabs(x, y) { const on = slotAt(x, y); return !!on && u().parts[on.kind][on.slot].s !== 'empty' || KINDS.some((n) => inside(cells[n], x, y)) || shown().some((p) => inside(rect('tray', p.id), x, y)); },
       pick: null, note: '', layout, rect, update, draw, spin: (i) => spin[i] || 0, get held() { return held; },
       down(x, y) {
         const b = rect('power'), on = slotAt(x, y, null, 4); if (!on && inside(b, x, y)) { held = { button: true }; return true; }

@@ -156,9 +156,9 @@ test('auto repair fixes parts without the player', () => {
 // ---- what other threads build on
 test('every fault can be started and stopped, and shows up as an alert', () => {
   for (const f of P.faults.list) {
-    const room = makeRoom(3), st = start(room), id = P.targets(st, room, f.target)[0]; f.start(st, room, id, 1); run(st, room, 2);
+    const room = makeRoom(3), st = start(room), id = P.targets(st, room, f.target)[0]; ok.equal(f.active(st, id), false, f.id); f.start(st, room, id, 1); run(st, room, 2); ok.equal(f.active(st, id), true, f.id);
     const a = P.alerts(st, room); ok.ok(a.length, f.id); for (const x of a) ok.ok(x.id && x.title && x.fix && [1, 2, 3].includes(x.level), f.id);
-    f.stop(st, room, id); run(st, room, 200); ok.deepEqual(P.alerts(st, room), [], f.id);
+    f.stop(st, room, id); ok.equal(f.active(st, id), false, f.id); run(st, room, 200); ok.deepEqual(P.alerts(st, room), [], f.id);
   }
 });
 test('failover forecast names the breaker that would trip', () => {
@@ -202,3 +202,9 @@ test('early warning names a breaker before it opens and a rack before it slows d
   ok.ok(!look({})[1].some((x) => /^(near|warm)-/.test(x.id))); ok.ok(!look({ warnEarly: true, breakers: false })[1].some((x) => /^near-/.test(x.id)));
 });
 test('a breaker can be opened by hand', () => { const room = makeRoom(2), st = start(room); ok.ok(P.act(st, room, { do: 'open-breaker', target: 'r1/A/1' }).ok); run(st, room, 1); ok.equal(P.rack(st, 'r1').feeds.A.g[1].a, 0); ok.equal(P.unit(st, 's0').state, 'on'); ok.equal(P.act(st, room, { do: 'open-breaker', target: 'r1/A/1' }).why, 'off'); });
+test('a rack without a vent tile in front runs warmer, and so does one behind another', () => {
+  const top = (extra) => { const room = makeRoom(12); Object.assign(room.racks[0], extra); return P.rack(start(room, 200), 'r1').top; };
+  ok.ok(top({ tiles: 2 }) < 24); ok.ok(top({ tiles: 0 }) > 27 && top({ tiles: 0 }) < 36, top({ tiles: 0 })); ok.ok(top({ tiles: 2, breath: .2 }) > top({ tiles: 2 }) + 2);
+});
+test('a power supply without a cord does nothing', () => { const room = makeRoom(1, { cords: [null, { side: 'B', group: 0 }] }), st = start(room); ok.equal(P.rack(st, 'r1').feeds.A.kw, 0); ok.equal(P.unit(st, 's0').state, 'on'); ok.deepEqual(P.forecast(st, room, 'r1').single, ['s0']); });
+test('a strip with one breaker is named after its feed', () => { const room = makeRoom(2); room.racks[0].groups = 1; for (const g of room.racks[0].gear) g.cords.forEach((c) => { c.group = 0; }); const st = start(room); ok.deepEqual(P.targets(st, room, 'breaker'), ['r1/A/0', 'r1/B/0']); fault('breaker').start(st, room, 'r1/A/0'); ok.equal(P.alerts(st, room)[0].title, 'Breaker A is off'); });

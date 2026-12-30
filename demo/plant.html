@@ -4,8 +4,8 @@
 <script>
 /* A stand-alone page for trying the plant scenes without the rest of the game. ?scene=power shows the power room. */
 const q = new URLSearchParams(location.search), cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const gear = Array.from({ length: 12 }, (_, i) => ({ id: 's' + i, u: i * 2 + 2, h: 1, watts: 450, raid: 'raid5', cords: [{ side: 'A', group: i % 6 }, { side: 'B', group: i % 6 }], parts: { disk: 8, fan: 6, psu: 2, dimm: 8 } }));
-const room = { setpoint: 22, racks: [{ id: 'r1', name: 'Rack 1', x: 0, y: 0, units: 42, openU: 4, gear }], coolers: [{ id: 'c1', x: -3, y: 0 }, { id: 'c2', x: 3, y: 0 }] }, st = PLANT.create(4), rules = { faultRate: 0, outages: 0 };
+const gear = Array.from({ length: 12 }, (_, i) => ({ id: 's' + i, u: i * 2 + 2, h: 1, watts: 450, raid: 'raid5', cords: [{ side: 'A', group: 0 }, { side: 'B', group: 0 }], parts: { disk: 8, fan: 6, psu: 2, dimm: 8 } }));
+const room = { setpoint: 22, racks: [{ id: 'r1', name: 'Rack 1', x: 0, y: 0, units: 42, openU: 4, groups: 1, gear }], coolers: [{ id: 'c1', x: -3, y: 0 }, { id: 'c2', x: 3, y: 0 }] }, st = PLANT.create(4), rules = { faultRate: 0, outages: 0 };
 PLANT.step(st, room, 60, rules);
 const did = (a, r) => console.log(a.do, JSON.stringify(r)), scene = q.get('scene') === 'power' ? POWER.create({ st, room, did }) : SERVICE.create({ st, room, id: 's0', did });
 const size = () => { const d = devicePixelRatio || 1; cv.width = innerWidth * d; cv.height = innerHeight * d; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; scene.layout(innerWidth, innerHeight); }; addEventListener('resize', size); size();

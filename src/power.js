@@ -1,21 +1,21 @@
 /* POWER: the power room. Grid and generators on one end, racks on the other, batteries and air handlers in between,
-   with the breakers of one rack below. All rules live in PLANT. Canvas 2D, no page access; same calls as SERVICE.
+   with every rack's two breakers below. All rules live in PLANT. Canvas 2D, no page access; same calls as SERVICE.
 
    const s = POWER.create({ st, room, did(action, result), palette, still, quiet })
    s.layout(w, h)  s.update(seconds)  s.draw(ctx)  s.down(x, y)  s.up(x, y)
-   s.rect('grid' | 'gen/0' | 'feed/A' | 'cooler/c1' | 'racks' | 'breaker/A/0' | 'breaker/B/main' | 'next' | 'prev')
-   s.rack     whose breakers are shown       s.pick     the selected device, or null       s.buttons()     what can be done to it */
+   s.rect('grid' | 'gen/0' | 'feed/A' | 'cooler/c1' | 'racks' | 'breaker/r1/A' | 'next' | 'prev')
+   s.shown()     racks on this page of breakers       s.pick     the selected device, or null       s.buttons()     what can be done to it */
 const POWER = (() => {
   const COLORS = { floor: '#e6eaea', panel: '#f5f7f7', steel: '#c9d0d2', edge: '#7f8b90', part: '#3a454a', slot: '#17332f', ink: '#1c282c', soft: '#5d6b70', idle: '#b3bdc0', bus: '#3a454a', A: '#2f70b7', B: '#8d5a9e', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', air: '#7fb4d8', dust: '#a58a5e' };
-  const SIDES = ['A', 'B'], GROUPS = [0, 1, 2, 3, 4, 5, 'main'], TAU = Math.PI * 2, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const SIDES = ['A', 'B'], TAU = Math.PI * 2, cl = (v, a, b) => Math.max(a, Math.min(b, v));
   const inside = (r, x, y) => r && x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
   const span = (s) => (s >= 5400 ? `${Math.round(s / 3600)} hours` : s >= 90 ? `${Math.round(s / 60)} minutes` : `${Math.max(0, Math.round(s))} seconds`);
   const kw = (v) => (v >= 100 ? Math.round(v) : v.toFixed(1)) + ' kW';
 
   function create(o) {
     const { st, room } = o, C = { ...COLORS, ...o.palette }, did = o.did || (() => {}), font = (size, bold) => `${bold ? 600 : 400} ${size}px ${o.font || 'system-ui, sans-serif'}`;
-    let w = 0, h = 0, flat = true, R = {}, panel = {}, bus = null, press = null, noteT = 0, alarm = {}, scan = 0, t = 0; const lev = {}, spin = {}, run = {};
-    const rackOf = () => room.racks.find((r) => r.id === api.rack) || null;
+    let w = 0, h = 0, flat = true, R = {}, panel = {}, bus = null, press = null, noteT = 0, alarm = {}, scan = 0, t = 0; const lev = {}, spin = {}, run = {}; let page = 0;
+    const fitN = () => Math.max(1, Math.min(8, Math.floor((panel.w - 20) / 62))), pages = () => Math.max(1, Math.ceil(room.racks.length / fitN())), onPage = () => (w ? room.racks.slice(page * fitN(), (page + 1) * fitN()) : []);
 
     // ------------------------------------------------------------ layout
     function layout(nw, nh) {
@@ -26,13 +26,15 @@ const POWER = (() => {
       // a and b run along and across the current, so one plan serves both ways round
       const L = flat ? D.w : D.h, B = flat ? D.h : D.w, put = (id, a, b, la, lb) => { R[id] = flat ? { x: D.x + a, y: D.y + b, w: la, h: lb } : { x: D.x + b, y: D.y + a, w: lb, h: la }; };
       const src = L * (flat ? .22 : .29), at = src + L * .06, rest = L - at - L * .03, n = room.coolers.length, sb = (B - g * 2) / 3; ['grid', 'gen/0', 'gen/1'].forEach((id, i) => put(id, 0, i * (sb + g), src, sb));
-      bus = { a: at, b0: sb / 2, b1: B - sb / 2, D }; const x = at + L * .03 , top = n ? (flat ? .62 : .52) * B - g / 2 : B, fb = (top - g) / 2, fl = rest * .5 - g; SIDES.forEach((s, i) => put('feed/' + s, x, i * (fb + g), fl, fb)); put('racks', x + rest * .5 + g / 2, 0, rest * .5 - g / 2, top);
-      if (n) { const area = B - top - g, cols = flat ? n > 6 ? Math.ceil(n / 2) : n : Math.ceil(n / Math.min(n, 2)), rows = Math.ceil(n / cols), a = (rest - g * (cols - 1)) / cols, b = (area - g * (rows - 1)) / rows; room.coolers.forEach((c, i) => put('cooler/' + c.id, x + (i % cols) * (a + g), top + g + Math.floor(i / cols) * (b + g), a, b)); }
-      const by = panel.y + 44, rh = (panel.h - 44 - 6) / 2, cw = (panel.w - 20) / 7; SIDES.forEach((s, j) => GROUPS.forEach((q, i) => { R[`breaker/${s}/${q}`] = { x: panel.x + 20 + i * cw, y: by + j * (rh + 6), w: cw - 4, h: rh }; }));
-      R.prev = { x: panel.x + panel.w - 88, y: panel.y, w: 44, h: 42 }; R.next = { x: panel.x + panel.w - 44, y: panel.y, w: 44, h: 42 };
+      bus = { a: at, b0: Math.min(sb, (((n ? (flat ? .62 : .52) * B - g / 2 : B) - g) / 2)) / 2, b1: B - sb / 2, D }; const x = at + L * .03 , top = n ? (flat ? .62 : .52) * B - g / 2 : B, fb = (top - g) / 2, fl = rest * .5 - g; SIDES.forEach((s, i) => put('feed/' + s, x, i * (fb + g), fl, fb)); put('racks', x + rest * .5 + g / 2, 0, rest * .5 - g / 2, top);
+      if (n) { const area = B - top - g, cols = flat ? n > 6 ? Math.ceil(n / 2) : n : (n < 4 ? n : Math.ceil(n / 2)), rows = Math.ceil(n / cols), a = (rest - g * (cols - 1)) / cols, b = (area - g * (rows - 1)) / rows; room.coolers.forEach((c, i) => put('cooler/' + c.id, x + (i % cols) * (a + g), top + g + Math.floor(i / cols) * (b + g), a, b)); }
+            R.prev = { x: panel.x + panel.w - 88, y: panel.y, w: 44, h: 42 }; R.next = { x: panel.x + panel.w - 44, y: panel.y, w: 44, h: 42 };
     }
     const nodes = () => ['grid', 'gen/0', 'gen/1', 'feed/A', 'feed/B', 'racks', ...room.coolers.map((c) => 'cooler/' + c.id)];
-    const rect = (id) => (id.startsWith('breaker/') && !rackOf() ? null : R[id] || null);
+    const rect = (id) => {
+      if ((id === 'next' || id === 'prev') && pages() < 2) return null; if (!id.startsWith('breaker/')) return R[id] || null;
+      const [, rack, s] = id.split('/'), i = onPage().findIndex((r) => r.id === rack); if (i < 0) return null; const cw = Math.min(104, (panel.w - 20) / fitN()), rh = (panel.h - 68) / 2; return { x: panel.x + 20 + i * cw, y: panel.y + 62 + (s === 'B' ? rh + 6 : 0), w: cw - 4, h: rh };
+    };
 
     // ------------------------------------------------------------ what a device is, says and lets you do
     function about(id) {
@@ -48,32 +50,33 @@ const POWER = (() => {
       for (const b of acts) { const bw = Math.min(panel.w, b.label.length * 7.6 + 32); if (x > panel.x && x + bw > panel.x + panel.w) { x = panel.x; y += 50; } out.push({ ...b, x, y, w: bw, h: 44 }); x += bw + 8; } return out;
     }
     const act = (a) => { const r = PLANT.act(st, room, a); api.note = r.ok ? '' : PLANT.WHY[r.why]; noteT = 2.6; did(a, r); scan = 0; return r; };
-    const lever = (s, g) => { const k = `${api.rack}/${s}/${g}`; return lev[k] || (lev[k] = { x: isOn(s, g) ? 1 : 0, v: 0 }); };
-    const isOn = (s, g) => { const F = st.racks[api.rack] && st.racks[api.rack].feeds[s]; return !F || (g === 'main' ? F.on : F.g[g].on); };
+    const lever = (r, s) => { const k = `${r}/${s}`; return lev[k] || (lev[k] = { x: isOn(r, s) ? 1 : 0, v: 0 }); };
+    const isOn = (r, s) => { const F = st.racks[r] && st.racks[r].feeds[s]; return !F || F.g[0].on; };
     const api = {
-      rack: room.racks[0] ? room.racks[0].id : null, pick: null, note: '', layout, update, draw, rect, nodes, buttons, about, lever: (s, g) => lever(s, g).x,
+      recolor: (p) => { Object.assign(C, p); },
+      shown: () => onPage().map((r) => r.id), pick: null, note: '', layout, update, draw, rect, nodes, buttons, about, lever: (r, s) => lever(r, s).x,
       down(x, y) { press = hit(x, y); return !!press; }, move() {}, cancel() { press = null; },
       up(x, y) {
         const p = press; press = null; if (!p || hit(x, y) !== p) return;
         if (p.startsWith('button/')) { const b = buttons().find((q) => 'button/' + q.label === p); if (b) act(b.act); return; } if (p === 'close') { api.pick = null; return; }
-        if (p === 'next' || p === 'prev') { const n = room.racks.length, i = room.racks.findIndex((r) => r.id === api.rack); api.rack = room.racks[(i + (p === 'next' ? 1 : n - 1)) % n].id; return; }
-        if (p.startsWith('breaker/')) { const [, s, g] = p.split('/'), on = isOn(s, g), l = lever(s, g), r = act({ do: on ? 'open-breaker' : 'reset-breaker', target: `${api.rack}/${s}/${g}` }); if (!r.ok) l.v = 16; return; }
+        if (p === 'next' || p === 'prev') { page = (page + (p === 'next' ? 1 : pages() - 1)) % pages(); return; }
+        if (p.startsWith('breaker/')) { const [, r0, s] = p.split('/'), on = isOn(r0, s), l = lever(r0, s), r = act({ do: on ? 'open-breaker' : 'reset-breaker', target: `${r0}/${s}/0` }); if (!r.ok) l.v = 16; return; }
         api.pick = p === 'racks' || api.pick === p ? null : p;
       },
     };
     function hit(x, y) {
       if (api.pick) { const b = buttons().find((q) => inside(q, x, y)); if (b) return 'button/' + b.label; if (inside(R.next, x, y)) return 'close'; }
-      else if (rackOf()) { for (const s of SIDES) for (const g of GROUPS) if (inside(R[`breaker/${s}/${g}`], x, y)) return `breaker/${s}/${g}`; if (room.racks.length > 1) for (const p of ['prev', 'next']) if (inside(R[p], x, y)) return p; }
+      else { for (const r of onPage()) for (const s of SIDES) if (inside(rect(`breaker/${r.id}/${s}`), x, y)) return `breaker/${r.id}/${s}`; for (const p of ['prev', 'next']) if (inside(rect(p), x, y)) return p; }
       return nodes().find((id) => inside(R[id], x, y)) || null;
     }
 
     // ------------------------------------------------------------ motion
     let shape = '';
     function update(dt) {
-      t += dt; if ((noteT -= dt) <= 0) api.note = ''; if (!rackOf()) api.rack = room.racks[0] ? room.racks[0].id : null;
+      t += dt; if ((noteT -= dt) <= 0) api.note = ''; if (w && page >= pages()) page = pages() - 1;
       const now = room.coolers.map((c) => c.id).join(); if (now !== shape) { shape = now; if (w) layout(w, h); if (api.pick && !nodes().includes(api.pick)) api.pick = null; }
       if ((scan -= dt) <= 0) { scan = .25; alarm = {}; for (const a of PLANT.alerts(st, room)) { const id = a.target === 'grid' ? 'grid' : /^(gen|fuel)\d/.test(a.id) ? 'gen/' + a.target : /^(ups|batt)[AB]$/.test(a.id) ? 'feed/' + a.target : st.coolers[a.target] ? 'cooler/' + a.target : null; if (id && !alarm[id]) alarm[id] = a; } }
-      if (api.rack) for (const s of SIDES) for (const g of GROUPS) { const l = lever(s, g), to = isOn(s, g) ? 1 : 0, n = Math.max(1, Math.ceil(Math.min(dt, .5) / .008)), q = Math.min(dt, .5) / n; for (let i = 0; i < n; i++) { l.v += ((to - l.x) * 900 - l.v * 34) * q; l.x += l.v * q; if (l.x > 1.06) { l.x = 1.06; l.v *= -.3; } if (l.x < -.06) { l.x = -.06; l.v *= -.3; } } } // a sprung lever that knocks against its stops
+      for (const r of onPage()) for (const s of SIDES) { const l = lever(r.id, s), to = isOn(r.id, s) ? 1 : 0, n = Math.max(1, Math.ceil(Math.min(dt, .5) / .008)), q = Math.min(dt, .5) / n; for (let i = 0; i < n; i++) { l.v += ((to - l.x) * 900 - l.v * 34) * q; l.x += l.v * q; if (l.x > 1.06) { l.x = 1.06; l.v *= -.3; } if (l.x < -.06) { l.x = -.06; l.v *= -.3; } } } // a sprung lever that knocks against its stops
       for (const c of room.coolers) { const v = spin[c.id] || (spin[c.id] = { v: 0, a: 0 }), S = st.coolers[c.id], to = S && S.flow ? S.flow / 7500 * 9 : 0; v.v += (to - v.v) * (1 - Math.exp(-dt / 1.6)); v.a = (v.a + v.v * dt) % TAU; }
     }
 
@@ -101,7 +104,7 @@ const POWER = (() => {
     function node(ctx, id) {
       const r = R[id], [kind, key] = id.split('/'), a = alarm[id], tall = r.h >= 84, name = kind === 'racks' ? 'Racks' : about(id).name; ctx.fillStyle = C.panel; round(ctx, r.x, r.y, r.w, r.h, 12); ctx.fill();
       if (api.pick === id) { ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5; ctx.stroke(); }
-      const label = tall || r.w < 110, size = Math.min(label ? r.h - 34 : r.h - 14, r.w - 16, 96); ctx.save(); ctx.translate(label ? r.x + r.w / 2 : r.x + 12 + size / 2, label ? r.y + (r.h - 22) / 2 : r.y + r.h / 2); ctx.scale(size / 100, size / 100); icon(ctx, kind, key); ctx.restore();
+      const label = tall || r.w < 110, size = Math.min(label ? r.h - 34 : r.h - 14, label ? r.w - 16 : r.w - 84, 96); ctx.save(); ctx.translate(label ? r.x + r.w / 2 : r.x + 12 + size / 2, label ? r.y + (r.h - 22) / 2 : r.y + r.h / 2); ctx.scale(size / 100, size / 100); icon(ctx, kind, key); ctx.restore();
       ctx.fillStyle = C.ink; ctx.textBaseline = 'alphabetic'; ctx.font = font(12.5, true); const short = { grid: 'Grid', gen: `Gen ${+key + 1}`, feed: `Feed ${key}`, cooler: `Air ${room.coolers.findIndex((c) => c.id === key) + 1}`, racks: 'Racks' }[kind], value = kind === 'racks' ? kw(st.kw) : kind === 'feed' ? Math.round(st.feeds[key].batt * 100) + '%' : '';
       let text = r.w > 150 || !label ? name : short; if (label) { ctx.textAlign = 'center'; if (value && r.w > 92) text += `  ${value}`; ctx.fillText(text, r.x + r.w / 2, r.y + r.h - 9); } else { ctx.textAlign = 'left'; const left = r.x + size + 20; if (r.w - size - 24 < ctx.measureText(text).width) text = short; ctx.fillText(text, left, r.y + r.h / 2 + (value ? -2 : 4)); if (value) { ctx.fillStyle = C.soft; ctx.font = font(12); ctx.fillText(value, left, r.y + r.h / 2 + 14); } }
       if (a) mark(ctx, r.x + r.w - 15, r.y + 15, a.level);
@@ -123,15 +126,16 @@ const POWER = (() => {
       buttons().forEach((b, i) => { ctx.fillStyle = i ? C.panel : C.ink; round(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill(); ctx.fillStyle = i ? C.ink : C.panel; ctx.textAlign = 'center'; ctx.font = font(13.5, true); ctx.fillText(b.label, b.x + b.w / 2, b.y + 27); });
     }
     function breakers(ctx) {
-      const r = rackOf(), p = panel; ctx.textAlign = 'left'; ctx.fillStyle = C.ink; ctx.font = font(15, true); if (!r) { ctx.fillStyle = C.soft; ctx.font = font(14); ctx.fillText('Breakers show up here once there is a rack.', p.x, p.y + 28); return; }
-      ctx.fillText(`${r.name || 'Rack'} breakers`, p.x, p.y + 27); if (room.racks.length > 1) for (const [n, s] of [['prev', -1], ['next', 1]]) { const q = R[n], x = q.x + q.w / 2, y = q.y + q.h / 2; ctx.strokeStyle = C.ink; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x - 3 * s, y - 6); ctx.lineTo(x + 4 * s, y); ctx.lineTo(x - 3 * s, y + 6); ctx.stroke(); }
-      const S = st.racks[r.id]; if (!S) return; for (const s of SIDES) { const f = S.feeds[s], b = R[`breaker/${s}/0`]; ctx.fillStyle = C[s]; ctx.font = font(14, true); ctx.textAlign = 'left'; ctx.fillText(s, p.x, b.y + b.h / 2 + 5); for (const g of GROUPS) one(ctx, R[`breaker/${s}/${g}`], s, g, f); }
+      const p = panel, list = onPage(); ctx.textAlign = 'left'; ctx.fillStyle = C.ink; ctx.font = font(15, true); if (!list.length) { ctx.fillStyle = C.soft; ctx.font = font(14); ctx.fillText('Breakers show up here once there is a rack.', p.x, p.y + 28); return; }
+      ctx.fillText('Rack breakers', p.x, p.y + 27); if (pages() > 1) for (const [n, s] of [['prev', -1], ['next', 1]]) { const q = R[n], x = q.x + q.w / 2, y = q.y + q.h / 2; ctx.strokeStyle = C.ink; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x - 3 * s, y - 6); ctx.lineTo(x + 4 * s, y); ctx.lineTo(x - 3 * s, y + 6); ctx.stroke(); }
+      for (const s of SIDES) { const b = rect(`breaker/${list[0].id}/${s}`); ctx.fillStyle = C[s]; ctx.font = font(14, true); ctx.textAlign = 'left'; ctx.fillText(s, p.x, b.y + b.h / 2 + 5); }
+      for (const r of list) { const S = st.racks[r.id], q = rect(`breaker/${r.id}/A`); ctx.fillStyle = C.soft; ctx.font = font(12, true); ctx.textAlign = 'center'; ctx.fillText(r.name || r.id, q.x + q.w / 2, q.y - 7, q.w); if (S) for (const s of SIDES) one(ctx, rect(`breaker/${r.id}/${s}`), r.id, s, S.feeds[s].g[0]); }
     }
-    function one(ctx, q, s, g, f) {
-      const main = g === 'main', on = isOn(s, g), a = main ? Math.max(...f.p.map((x) => x.a)) : f.g[g].a, h0 = main ? Math.max(...f.p.map((x) => x.h)) : f.g[g].h, top = main ? PLANT.PHASE : PLANT.BRANCH, x = q.x + q.w / 2, bw = Math.min(q.w, 58), lh = Math.min(q.h - 26, 54), y = q.y + 3, L = lever(s, g).x;
-      ctx.fillStyle = C.panel; round(ctx, x - bw / 2, q.y, bw, q.h, 8); ctx.fill(); const tw = 18; ctx.fillStyle = C.part; round(ctx, x - tw / 2, y + 4, tw, lh, 5); ctx.fill(); const kh = lh * .46, ky = y + 6 + (lh - kh - 4) * (1 - cl(L, 0, 1)); ctx.fillStyle = on ? C[s] : C.bad; round(ctx, x - tw / 2 + 2.5, ky, tw - 5, kh, 3.5); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x - 3.5, ky + kh * .3, 7, 1.6); ctx.fillRect(x - 3.5, ky + kh * .55, 7, 1.6);
-      if (bw > 40) { const n = cl(a / top, 0, 1.1) / 1.1, bx = x + bw / 2 - 9; ctx.fillStyle = C.steel; round(ctx, bx, y + 4, 4, lh, 2); ctx.fill(); ctx.fillStyle = h0 > 1 ? C.bad : a > top * .8 ? C.warn : C.ok; if (n > .02) { round(ctx, bx, y + 4 + lh * (1 - n), 4, lh * n, 2); ctx.fill(); } }
-      ctx.textAlign = 'center'; ctx.font = font(11.5, true); ctx.fillStyle = on ? (a > top ? C.bad : C.ink) : C.bad; ctx.fillText(on ? `${a < 9.95 ? a.toFixed(1) : Math.round(a)} A` : 'Off', x, q.y + q.h - 7);
+    function one(ctx, q, r, s, b) {
+      const on = b.on, a = b.a, top = PLANT.BRANCH, x = q.x + q.w / 2, lh = Math.min(q.h - 28, 60), y = q.y + 4, L = cl(lever(r, s).x, 0, 1), tw = 20;
+      ctx.fillStyle = C.panel; round(ctx, q.x, q.y, q.w, q.h, 8); ctx.fill(); ctx.fillStyle = C.part; round(ctx, x - tw / 2, y + 3, tw, lh, 5); ctx.fill(); const kh = lh * .46, ky = y + 5 + (lh - kh - 4) * (1 - L); ctx.fillStyle = on ? C[s] : C.bad; round(ctx, x - tw / 2 + 2.5, ky, tw - 5, kh, 3.5); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(x - 4, ky + kh * .32, 8, 1.6); ctx.fillRect(x - 4, ky + kh * .58, 8, 1.6);
+      const n = cl(a / top, 0, 1), bx = x + tw / 2 + 5; ctx.fillStyle = C.steel; round(ctx, bx, y + 3, 4, lh, 2); ctx.fill(); if (n > .02) { ctx.fillStyle = b.h > 1 ? C.bad : a > top * .8 ? C.warn : C.ok; round(ctx, bx, y + 3 + lh * (1 - n), 4, lh * n, 2); ctx.fill(); }
+      ctx.textAlign = 'center'; ctx.font = font(12, true); ctx.fillStyle = on && a <= top ? C.ink : C.bad; ctx.fillText(on ? `${a < 9.95 ? a.toFixed(1) : Math.round(a)} A` : 'Off', x, q.y + q.h - 7);
     }
     return api;
   }

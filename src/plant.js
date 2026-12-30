@@ -10,8 +10,9 @@
    room is a read-only description the game passes in:
    { setpoint, feedKw, coolers: [{ id, x, y }],            x and y in metres
      racks: [{ id, x, y, units, openU, contained,          openU: gaps without a blanking panel
+       groups, tiles, breath,                              breakers per strip (6); vent tiles in front (any); share of a neighbour's exhaust (0)
        gear: [{ id, u, h, watts, cords: [{ side: 'A', group: 0 }], raid, parts: { disk, fan, psu, dimm } }] }] }
-   Cord n belongs to power supply n. Numbers marked GUESS are chosen for play, not taken from life. */
+   Cord n belongs to power supply n; null is a supply without a cord. Numbers marked GUESS are chosen for play, not taken from life. */
 const PLANT = (() => {
   // ------------------------------------------------------------------ rules: pure arithmetic
   const VOLTS = 230, PF = .97;       // one phase to neutral; power factor of a modern server supply
@@ -57,8 +58,8 @@ const PLANT = (() => {
   const DT = 13;                     // degrees a server adds to its air
   const TILE = 4500;                 // GUESS: m3/h that supply = 1 stands for in air()
   const need = (kw) => kw * 1000 * 3600 / (1206 * DT);
-  function air(kw, openU, supply, cold, seal = 1) { // -> steady inlet at the bottom and top of the rack
-    const n = need(kw), short = n ? Math.max(0, 1 - TILE * supply / n) : 0, leak = kw ? openU * .012 * seal : 0, r = Math.min(.75, short + leak);
+  function air(kw, openU, supply, cold, seal = 1, breath = 0) { // -> steady inlet at the bottom and top of the rack
+    const n = need(kw), short = n ? Math.max(0, 1 - TILE * supply / n) : 0, leak = kw ? openU * .012 * seal + breath : 0, r = Math.min(.75, short + leak);
     const mix = cold + r / (1 - r) * DT; return { bottom: cold + (mix - cold) * .55, top: mix + kw * .03, r, need: n, have: TILE * supply };
   }
   /* Fans follow the cube law, so hot inlets cost power before they cost work. */
@@ -83,6 +84,7 @@ const PLANT = (() => {
   const AFR = { disk: .014, fan: .008, psu: .01, dimm: .005 };   // chance to fail in a year at 25 degrees, about what large fleets report
   const WARN = { disk: .7, fan: .8, psu: .2, dimm: .8 };         // GUESS: how often it complains before it dies
   const TOLERATES = { none: 0, raid0: 0, raid1: 1, raid5: 1, raid6: 2, raid10: 1 };
+  const VENT = 900;                                              // m3/h through one vent tile
   const COOL_AIR = 7500, COOL_KW = 30;                           // one air handler: m3/h, and heat it can remove
   const ROOM_HEAT = 250;                                         // GUESS: kJ to warm the room one degree, per rack
   const TICK = .1;
@@ -115,7 +117,7 @@ const PLANT = (() => {
   const rackFor = (st, r) => st.racks[r.id] || (st.racks[r.id] = { feeds: { A: strip(), B: strip() }, bottom: st.cold, top: st.cold, air: 0, need: 0, kw: 0 });
   const coolerFor = (st, c) => st.coolers[c.id] || (st.coolers[c.id] = cooler());
   const works = (p) => p.s === 'ok' || p.s === 'warn';
-  const live = (u, g) => g.cords.filter((c, i) => !u.parts.psu[i] || works(u.parts.psu[i]));
+  const live = (u, g) => g.cords.filter((c, i) => c && (!u.parts.psu[i] || works(u.parts.psu[i])));
   function arrayOf(u) {
     const d = u.parts.disk; if (!d.length) return u.array = 'none';
     if (u.lost || d.filter((p) => !works(p)).length > u.tol) return u.array = 'lost';
@@ -181,7 +183,7 @@ const PLANT = (() => {
         if (heat !== u.heat) { if (heat === 'slow' && u.heat === 'ok') say(st, 'machine-hot', g.id); if (heat === 'off') say(st, 'machine-overheated', g.id); u.heat = heat; }
         if (arrayOf(u) === 'lost' && !u.lost) { u.lost = true; u.rebuild = 0; say(st, 'data-lost', g.id); }
         const fed = cords.some((c) => !dead(c.side, c.group)), p = fed && u.on && heat !== 'off' && !(ram.length && !good);
-        if (p && !u.p) u.boot = 150 / T.speed; if (p && u.boot > 0) u.boot -= dt; u.p = p;
+        if (p && !u.p) u.boot = 60 / T.speed; if (p && u.boot > 0) u.boot -= dt; u.p = p;
         u.state = !u.on ? 'off' : !fed ? 'dark' : heat === 'off' ? 'hot' : !p ? 'halt' : u.boot > 0 ? 'boot' : u.lost ? 'lost' : u.restore > 0 ? 'restore' : 'on';
         if (u.state !== was) { if (u.state === 'dark' && was !== 'dark') say(st, 'machine-dark', g.id); if (was === 'boot' && u.state === 'on') say(st, 'machine-up', g.id); }
         if (u.state === 'restore' && (u.restore -= dt) <= 0) say(st, 'restored', g.id);
@@ -213,15 +215,16 @@ const PLANT = (() => {
       C.flow = C.run && !C.fan ? COOL_AIR * (1 - .55 * C.clog) : 0; C.kw = C.flow && !C.comp ? COOL_KW * (1 - .3 * C.clog) * (1 - .4 * st.heatwave) : 0; cap += C.kw;
       const w = room.racks.map((r, i) => want[i] / (1 + ((r.x - c.x) ** 2 + (r.y - c.y) ** 2) / 36)), sum = w.reduce((a, b) => a + b, 0); if (sum) w.forEach((x, i) => { got[i] += C.flow * x / sum; });
     }
-    let spare = 0, short = 0; got.forEach((g, i) => { if (g > want[i]) spare += (g - want[i]) / 2; else short += want[i] - g; });
+    const C0 = room.coolers.some((c) => st.coolers[c.id].flow > 0); let spare = 0, short = 0; got.forEach((g, i) => { if (g > want[i]) spare += (g - want[i]) / 2; else short += want[i] - g; });
     got.forEach((g, i) => { if (g > want[i]) got[i] -= (g - want[i]) / 2; else if (short) got[i] += (want[i] - g) * Math.min(1, spare / short); });
+    room.racks.forEach((r, i) => { if (r.tiles != null) got[i] = Math.min(got[i], r.tiles * VENT); }); // cold air only comes up through a vent tile
     const mass = ROOM_HEAT * Math.max(1, room.racks.length);
     if (!T.heat) st.cold = set;
     else if (st.cold < set) st.cold = Math.min(set, st.cold + (st.kw / mass * T.speed + .02) * dt);
     else st.cold = clamp(st.cold + (st.kw - cap) / mass * T.speed * dt, set, 60);
     room.racks.forEach((r, i) => {
       const R = st.racks[r.id]; R.need = want[i]; R.air = got[i];
-      const a = T.heat ? air(R.kw, r.openU || 0, Math.max(got[i], want[i] * .45) / TILE, st.cold, r.contained ? .25 : 1) : { bottom: set, top: set };
+      const a = T.heat ? air(R.kw, r.openU || 0, Math.max(got[i], want[i] * (C0 ? .62 : .45)) / TILE, st.cold, r.contained ? .25 : 1, r.breath || 0) : { bottom: set, top: set };
       R.bottom = ease(R.bottom, a.bottom, 240 / T.speed, dt); R.top = ease(R.top, a.top, 240 / T.speed, dt);
     });
   }
@@ -273,7 +276,7 @@ const PLANT = (() => {
     if (!jobs.length) st.fixT = 0; else if ((st.fixT += dt) >= after) { st.fixT = 0; jobs.forEach((j) => j()); say(st, 'repaired', 'room', { by: 'technician' }); }
   }
   const fixGen = (e) => { e.bad = false; if (e.state === 'stuck') { e.state = 'idle'; e.t = 0; } };
-  function startRestore(u) { u.lost = false; u.restore = 120; for (const p of u.parts.disk) if (p.s === 'new') p.s = 'ok'; }
+  function startRestore(u) { u.lost = false; u.restore = 60; for (const p of u.parts.disk) if (p.s === 'new') p.s = 'ok'; }
 
   // ------------------------------------------------------------------ what the player's hands can do
   /* Why PLANT.act said no, in words for the player. */
@@ -321,7 +324,7 @@ const PLANT = (() => {
     'replace-battery'(st, room, a) { const f = st.feeds[a.target]; if (!f) return no('missing'); if (!st.bus) return no('in-use'); f.health = 1; f.batt = .5; say(st, 'repaired', a.target, { kind: 'battery' }); return yes(); },
     'clean-filter'(st, room, a) { const C = st.coolers[a.target]; if (!C) return no('missing'); if (C.run) return no('running'); C.clog = 0; say(st, 'repaired', a.target, { kind: 'filter' }); return yes(); },
     'repair-cooler'(st, room, a) { const C = st.coolers[a.target]; if (!C) return no('missing'); if (!C.fan && !C.comp) return no('fine'); if (C.run) return no('running'); C.fan = C.comp = false; say(st, 'repaired', a.target, { kind: 'cooler' }); return yes(); },
-    order(st, room, a) { if (!(a.kind in st.spares)) return no('missing'); st.orders.push({ kind: a.kind, count: a.count || 1, left: 45 }); return yes(); },
+    order(st, room, a) { if (!(a.kind in st.spares)) return no('missing'); st.orders.push({ kind: a.kind, count: a.count || 1, left: a.wait ?? 45 }); return yes(); },
     scrap(st, room, a) { const n = st.tray.length; st.tray = st.tray.filter((x) => x.id !== a.part); return n === st.tray.length ? no('missing') : yes(); },
   };
   const act = (st, room, a) => (Object.hasOwn(DO, a.do) ? DO[a.do](st, room, a) : no('unknown'));
@@ -329,34 +332,35 @@ const PLANT = (() => {
   const forget = (st, id) => { delete st.units[id]; delete st.racks[id]; delete st.coolers[id]; };
 
   // ------------------------------------------------------------------ faults on purpose, for sandbox and tutorial
-  /* start(state, room, target, severity 0-1, slot). Low severity on a part only makes it complain. */
+  /* start(state, room, target, severity 0-1, slot), stop(state, room, target), active(state, target). Low severity on a part only makes it complain. */
   const partFault = (kind, name) => ({
     id: kind, name, group: 'hardware', target: 'machine', kind,
     start(st, room, id, sev = 1, slot) {
       const u = st.units[id]; if (!u) return false; const i = slot != null ? slot : u.parts[kind].findIndex(works); if (!u.parts[kind][i] || !works(u.parts[kind][i])) return false;
       if (sev < .5) warn(st, id, u, kind, i, 60 + 120 * (1 - sev)); else kill(st, id, u, kind, i); return true;
     },
+    active: (st, id) => !!st.units[id] && st.units[id].parts[kind].some((p) => p.s === 'dead' || p.s === 'warn'),
     stop(st, room, id) { const u = st.units[id]; if (!u) return; for (const p of u.parts[kind]) if (p.s === 'dead' || p.s === 'warn') { p.s = 'ok'; p.t = 0; } if (kind === 'disk' && u.lost && u.parts.disk.every(works)) u.lost = false; arrayOf(u); },
   });
-  const set = (id, name, group, target, on, off) => ({ id, name, group, target, start: (st, room, t, sev = 1) => on(st, t, sev) !== false, stop: (st, room, t) => { off(st, t); } });
+  const set = (id, name, group, target, on, off, is) => ({ id, name, group, target, active: (st, t) => !!is(st, t), start: (st, room, t, sev = 1) => on(st, t, sev) !== false, stop: (st, room, t) => { off(st, t); } });
   const at = (f) => (st, t, sev) => { const [r, s, g] = String(t).split('/'), F = st.racks[r] && st.racks[r].feeds[s]; return F ? f(st, F, r, s, g, sev) : false; };
   const on = (pick, f) => (st, t, sev) => { const o = pick(st)[t]; return o ? f(o, st, t, sev) : false; };
   const list = [
-    set('grid', 'Grid power cut', 'power', 'grid', (st, t, sev) => loseGrid(st, sev < 1 ? 30 + sev * 300 : 0), gridBack),
-    set('generator', 'Generator will not start', 'power', 'generator', on((s) => s.gens, (e) => { e.bad = true; if (e.state === 'on') e.state = 'stuck'; }), on((s) => s.gens, fixGen)),
-    set('ups', 'Battery unit fails', 'power', 'feed', on((s) => s.feeds, (f, st, t) => { f.bad = true; say(st, 'ups-failed', t); }), on((s) => s.feeds, (f) => { f.bad = false; })),
-    set('battery', 'Worn-out batteries', 'power', 'feed', on((s) => s.feeds, (f, st, t, sev) => { f.health = 1 - .9 * Math.max(.6, sev); }), on((s) => s.feeds, (f) => { f.health = 1; })),
-    set('breaker', 'Breaker trips', 'power', 'breaker', at((st, F, r, s, g) => trip(st, r, s, g === 'main' ? g : +g)), at((st, F, r, s, g) => { (g === 'main' ? F : F.g[g]).on = true; })),
-    set('cooler-fan', 'Air handler fan stops', 'cooling', 'cooler', (st, t) => (st.coolers[t] ? breakCooler(st, t, 'fan') : false), on((s) => s.coolers, (C) => { C.fan = false; })),
-    set('cooler-compressor', 'Air handler blows warm', 'cooling', 'cooler', (st, t) => (st.coolers[t] ? breakCooler(st, t, 'comp') : false), on((s) => s.coolers, (C) => { C.comp = false; })),
-    set('filter', 'Clogged filter', 'cooling', 'cooler', on((s) => s.coolers, (C, st, t, sev) => { C.clog = .5 + .5 * sev; say(st, 'filter-clogged', t); }), on((s) => s.coolers, (C) => { C.clog = 0; })),
-    set('heatwave', 'Heatwave outside', 'cooling', 'room', (st, t, sev) => { st.heatwave = Math.max(.1, sev); say(st, 'heatwave', 'room'); }, (st) => { st.heatwave = 0; }),
+    set('grid', 'Grid power cut', 'power', 'grid', (st, t, sev) => loseGrid(st, sev < 1 ? 30 + sev * 300 : 0), gridBack, (st) => !st.grid.up),
+    set('generator', 'Generator will not start', 'power', 'generator', on((s) => s.gens, (e) => { e.bad = true; if (e.state === 'on') e.state = 'stuck'; }), on((s) => s.gens, fixGen), (st, t) => st.gens[t] && st.gens[t].bad),
+    set('ups', 'Battery unit fails', 'power', 'feed', on((s) => s.feeds, (f, st, t) => { f.bad = true; say(st, 'ups-failed', t); }), on((s) => s.feeds, (f) => { f.bad = false; }), (st, t) => st.feeds[t] && st.feeds[t].bad),
+    set('battery', 'Worn-out batteries', 'power', 'feed', on((s) => s.feeds, (f, st, t, sev) => { f.health = 1 - .9 * Math.max(.6, sev); }), on((s) => s.feeds, (f) => { f.health = 1; }), (st, t) => st.feeds[t] && st.feeds[t].health < .5),
+    set('breaker', 'Breaker trips', 'power', 'breaker', at((st, F, r, s, g) => trip(st, r, s, g === 'main' ? g : +g)), at((st, F, r, s, g) => { (g === 'main' ? F : F.g[g]).on = true; }), at((st, F, r, s, g) => !(g === 'main' ? F : F.g[g]).on)),
+    set('cooler-fan', 'Air handler fan stops', 'cooling', 'cooler', (st, t) => (st.coolers[t] ? breakCooler(st, t, 'fan') : false), on((s) => s.coolers, (C) => { C.fan = false; }), (st, t) => st.coolers[t] && st.coolers[t].fan),
+    set('cooler-compressor', 'Air handler blows warm', 'cooling', 'cooler', (st, t) => (st.coolers[t] ? breakCooler(st, t, 'comp') : false), on((s) => s.coolers, (C) => { C.comp = false; }), (st, t) => st.coolers[t] && st.coolers[t].comp),
+    set('filter', 'Clogged filter', 'cooling', 'cooler', on((s) => s.coolers, (C, st, t, sev) => { C.clog = .5 + .5 * sev; say(st, 'filter-clogged', t); }), on((s) => s.coolers, (C) => { C.clog = 0; }), (st, t) => st.coolers[t] && st.coolers[t].clog >= .5),
+    set('heatwave', 'Heatwave outside', 'cooling', 'room', (st, t, sev) => { st.heatwave = Math.max(.1, sev); say(st, 'heatwave', 'room'); }, (st) => { st.heatwave = 0; }, (st) => st.heatwave > 0),
     partFault('disk', 'Disk fails'), partFault('fan', 'Server fan fails'), partFault('psu', 'Power supply fails'), partFault('dimm', 'Memory error'),
   ];
   function targets(st, room, kind) {
     if (kind === 'machine') { const out = []; eachGear(room, (g) => { if (st.units[g.id]) out.push(g.id); }); return out; }
     if (kind === 'cooler') return room.coolers.map((c) => c.id); if (kind === 'feed') return [...SIDES]; if (kind === 'generator') return st.gens.map((e, i) => String(i));
-    if (kind === 'breaker') return room.racks.flatMap((r) => SIDES.flatMap((s) => [0, 1, 2, 3, 4, 5, 'main'].map((g) => `${r.id}/${s}/${g}`)));
+    if (kind === 'breaker') return room.racks.flatMap((r) => SIDES.flatMap((s) => [...Array(r.groups || 6).keys(), ...(r.groups === 1 ? [] : ['main'])].map((g) => `${r.id}/${s}/${g}`)));
     return kind === 'grid' ? ['grid'] : kind === 'room' ? ['room'] : [];
   }
 
@@ -382,10 +386,10 @@ const PLANT = (() => {
     }
     if (st.heatwave) add(3, 'heatwave', 'room', 'Heatwave outside', 'The air handlers can remove less heat until it passes.');
     for (const r of room.racks) {
-      const R = st.racks[r.id]; if (!R) continue;
-      for (const s of SIDES) { const F = R.feeds[s]; if (!F.on) add(1, `${r.id}/${s}/main`, `${r.id}/${s}/main`, `Main breaker ${s} is off`, 'Move some load away, let it cool, then reset it.', { rack: r.id }); F.g.forEach((b, i) => { if (!b.on) add(2, `${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${s}${i + 1} is off`, 'Move a plug to another outlet group, let it cool, then reset it.', { rack: r.id }); }); }
+      const R = st.racks[r.id], name = (s, i) => (r.groups === 1 ? s : s + (i + 1)); if (!R) continue;
+      for (const s of SIDES) { const F = R.feeds[s]; if (!F.on) add(1, `${r.id}/${s}/main`, `${r.id}/${s}/main`, `Main breaker ${s} is off`, 'Move some load away, let it cool, then reset it.', { rack: r.id }); F.g.forEach((b, i) => { if (!b.on) add(2, `${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is off`, r.groups === 1 ? 'Take some load off this strip, let it cool, then reset it.' : 'Move a plug to another outlet group, let it cool, then reset it.', { rack: r.id }); }); }
       if (st.early) {
-        if (st.trips) for (const s of SIDES) R.feeds[s].g.forEach((b, i) => { const left = tripIn(b.h, b.a, BRANCH); if (b.on && left < 120) add(2, `near-${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${s}${i + 1} is about to open`, 'Move a plug to another outlet group.', { rack: r.id, seconds: left }); });
+        if (st.trips) for (const s of SIDES) R.feeds[s].g.forEach((b, i) => { const left = tripIn(b.h, b.a, BRANCH); if (b.on && left < 120) add(2, `near-${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is about to open`, r.groups === 1 ? 'Take some load off this strip.' : 'Move a plug to another outlet group.', { rack: r.id, seconds: left }); });
         if (R.top > 30) add(2, 'warm-' + r.id, r.id, 'The top of this rack is getting warm', 'Fill the gaps and check the air handlers.', { rack: r.id });
       }
       for (const g of r.gear) {
