@@ -8,7 +8,7 @@ class_name Net extends RefCounted
 ## world = {
 ##   nodes  [{ id, kind: switch|router|host|client|ap|patch|firewall, name, up,
 ##             vlan: the network its ports start in, wan: a router that is itself the outside line,
-##             cut: the line in the street is broken, spare: another line is waiting,
+##             cut: the line in the street is broken, flood: it is full of rubbish, spare: another line is waiting,
 ##             pairs: [[ref of in, ref of out]], wrong: [in ports whose two cables are swapped], checks: Mb/s }]
 ##   links  [{ id, a: "node:port", b, bad, mbps, dark: a sentence when no light gets through, out: a plug is loose }]
 ##   ifaces [{ id, node, name, dhcp, ports: [refs], vlan: the network its switch ports follow }]
@@ -330,8 +330,14 @@ func _at_router(seen: Dictionary, v: int) -> bool: return not router.is_empty() 
 func wan() -> Dictionary:
 	if not up(router): return {}
 	if router.get("wan", false): return {} if router.get("cut", false) else { node = router.id, out = "wan:" + router.id, link = "" }
-	for r: String in _outside(): if not _of(peer(r)).get("cut", false) and live(at(r)): return { link = at(r).id, node = node_id(peer(r)), out = "wan:" + node_id(peer(r)) }
-	return {}
+	var full := {} # a flooded line is the last choice
+	for r: String in _outside():
+		var n := _of(peer(r))
+		if n.get("cut", false) or not live(at(r)): continue
+		var out := { link = at(r).id, node = n.id, out = "wan:" + n.id }
+		if not n.get("flood", false): return out
+		if not full: full = out
+	return full
 func _outside() -> Array: return ports_of(router.id).filter(func(r: String) -> bool: return _of(peer(r)).kind == "patch")
 
 # ---------- addresses ----------
@@ -542,7 +548,9 @@ func _route(dst: int, dst_ip: String, target: Dictionary, out_there: bool) -> Di
 
 ## One hop: delay in ms, chance that a frame survives, and speed in Mb/s. keep is 0 when the hop is down.
 func hop(cable: String) -> Dictionary:
-	if cable.begins_with("wan"): return { ms = 9.0, keep = 1.0 if wan().get("out", "") == cable else 0.0, mbps = 10000.0 }
+	if cable.begins_with("wan"):
+		if node.get(cable.substr(4), {}).get("flood", false): return { ms = 400.0, keep = 0.75 if wan().get("out", "") == cable else 0.0, mbps = 20.0 }
+		return { ms = 9.0, keep = 1.0 if wan().get("out", "") == cable else 0.0, mbps = 10000.0 }
 	if cable.begins_with("air:"):
 		var a: Dictionary = iface(cable.substr(4)).get("air", {})
 		if not a or not up(node.get(a.ap, {})): return { ms = 0.0, keep = 0.0, mbps = 0.0 }
