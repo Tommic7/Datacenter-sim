@@ -3,7 +3,7 @@
   'use strict';
   const DC = window.DC, U = DC.U, W = DC.W, P = DC.paint, pal = DC.pal, view = DC.view;
   const SIDE = 138, FLOORX = 700, STRIP = { A: -114, B: W + 68, y: 60 };
-  let rackId = null, face = 'rear', flip = new DC.Spring(1, 120, 17), pile = null, ropes = {}, falling = [], slide = {}, drag = null, armed = null;
+  let rackId = null, face = 'rear', flip = new DC.Spring(1, 120, 17), pile = null, ropes = {}, falling = [], slide = {}, drag = null, armed = null, tug = null;
   const rack = () => DC.rack(rackId) || DC.state.racks[0], H = () => rack().units * U, floor = () => H() + 78;
   const scene = {
     label: 'Rack',
@@ -18,7 +18,7 @@
   scene.arm = (ref) => { armed = ref; DC.emit('select', DC.selected); };
 
   /* ---------- the pile of gear beside the rack ---------- */
-  function reset() { ropes = {}; falling = []; pile = null; armed = null; }
+  function reset() { tug = null; ropes = {}; falling = []; pile = null; armed = null; }
   let count = 0; function syncPile() {
     if (count !== DC.loose().length && !view.held) { count = DC.loose().length; if (view.framed && !view.framed.box) DC.fit(); } // make room for gear on the floor, or take it back
     if (!pile || pile.floor !== floor()) { pile = new DC.Pile(floor(), FLOORX - 40, FLOORX + 760); }
@@ -94,7 +94,7 @@
   scene.draw = (c) => {
     c.save(); const turn = Math.max(0.03, Math.abs(flip.x)); if (turn < 0.999) { c.translate(W / 2, 0); c.scale(turn, 1); c.translate(-W / 2, 0); }
     DC.still(c, 'rack', bodyKey(), { x: -SIDE - 40, y: -96, w: W + SIDE * 2 + 80, h: H() + 260 }, drawBody); for (const d of shown()) if (!(drag && drag.box && drag.id === d.id)) drawDevice(c, d);
-    if (face === 'rear') { drawCables(c); drawHints(c); } c.restore();
+    if (face === 'rear') { drawCables(c); drawTug(c); drawHints(c); } c.restore();
     if (drag && drag.box && drag.slot >= 0) { const u = DC.kind(DC.device(drag.id)).u; c.fillStyle = pal.violet; c.globalAlpha = 0.22; c.beginPath(); c.roundRect(0, drag.slot * U, W, u * U, 3); c.fill(); c.globalAlpha = 1; c.strokeStyle = pal.violet; c.lineWidth = 2.5 / view.s; c.stroke(); }
     for (const b of pile ? pile.boxes : []) { const d = DC.device(b.id); if (!d) continue; c.save(); c.translate(b.x, b.y); P.shadow(c, 0, 0, b.w, b.h, { height: b.held ? 24 : 5 }); DC.drawMachine(c, d, 'front', view, 'body'); P.lit(c, 0, 0.5, b.w, b.h - 1, b.x, b.y); DC.drawMachine(c, d, 'front', view, 'lights'); c.restore(); if (b.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 4); c.stroke(); } }
   };
@@ -110,7 +110,7 @@
     if (!DC.rack(rackId)) { rackId = (DC.state.racks[0] || {}).id; if (!rackId) return; reset(); } syncPile(); flip.step(dt); pile.step(dt);
     for (const id in slide) if (!slide[id].step(dt)) delete slide[id];
     const alive = new Set(); for (const k of visible()) { alive.add(k.id); if (k.tidy) { delete ropes[k.id]; continue; } const r = ropes[k.id], a = portAt(k.a) || EXIT, b = portAt(k.b) || EXIT; if (r) { r.ends(a.x, a.y, b.x, b.y); r.step(dt); } } for (const id in ropes) if (!alive.has(id)) delete ropes[id];
-    if (drag && drag.rope) drag.rope.step(dt); for (const f of falling) { f.rope.step(dt, true); f.life -= dt; } falling = falling.filter((f) => f.life > 0);
+    if (tug) tug.t += dt; if (drag && drag.rope) drag.rope.step(dt); for (const f of falling) { f.rope.step(dt, true); f.life -= dt; } falling = falling.filter((f) => f.life > 0);
   };
 
   /* ---------- hands ---------- */
@@ -118,16 +118,20 @@
     return drag; }
   scene.grab = (p) => {
     if (face === 'rear' && (!p.touch || view.s > 0.62)) {
-      const ref = nearestPort(p, p.touch ? 13 / view.s : 5 / view.s);
-      if (ref) {
-        const c = DC.cableAt(ref); let from = ref;
-        return {
-          start(q) { armed = null; if (c) { from = DC.other(c, ref); const old = ropes[c.id]; drag = { hold: 1 }; DC.act.unplug(c.id); cableInHand(from, q); if (old && !c.tidy) { old.sleep = 0; if (c.a === ref) { old.p.reverse(); } old.a = null; drag.rope = old; } } else cableInHand(from, q); },
-          move(q) { const at = portAt(from) || EXIT; drag.to = nearestPort(q, (q.touch ? 26 : 16) / view.s, fitsWith(from)); const t = drag.to ? portAt(drag.to) : q; drag.rope.relength(Math.max(drag.rope.length(), Math.hypot(t.x - at.x, t.y - at.y) * 1.06 + 20)); drag.rope.ends(at.x, at.y, t.x, t.y); },
-          up(q, stop) { const { to, rope, d } = drag; drag = null; if (to && !stop) { const r = DC.act.connect(from, to); if (r.ok) { ropes[r.cable.id] = rope; const a = portAt(from) || EXIT, b = portAt(to); rope.relength(Math.max(Math.hypot(a.x - b.x, a.y - b.y) * 1.08 + 44, Math.min(rope.length(), Math.hypot(a.x - b.x, a.y - b.y) * 1.15 + 80))); DC.emit('plug', to); return; } DC.say(r.why); } rope.b = null; rope.sleep = 0; falling.push({ rope, colour: pal.violet, d, life: 0.9 }); },
-        };
-      }
+      const ref = nearestPort(p, p.touch ? 13 / view.s : 5 / view.s), k = !ref && cableUnder(p);
+      if (ref) return takeOut(ref); if (k) return tugCable(k, p);
     }
+    return grabGear(p);
+  };
+  function takeOut(ref) { // the plug in this port, or a new cable from it
+    const c = DC.cableAt(ref); let from = ref;
+    return {
+      start(q) { armed = null; if (c) { from = DC.other(c, ref); const old = ropes[c.id]; drag = { hold: 1 }; DC.act.unplug(c.id); cableInHand(from, q); if (old && !c.tidy) { old.sleep = 0; if (c.a === ref) { old.p.reverse(); } old.a = null; drag.rope = old; } } else cableInHand(from, q); },
+      move(q) { const at = portAt(from) || EXIT; drag.to = nearestPort(q, (q.touch ? 26 : 16) / view.s, fitsWith(from)); const t = drag.to ? portAt(drag.to) : q; drag.rope.relength(Math.max(drag.rope.length(), Math.hypot(t.x - at.x, t.y - at.y) * 1.06 + 20)); drag.rope.ends(at.x, at.y, t.x, t.y); },
+      up(q, stop) { const { to, rope, d } = drag; drag = null; if (to && !stop) { const r = DC.act.connect(from, to); if (r.ok) { ropes[r.cable.id] = rope; const a = portAt(from) || EXIT, b = portAt(to); rope.relength(Math.max(Math.hypot(a.x - b.x, a.y - b.y) * 1.08 + 44, Math.min(rope.length(), Math.hypot(a.x - b.x, a.y - b.y) * 1.15 + 80))); DC.emit('plug', to); return; } DC.say(r.why); } rope.b = null; rope.sleep = 0; falling.push({ rope, colour: pal.violet, d, life: 0.9 }); },
+    };
+  }
+  function grabGear(p) {
     const d = deviceAt(p); if (!d || DC.kind(d).fixed) return null;
     if (d.rack && ((p.touch && DC.selected !== d.id) || DC.cablesOf(d.id).length)) return null;
     const o = originOf(d), k = DC.kind(d), off = { x: p.x - o.x, y: p.y - o.y }; let vx = 0, vy = 0, last = p, box;
@@ -142,7 +146,36 @@
         if (box.x < FLOORX - 40) box.vx = Math.max(box.vx, 900);
       },
     };
-  };
+  }
+  /* A gentle pull on a hanging cable makes the plugs at its ends twitch, which finds one cable in a bundle. A hard pull takes the nearer plug out. */
+  function cableUnder(p) { const reach = (p.touch ? 9 : 6) / view.s, near = visible().filter((k) => !k.tidy && ropes[k.id]).map((k) => [ropes[k.id].near(p.x, p.y), k]).sort((a, b) => a[0] - b[0])[0]; return near && near[0] < reach ? near[1] : null; }
+  function tugCable(k, p) {
+    const rope = ropes[k.id], i = rope.index(p.x, p.y), touch = p.touch; let hand = null;
+    return {
+      start(q) { armed = null; tug = { id: k.id, pull: 0, at: [i / rope.n, 1 - i / rope.n], t: 0 }; rope.hold(i, q.x, q.y); },
+      move(q) {
+        if (hand) return hand.move(q); if (!tug || !DC.state.cables.includes(k)) return;
+        const ends = [k.a, k.b].map((r) => portAt(r) || EXIT), room = [i, rope.n - i].map((n) => n * rope.link * 0.995); let { x, y } = q, over = 0;
+        ends.forEach((e, n) => { over = Math.max(over, Math.hypot(q.x - e.x, q.y - e.y) - room[n]); });
+        for (let n = 0; n < 12; n++) ends.forEach((e, m) => { const d = Math.hypot(x - e.x, y - e.y); if (d > room[m]) { x = e.x + ((x - e.x) * room[m]) / d; y = e.y + ((y - e.y) * room[m]) / d; } });
+        rope.hold(i, x, y); tug.pull = Math.min(1, Math.max(0.35 * Math.min(1, Math.hypot(q.x - p.x, q.y - p.y) / 25), over / 60));
+        if (over < 110 || touch || !DC.rules.tugOut) return; // a finger that meant to move the view should not cause an outage
+        const near = i < rope.n / 2 ? k.a : k.b, out = portAt(near) ? near : DC.other(k, near); if (!portAt(out)) return;
+        const name = DC.portName(out), was = DC.running(DC.owner(out)); rope.hold(null); tug = null; hand = takeOut(out); hand.start(q); hand.move(q); DC.say(`Pulled out of ${name}.${was && !DC.running(DC.owner(out)) ? ' That machine is off now.' : ''}`);
+      },
+      up(q, stop) { if (hand) return hand.up(q, stop); rope.hold(null); tug = null; },
+    };
+  }
+  function drawTug(c) {
+    const k = tug && DC.state.cables.find((x) => x.id === tug.id); if (!k) return; const a = portAt(k.a) || EXIT, b = portAt(k.b) || EXIT, colour = colourOf(k), d = DC.CABLE[k.type].d;
+    path(c, k, a, b); c.strokeStyle = pal.floor; c.lineWidth = d + 5 / Math.max(0.6, view.s); c.lineCap = 'round'; c.stroke(); jacket(c, d, colour, (q) => path(q, k, a, b));
+    [k.a, k.b].forEach((ref, n) => {
+      const at = portAt(ref) || EXIT, late = tug.t - tug.at[n] * 0.35; if (late < 0 || !tug.pull) return; // the pull takes a moment to travel along
+      const kick = DC.settings.calm ? 0 : Math.sin(late * 34) * Math.exp(-((late * 1.4) % 1) * 3) * tug.pull * 3.4, r = 9 + (DC.settings.calm ? 3 : ((late * 1.4) % 1) * 16) * tug.pull;
+      if (portAt(ref)) { const q = DC.port(ref), s = DC.PORT[q.type]; c.save(); c.translate(at.x - s.w / 2 + kick, at.y - s.h / 2 + Math.abs(kick) * 0.6); DC.art.plug(c, q, colour); c.restore(); }
+      const wide = Math.max(r, 11 / view.s + (r - 9) / view.s); c.globalAlpha = DC.settings.calm ? 1 : 1 - 0.7 * ((late * 1.4) % 1); for (const [col, lw] of [[pal.violet, 6], [pal.floor, 2.5]]) { c.strokeStyle = col; c.lineWidth = lw / view.s; c.beginPath(); c.arc(at.x, at.y, wide, 0, 7); c.stroke(); } c.globalAlpha = 1;
+    });
+  }
   const slideIn = (id) => { const s = new DC.Spring(1, 210, 19); s.to = 0; slide[id] = s; };
   DC.on('change', (why) => { if (why === 'mount') for (const d of here()) if (pile && pile.get(d.id)) { pile.remove(d.id); slideIn(d.id); } });
   scene.tap = (p) => {
@@ -154,6 +187,6 @@
     armed = null; const d = deviceAt(p); DC.select(d ? d.id : null); if (d && d.rack && view.phone && view.s < 0.62) DC.fit(scene.rect(d.id), false, 10);
   };
   scene.dbl = (p) => { const d = deviceAt(p); if (!d) return false; DC.fit(scene.rect(d.id), false, 30); return true; };
-  scene.hover = (p) => (face === 'rear' && nearestPort(p, 5 / view.s) ? 'crosshair' : deviceAt(p) ? 'pointer' : 'grab');
+  scene.hover = (p) => (face === 'rear' && nearestPort(p, 5 / view.s) ? 'crosshair' : face === 'rear' && cableUnder(p) ? 'move' : deviceAt(p) ? 'pointer' : 'grab');
   DC.addScene('rack', scene);
 })();

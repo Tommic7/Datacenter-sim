@@ -60,6 +60,8 @@ ul{list-style:none;padding:0}
 .thumb{width:100%;height:auto;border-radius:3px;margin-bottom:5px}
 .buy{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;margin-top:4px}
 .deals li{padding:12px 0;border-top:1px solid var(--line)}.deals strong,.deals span{display:block}.deals div{display:flex;gap:6px;margin-top:8px}
+.curve svg{display:block;width:100%;overflow:visible}.curve polygon{fill:var(--sunk);stroke:none}.curve polyline{fill:none;stroke:var(--soft);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}.curve line{stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.habit{display:flex!important;align-items:center;gap:12px!important}.habit .curve{width:132px;flex:none}.today{display:flex;flex-direction:column;gap:8px}.deals .home{align-items:center;justify-content:space-between;margin-top:0}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;cursor:pointer;font-weight:600}
 .switch input{appearance:none;width:50px;height:30px;border-radius:15px;background:var(--soft);position:relative;flex:none;cursor:pointer;margin:0}
 .switch input::before{content:"";position:absolute;width:24px;height:24px;border-radius:12px;background:#fff;left:3px;top:3px;transition:transform .15s}.switch input:checked{background:var(--accent)}.switch input:checked::before{transform:translateX(20px)}

@@ -6,7 +6,7 @@
 const RESCUE = (function (root) {
   'use strict';
   const DC = root.DC, G = DC.plant, S = () => DC.state;
-  const rules = () => ({ ...(typeof MODE === 'undefined' ? {} : { detail: MODE.rules.detail }), delivery: 24, income: 0, energyPrice: 0, startCash: 400, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 2300, speed: 5, boot: 60, breakers: true, heat: true, throttle: true, outages: 0, genFail: 0, faultRate: 0, maxFaults: 0, spares: true, autoRepair: false, warnEarly: false, autoCable: false, technician: 0, oneStep: false, money: true, customers: true, time: true });
+  const rules = () => ({ ...(typeof MODE === 'undefined' ? {} : { detail: MODE.rules.detail }), delivery: 24, income: 0, energyPrice: 0, startCash: 400, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 2300, speed: 5, boot: 60, breakers: true, heat: true, throttle: true, outages: 0, genFail: 0, faultRate: 0, maxFaults: 0, spares: true, autoRepair: false, warnEarly: false, autoCable: false, technician: 0, oneStep: false, rhythm: false, tugOut: false, money: true, customers: true, time: true });
 
   /* ---------- setting the scene ---------- */
   const must = (r) => { if (!r.ok) throw new Error(r.why); return r; }, rack = () => S().racks[0];
