@@ -201,3 +201,4 @@ test('early warning names a breaker before it opens and a rack before it slows d
   const [st, a] = look({ warnEarly: true }); ok.equal(st.racks.r1.feeds.A.g[0].on, true); const b = a.find((x) => x.id === 'near-r1/A/0'); ok.ok(b && b.seconds > 0); ok.ok(a.some((x) => x.id === 'warm-r1'));
   ok.ok(!look({})[1].some((x) => /^(near|warm)-/.test(x.id))); ok.ok(!look({ warnEarly: true, breakers: false })[1].some((x) => /^near-/.test(x.id)));
 });
+test('a breaker can be opened by hand', () => { const room = makeRoom(2), st = start(room); ok.ok(P.act(st, room, { do: 'open-breaker', target: 'r1/A/1' }).ok); run(st, room, 1); ok.equal(P.rack(st, 'r1').feeds.A.g[1].a, 0); ok.equal(P.unit(st, 's0').state, 'on'); ok.equal(P.act(st, room, { do: 'open-breaker', target: 'r1/A/1' }).why, 'off'); });

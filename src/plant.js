@@ -276,6 +276,8 @@ const PLANT = (() => {
   function startRestore(u) { u.lost = false; u.restore = 120; for (const p of u.parts.disk) if (p.s === 'new') p.s = 'ok'; }
 
   // ------------------------------------------------------------------ what the player's hands can do
+  /* Why PLANT.act said no, in words for the player. */
+  const WHY = { running: 'Switch it off first.', hot: 'Still hot. Give it a moment to cool.', 'no-spare': 'No spares left. Order some.', full: 'There is already a part in there.', empty: 'That slot is empty.', 'wrong-kind': 'That part does not fit here.', disks: 'Fit all the disks first.', 'not-lost': 'Its data is fine.', broken: 'It needs a new starter first.', fuel: 'The tank is empty.', grid: 'Not needed while the grid is up.', fine: 'Nothing is wrong with it.', 'in-use': 'The batteries are carrying the room. Wait for power.', on: 'It is already on.', off: 'It is already off.', missing: 'It is not there any more.', unknown: 'That cannot be done.' };
   const no = (why) => ({ ok: false, why }), yes = (more) => ({ ok: true, ...more });
   const DO = {
     power(st, room, a) {
@@ -304,6 +306,10 @@ const PLANT = (() => {
     'reset-breaker'(st, room, a) {
       const [r, s, g] = String(a.target).split('/'), F = st.racks[r] && st.racks[r].feeds[s], b = F && (g === 'main' ? F : F.g[g]); if (!b) return no('missing'); if (b.on) return no('on');
       if ((g === 'main' ? Math.max(...F.p.map((x) => x.h)) : b.h) > LATCH) return no('hot'); b.on = true; say(st, 'breaker-reset', a.target); return yes();
+    },
+    'open-breaker'(st, room, a) {
+      const [r, s, g] = String(a.target).split('/'), F = st.racks[r] && st.racks[r].feeds[s], b = F && (g === 'main' ? F : F.g[g]); if (!b) return no('missing'); if (!b.on) return no('off');
+      b.on = false; say(st, 'breaker-opened', a.target); return yes();
     },
     'start-generator'(st, room, a) {
       const e = st.gens[a.target]; if (!e) return no('missing'); if (e.state === 'on' || e.state === 'crank') return no('on'); if (e.bad) return no('broken'); if (!e.fuel) return no('fuel'); if (st.grid.up) return no('grid');
@@ -405,6 +411,6 @@ const PLANT = (() => {
   }
 
   return { VOLTS, BRANCH, PHASE, SPEED, BATTERY, TILE, COOL_AIR, COOL_KW, amps, breaker, tripIn, flow, failover, need, air, ease, fans, health, outage, supplied, nines,
-    TUNE, KINDS, NAME, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
+    TUNE, KINDS, NAME, WHY, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
 })();
 if (typeof module !== 'undefined') module.exports = PLANT;
