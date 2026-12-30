@@ -2,16 +2,20 @@
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
 const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
 const play = async (b, name, o) => {
-  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(url); await p.waitForTimeout(600);
+  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.addInitScript(() => { if (!localStorage['coldaisle.mode']) localStorage['coldaisle.mode'] = 'real'; }); await p.goto(url); await p.waitForTimeout(600);
   const rest = (n = 350) => p.waitForTimeout(n), shot = async (n) => out && p.screenshot({ path: `${out}/${name}-${n}.png` }), dev = (kind, n = 0) => p.evaluate(([k, i]) => DC.state.devices.filter((d) => d.kind === k)[i].id, [kind, n]);
   const mid = (id) => p.evaluate((q) => { const r = DC.screenRect(q); return [r.x + r.w / 2, r.y + r.h / 2]; }, id), tap = async (id) => { const a = await mid(id); if (o.hasTouch) await p.touchscreen.tap(...a); else await p.mouse.click(...a); await rest(500); };
-  const fit = async () => { while (await p.evaluate(() => { const d = DC.loose()[0]; if (d) DC.focus(d.id); return !!d; })) { await rest(500); for (const a of ['mount', 'cable', 'power']) { await p.click(`[data-act=${a}]`); await rest(); } } };
+  const cable = (id) => p.evaluate((i) => DC.act.cableUp(i), id); // some modes have no button for this
+  const fit = async () => { // then let the clock run until everything has started
+    let id; while ((id = await p.evaluate(() => { const d = DC.loose()[0]; if (d) DC.focus(d.id); return d && d.id; }))) { await rest(500); await p.click('[data-act=mount]'); await rest(); await cable(id); await rest(); await p.evaluate((i) => { if (!DC.device(i).on) DC.act.power(i, true); }, id); }
+    await p.click('[data-speed="8"]'); await p.waitForFunction(() => DC.state.devices.every((d) => !DC.kind(d).max || d.floor || DC.running(d))); await p.click('[data-speed="0"]');
+  };
   const reaches = (id, to = 'internet') => p.evaluate(([a, z]) => DC.net.ping(a, z).ok, [id, to]), verdict = () => p.textContent('.verdict');
 
   /* build */
   await fit(); const a = await dev('compute'); assert.ok(await reaches(a), 'the first server is online without any settings');
   await p.click('[data-dock=shop]'); for (const k of ['router', 'poe', 'ap', 'compute']) await p.click(`[data-act=order-${k}]`); await p.keyboard.press('Escape'); await p.click('[data-speed="8"]'); await p.waitForFunction(() => !DC.state.orders.length); await p.click('[data-speed="0"]'); await fit();
-  await p.click('[data-dock=network]'); await rest(700); await p.click('[data-tool=net-plan]'); await rest(500); const ap = await dev('ap'); await tap(ap); await p.click('[data-act=cable]'); await rest(700); await shot('waves');
+  await p.click('[data-dock=network]'); await rest(700); await p.click('[data-tool=net-plan]'); await rest(500); const ap = await dev('ap'); await tap(ap); await cable(ap); await rest(700); await shot('waves');
   for (const id of [a, await dev('compute', 1), 'w1', 'w2', 'w3']) assert.ok(await reaches(id), id + ' is online'); assert.equal(await reaches('w4'), false, 'the door sensor only speaks 2.4 GHz');
   await p.click('button:has-text("2.4 GHz")'); await rest(); assert.ok(await reaches('w4'), 'and joins once the access point does too');
   if (!o.hasTouch) { const m = await mid(ap); await p.mouse.move(...m); await p.mouse.down(); await p.mouse.move(m[0] - 60, m[1] - 90, { steps: 6 }); await p.mouse.up(); assert.ok(await p.evaluate((i) => DC.device(i).floor.x < 5.5, ap), 'access points can be dragged'); await p.click('[data-tool=net-cover]'); await rest(); await shot('coverage'); await p.click('[data-tool=net-cover]'); }
@@ -23,7 +27,7 @@ const play = async (b, name, o) => {
   await p.fill('[data-f$=gw]', '10.0.10.1'); await p.click('[data-act=save-address]'); await rest(); await p.click('[data-act=test]'); await rest(); assert.match(await verdict(), /Reached the internet/);
 
   /* a pulled cable */
-  await p.evaluate(() => DC.select(null)); const poe = await dev('poe'); await p.evaluate((i) => DC.select(i), poe); await rest(600); await p.click('.netports li:has-text("Router 1") .x'); await rest(); assert.equal(await reaches('w1'), false); await p.click('[data-act=cable]'); await rest(); assert.ok(await reaches('w1'));
+  await p.evaluate(() => DC.select(null)); const poe = await dev('poe'); await p.evaluate((i) => DC.select(i), poe); await rest(600); await p.click('.netports li:has-text("Router 1") .x'); await rest(); assert.equal(await reaches('w1'), false); await cable(poe); await rest(); assert.ok(await reaches('w1'));
 
   /* a real message */
   await p.evaluate((i) => DC.select(i), a); await rest(600); await p.click('summary:has-text("Send a message")'); await p.selectOption('select[aria-label="Send to"]', 'w1'); await p.fill('textarea', 'Lights are on 💡'); await p.click('[data-act=send]'); await p.waitForFunction(() => DC.traffic.has('w1').length); assert.equal(await p.evaluate(() => DC.net.text(DC.traffic.has('w1')[0].bytes)), 'Lights are on 💡');
