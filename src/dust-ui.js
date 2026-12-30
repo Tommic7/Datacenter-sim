@@ -3,7 +3,7 @@
   'use strict';
   const DC = window.DC, G = DC.plant, view = DC.view, room = DC.scenes.room, bits = [];
   const state = (id) => G.st.coolers[id], box = (f) => ({ x: f.x + 0.09, y: f.y + 0.1, w: f.w - 0.18, h: 0.4 });
-  const fixtures = G.coolers.map((k) => DC.fixtures.find((f) => f.id === k.id));
+  let fixtures = [];
   /* near enough to wipe, or the finger covers the whole filter */
   const close = (f) => box(f).w * view.s > 110;
   const why = (id) => { const C = state(id); return C.run && !DC.rules.oneStep ? 'Switch the air handler off first, or the fan pulls the dust in.' : ''; };
@@ -28,11 +28,12 @@
   DC.on('frame', (dt) => { for (let i = bits.length - 1; i >= 0; i--) { const d = bits[i]; d.life -= dt; d.vy += dt * 0.5; d.x += d.vx * dt; d.y += d.vy * dt; if (d.life <= 0) bits.splice(i, 1); } });
   DC.addLayer('room', (c) => { if (!bits.length) return; c.save(); c.fillStyle = '#b09e80'; for (const d of bits) { c.globalAlpha = Math.min(1, d.life * 1.6) * 0.8; c.fillRect(d.x, d.y, 0.012, 0.012); } c.restore(); });
 
-  for (const f of fixtures) {
+  const each = (list) => { fixtures = list; for (const f of list) {
     const buttons = f.buttons;
     f.buttons = function () {
       const list = buttons.call(this), C = state(f.id); if (!C || C.clog < 0.1) return list; // always there, so the card and the view keep still while you wipe
       list.push(DC.button('Wipe the filter', () => { const b = box(f); DC.fit({ x: b.x - 0.08, y: b.y - 0.34, w: b.w + 0.16, h: b.h + 0.42 }); DC.say(why(f.id) || 'Rub the dust off with your finger or the mouse.'); }, { id: 'wipe' })); return list;
     };
-  }
+  } };
+  DC.on('stand', each); each(DC.fixtures.filter((f) => f.cooler));
 })();

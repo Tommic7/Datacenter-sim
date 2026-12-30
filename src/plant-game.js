@@ -9,7 +9,7 @@
 
   DC.addKind('gpu', {
     name: 'GPU server', about: 'Four graphics processors for heavy maths. Fast and well paid, but it draws as much power as four normal servers.',
-    u: 2, price: 11800, idle: 260, max: 1450, kg: 34, gives: { compute: 16, gpu: 4 }, drives: 2,
+    u: 2, price: 11800, idle: 260, max: 1450, kg: 34, gives: { compute: 40, gpu: 4 }, drives: 2,
     ports: [
       { id: 'psu1', type: 'c14', x: 34, y: 56, label: 'power supply 1' }, { id: 'psu2', type: 'c14', x: 112, y: 56, label: 'power supply 2' },
       { id: 'mgmt', type: 'rj45', x: 186, y: 69, label: 'management port' }, { id: 'eth1', type: 'rj45', x: 232, y: 69, label: 'network port 1' }, { id: 'eth2', type: 'rj45', x: 250, y: 69, label: 'network port 2' },
@@ -28,7 +28,7 @@
       const [x, y] = k.split(',').map(Number), t = { x: x * T, y: y * T, w: T, h: T }, hit = racks.map((r) => overlap(front(r), t)), sum = hit.reduce((a, b) => a + b, 0); if (sum > 0.02) hit.forEach((h, i) => { share[i] += h / sum; });
     }
     return {
-      setpoint: DC.rules.setpoint || 22, coolers: COOLERS.map((c) => ({ id: c.id, x: c.x + SIZE.w / 2, y: c.y + SIZE.h / 2 })),
+      setpoint: DC.rules.setpoint || (DC.space ? DC.space.set : 22), coolers: COOLERS.map((c) => ({ id: c.id, x: c.x + SIZE.w / 2, y: c.y + SIZE.h / 2 })),
       racks: racks.map((r, i) => {
         const up = r.facing === 'up', all = DC.inRack(r.id), used = all.reduce((n, d) => n + DC.kind(d).u, 0), f = front(r);
         const breath = racks.reduce((n, o) => { if (o === r) return n; const b = { x: o.x, w: DC.RACK.w, y: o.facing === 'down' ? o.y - 0.6 : o.y + DC.RACK.d, h: 0.6 }; return n + overlap(f, b) / (DC.RACK.w * 0.6) * 0.2; }, 0); // the back of another rack blows into this front
@@ -62,7 +62,7 @@
   DC.running = (d) => base.running(d) && (!DC.inlets(d).length || (!!unit(d) && unit(d).state === 'on'));
   DC.draw = (d) => (d.rack && unit(d) ? unit(d).kw * 1000 : 0);
   DC.loads = () => { const out = {}; for (const d of S().devices) if (d.kind === 'strip' && st.racks[d.rack]) out[d.id] = st.racks[d.rack].feeds[d.side].kw * 1000; return out; };
-  const cooling = () => { const n = COOLERS.filter((c) => st.coolers[c.id] && st.coolers[c.id].run).length; return n ? n * 90 + st.kw * 1000 / 3.5 : 0; }; // fans, plus a compressor that moves 3.5 W of heat per watt
+  const cooling = () => { const n = COOLERS.filter((c) => st.coolers[c.id] && st.coolers[c.id].run).length; return n ? n * 90 + st.kw * 1000 / (3.5 * (1 + 0.04 * ((DC.space ? DC.space.set : 22) - 22))) : 0; }; // fans, plus a compressor that moves 3.5 W of heat per watt, 4% more for each degree the room may be warmer
   DC.coolingWatts = cooling; DC.totalWatts = () => S().devices.reduce((n, d) => n + DC.draw(d), 0) + cooling();
   DC.roomTemp = () => { const r = S().racks.map((x) => st.racks[x.id]).filter(Boolean); return r.length ? r.reduce((n, x) => n + (x.bottom + x.top) / 2, 0) / r.length : st.cold ?? 22; };
   const SAY = { boot: 'Starting up', wait: 'Waiting its turn to start', hot: 'Shut down by heat', halt: 'Has no working memory', lost: 'Lost its data. Open the lid to fix it', restore: 'Restoring its backup' };
@@ -72,6 +72,7 @@
   };
 
   DC.on('refit', ({ device, parts, disks }) => PLANT.refit(st, device.id, parts, disks));
+  DC.on('restore', () => { for (const d of S().devices) { const u = st.units[d.id], p = u && G.parts(d); if (p && PLANT.KINDS.some((k) => u.parts[k].length !== (p[k] || (k === 'psu' ? DC.inlets(d).length : 0)))) PLANT.refit(st, d.id, { ...p, psu: p.psu || DC.inlets(d).length }, false); } }); // undoing a refit
 
   // ---------- actions
   G.sync = () => { mirror(); DC.changed('plant'); for (const e of st.q.splice(0)) DC.emit('plant', e); };
@@ -85,7 +86,7 @@
 
   // ---------- names a player would recognise, for alerts, sandbox and tutorial
   function nameOf(kind, id) {
-    if (kind === 'machine') return (DC.device(id) || {}).name || id; if (kind === 'cooler') return `Air handler ${COOLERS.findIndex((c) => c.id === id) + 1}`; if (kind === 'feed') return `Feed ${id}`; if (kind === 'generator') return `Generator ${+id + 1}`;
+    if (kind === 'machine') return (DC.device(id) || {}).name || id; if (kind === 'cooler') return `Air handler ${id.slice(1)}`; if (kind === 'feed') return `Feed ${id}`; if (kind === 'generator') return `Generator ${+id + 1}`;
     if (kind === 'breaker') { const [r, s] = id.split('/'); return `${(DC.rack(r) || {}).name || r}, breaker ${s}`; } return kind === 'grid' ? 'The grid' : 'The whole room';
   }
   const kindOf = (a) => (DC.device(a.target) ? 'machine' : COOLERS.some((c) => c.id === a.target) ? 'cooler' : /\//.test(a.target) ? 'breaker' : DC.rack(a.target) ? 'rack' : a.target === 'grid' || a.target === 'room' ? a.target : /^(gen|fuel)/.test(a.id) ? 'generator' : 'feed');

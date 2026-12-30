@@ -34,21 +34,22 @@
 
   /* ---------- drawing ---------- */
   function drawRack(c, r, b, o = {}) {
-    P.shadow(c, b.x, b.y, b.w, b.h, { height: 0.09, radius: 0.04 }); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.035, tint: pal.frame, raise: 0.02 });
+    P.shadow(c, b.x, b.y, b.w, b.h, { height: 0.09, radius: 0.04 }); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.035, tint: DC.look.rack(r) || pal.frame, raise: 0.02 });
     const down = r.facing === 'down', fy = down ? b.y + b.h - 0.07 : b.y; c.fillStyle = pal.steel; c.beginPath(); c.roundRect(b.x + 0.03, fy + 0.015, b.w - 0.06, 0.04, 0.01); c.fill();
-    P.rect(c, 'enamel', b.x + 0.1, b.y + 0.16, b.w - 0.2, b.h - 0.32, { radius: 0.02, tint: pal.steelDark, raise: 0.012 });
+    P.rect(c, 'enamel', b.x + 0.1, b.y + 0.16, b.w - 0.2, b.h - 0.32, { radius: 0.02, tint: DC.look.rack(r) || pal.steelDark, raise: 0.012 }); const ink = DC.look.rack(r) ? DC.look.on(DC.look.rack(r)) : '#eaf4f2', pale = ink === DC.look.on('#ffffff');
     const by = down ? b.y + 0.19 : b.y + b.h - 0.31; c.fillStyle = pal.hole; c.beginPath(); c.roundRect(b.x + 0.16, by, b.w - 0.32, 0.12, 0.05); c.fill();
-    DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2 + 0.02, 0.135, { align: 'center', weight: 600, fill: '#eaf4f2' });
-    if (!o.ghost) { const all = DC.inRack(r.id).filter((d) => DC.kind(d).max), on = all.filter((d) => DC.running(d)).length; if (all.length) DC.text(c, `${on} of ${all.length} on`, b.x + b.w / 2, b.y + b.h / 2 + 0.2, 0.1, { align: 'center', fill: on === all.length ? '#8fe8c0' : '#ffc48a' }); }
+    DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2 + 0.02, 0.135, { align: 'center', weight: 600, fill: ink });
+    if (!o.ghost) { const all = DC.inRack(r.id).filter((d) => DC.kind(d).max), on = all.filter((d) => DC.running(d)).length; if (all.length) DC.text(c, `${on} of ${all.length} on`, b.x + b.w / 2, b.y + b.h / 2 + 0.2, 0.1, { align: 'center', fill: on === all.length ? (pale ? '#0b5a3a' : '#8fe8c0') : pale ? '#8a3a00' : '#ffc48a' }); }
   }
   function drawFloor(c, r) {
-    c.fillStyle = pal.ground; c.fillRect(r.x, r.y, r.w, r.h); const w = 0.2; P.shadow(c, -w, -w, R.w + w * 2, R.h + w * 2, { height: 0.18, radius: 0.05 }); P.rect(c, 'wall', -w, -w, R.w + w * 2, R.h + w * 2, { radius: 0.04 }); P.rect(c, 'floor', 0, 0, R.w, R.h);
+    c.fillStyle = pal.ground; c.fillRect(r.x, r.y, r.w, r.h); const w = 0.2; P.shadow(c, -w, -w, R.w + w * 2, R.h + w * 2, { height: 0.18, radius: 0.05 }); const own = DC.look.room(); P.rect(c, 'wall', -w, -w, R.w + w * 2, R.h + w * 2, { radius: 0.04, ...(own.wall ? { tint: own.wall } : {}) }); P.rect(c, 'floor', 0, 0, R.w, R.h, own.floor ? { tint: own.floor } : {});
+    const tiles = DC.look.all.tiles || {}; for (const k in tiles) { const [x, y] = k.split(',').map(Number), q = DC.look.tile(k); if (q && (x + 1) * T < R.w + 0.01 && (y + 1) * T < R.h + 0.01) P.rect(c, 'floor', x * T, y * T, T, T, { tint: q }); }
     c.strokeStyle = pal.line; c.lineWidth = 0.008; c.beginPath(); for (let x = T; x < R.w - 0.01; x += T) { c.moveTo(x, 0); c.lineTo(x, R.h); } for (let y = T; y < R.h - 0.01; y += T) { c.moveTo(0, y); c.lineTo(R.w, y); } c.stroke();
-    for (const k in DC.state.vents) { const [x, y] = k.split(',').map(Number); P.rect(c, 'steel', x * T + 0.02, y * T + 0.02, T - 0.04, T - 0.04, { radius: 0.02, tint: DC.night() ? '#2a4d59' : '#c5d6d7', raise: 0.01 }); c.fillStyle = pal.soft; c.beginPath(); for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) c.roundRect(x * T + 0.07 + j * 0.16, y * T + 0.075 + i * 0.058, 0.135, 0.022, 0.011); c.fill(); }
+    for (const k in DC.state.vents) { const [x, y] = k.split(',').map(Number); P.rect(c, 'steel', x * T + 0.02, y * T + 0.02, T - 0.04, T - 0.04, { radius: 0.02, tint: DC.look.tile(k) || own.floor || (DC.night() ? '#2a4d59' : '#c5d6d7'), raise: 0.01 }); c.fillStyle = pal.soft; c.beginPath(); for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) c.roundRect(x * T + 0.07 + j * 0.16, y * T + 0.075 + i * 0.058, 0.135, 0.022, 0.011); c.fill(); }
     const D = R.door; c.fillStyle = pal.floor; c.fillRect(D.x, R.h - 0.001, D.w, w + 0.002); c.strokeStyle = pal.soft; c.lineWidth = 0.012; c.beginPath(); c.arc(D.x, R.h + w, D.w, 0, -Math.PI / 2, true); c.stroke(); c.lineWidth = 0.04; c.strokeStyle = pal.wall; c.beginPath(); c.moveTo(D.x, R.h + w); c.lineTo(D.x, R.h + w - D.w); c.stroke();
     P.light(c, r);
   }
-  scene.backdrop = (c) => DC.still(c, 'floor', JSON.stringify([DC.state.vents, DC.light('room')]), { x: -999, y: -999, w: 1999, h: 1999 }, drawFloor);
+  scene.backdrop = (c) => DC.still(c, 'floor', JSON.stringify([DC.state.vents, R.w, R.h, DC.light('room')]), { x: -999, y: -999, w: 1999, h: 1999 }, drawFloor);
   scene.draw = (c) => {
     for (const f of fixtures) { f.draw(c, view); P.lit(c, f.x, f.y, f.w, f.h); }
     if (DC.selected && DC.selected.startsWith('tile:')) { const b = scene.rect(DC.selected); c.strokeStyle = pal.violet; c.lineWidth = 0.025; c.strokeRect(b.x, b.y, b.w, b.h); }
@@ -59,6 +60,8 @@
 
   scene.grab = (p) => { if (!ghost) return null; const inside = p.x > ghost.x - 0.2 && p.x < ghost.x + K.w + 0.2 && p.y > ghost.y - 0.2 && p.y < ghost.y + K.d + 0.2; if (!inside) return null; const off = { x: p.x - ghost.x, y: p.y - ghost.y }; return { move(q) { if (ghost) setGhost(q, off); }, up() {} }; };
   scene.tap = (p) => { if (ghost) { setGhost(p, { x: K.w / 2, y: K.d / 2 }); return; } const r = rackAt(p), f = !r && fixtureAt(p), t = !r && !f && tileAt(p); DC.select(r ? r.id : f ? f.id : t ? `tile:${t.x},${t.y}` : null); };
+  /* what the paint tool would colour here */
+  scene.hit = (p) => { const r = rackAt(p); if (r) return r.id; const f = fixtureAt(p, 0); if (f) return f.cooler ? f.id : null; const t = tileAt(p); return t ? `tile:${t.x},${t.y}` : p.x > -0.3 && p.y > -0.3 && p.x < R.w + 0.3 && p.y < R.h + 0.3 ? 'wall' : null; };
   scene.dbl = (p) => { const r = !ghost && rackAt(p); if (!r) return false; DC.go('rack', { rack: r.id }); return true; };
   scene.hover = (p) => (ghost ? 'move' : rackAt(p) || fixtureAt(p) || tileAt(p) ? 'pointer' : 'grab');
   DC.addScene('room', scene);

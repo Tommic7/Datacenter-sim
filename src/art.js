@@ -12,7 +12,7 @@
   };
   const screw = (c, x, y) => { P.rect(c, 'steel', x - 2.6, y - 2.6, 5.2, 5.2, { radius: 2.6, tint: '#dde6e5', raise: 0.6 }); c.strokeStyle = pal.steelDark; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x - 1.5, y - 1); c.lineTo(x + 1.5, y + 1); c.stroke(); };
   const ears = (c, h) => { for (const x of [0, W - 16]) { P.rect(c, 'steel', x, 0.5, 16, h - 1, { radius: 1, raise: 1 }); screw(c, x + 8, 7.5); screw(c, x + 8, h - 7.5); } };
-  const body = (c, h, tint) => { P.rect(c, 'enamel', 0, 0.5, W, h - 1, { radius: 1.5, raise: 1.4, tint: tint || pal.face }); ears(c, h); };
+  const body = (c, h, tint) => { P.rect(c, 'enamel', 0, 0.5, W, h - 1, { radius: 1.5, raise: 1.4, tint: art.skin || tint || pal.face }); ears(c, h); };
 
   art.port = (c, p) => { // empty connector, top-left at 0,0
     const { w, h } = DC.PORT[p.type];
@@ -32,7 +32,9 @@
     else if (p.type === 'rj45') { P.rect(c, 'plastic', 1.5, 1.8, w - 3, h - 3, { radius: 1, tint: '#d5e2e4', raise: 0.6 }); P.rect(c, 'rubber', 3, 3.4, w - 6, h - 5, { radius: 1.4, tint: colour }); }
     else { P.rect(c, 'plastic', 1.2, 1, w - 2.4, h - 2, { radius: 0.8, tint: '#eef3f3', raise: 0.6 }); for (const x of [2.4, 7.6]) P.rect(c, 'rubber', x, 2.2, 4, h - 4.2, { radius: 0.8, tint: colour }); }
   };
-  const ports = (c, k) => { for (const p of k.ports) { c.save(); c.translate(p.x, p.y); art.port(c, p); c.restore(); } };
+  Object.assign(art, { grille, body }); // for machines drawn in other files
+  const live = (d) => DC.look.light(d) || pal.live;
+  const ports = art.ports = (c, k) => { for (const p of k.ports) { c.save(); c.translate(p.x, p.y); art.port(c, p); c.restore(); } };
   const lamp = art.lamp = (c, x, y, r, colour) => { c.fillStyle = colour; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (colour !== pal.off) { c.save(); c.globalAlpha *= 0.28; c.beginPath(); c.arc(x, y, r * 2.4, 0, 7); c.fill(); c.restore(); } };
   const flicker = (seed, t, rate = 9) => hash(Math.floor(t * rate) + seed * 17) > 0.42;
 
@@ -55,7 +57,7 @@
     },
     lights(c, d, face, t) {
       const k = DC.kind(d), on = DC.running(d), h = k.u * U;
-      if (face === 'front') { lamp(c, W - 8, h / 2, 1.8, on ? pal.live : d.rack && DC.powered(d) && DC.inlets(d).length ? pal.warn : pal.off); for (let i = 0; i < k.drives; i++) { const b = DC.driveBox(k.kind, i); lamp(c, b.x + b.w - 5, b.y + b.h - 4.4, 1.2, on && flicker(i + d.id.length * 7 + d.slot * 3, t) ? pal.live : pal.off); } }
+      if (face === 'front') { lamp(c, W - 8, h / 2, 1.8, on ? live(d) : d.rack && DC.powered(d) && DC.inlets(d).length ? pal.warn : pal.off); for (let i = 0; i < k.drives; i++) { const b = DC.driveBox(k.kind, i); lamp(c, b.x + b.w - 5, b.y + b.h - 4.4, 1.2, on && flicker(i + d.id.length * 7 + d.slot * 3, t) ? live(d) : pal.off); } }
       else { DC.inlets(d).forEach((n, i) => lamp(c, (i ? 112 : 34) - 6, h - U + 10, 1.5, n.from && DC.live(n.from) ? pal.live : pal.off)); links(c, d, t, on); }
     },
   });
@@ -65,14 +67,14 @@
   art.switch = {
     front(c, k) { body(c, U, pal.steelDark); for (let i = 0; i < 4; i++) { P.rect(c, 'plastic', 60 + i * 92, 5, 86, U - 10, { radius: 3, tint: '#2b444c', raise: 1 }); grille(c, 66 + i * 92, 9, 74, U - 18, 5.4); } },
     rear(c, k) { body(c, U, pal.steelDark); grille(c, 408, 8, 48, U - 16, 4.6); P.rect(c, 'plastic', 320, 4, 82, U - 8, { radius: 1.4, tint: '#2b444c' }); ports(c, k); },
-    lights(c, d, face, t) { const on = DC.running(d); if (face === 'front') lamp(c, 40, U / 2, 1.8, on ? pal.live : pal.off); else { lamp(c, 72, 22, 1.6, on ? pal.live : pal.off); links(c, d, t, on); } },
+    lights(c, d, face, t) { const on = DC.running(d); if (face === 'front') lamp(c, 40, U / 2, 1.8, on ? live(d) : pal.off); else { lamp(c, 72, 22, 1.6, on ? live(d) : pal.off); links(c, d, t, on); } },
   };
   art.carrier = {
     front(c) { body(c, U); slots(c, 60, 15, 360, 14, 40); },
     rear(c, k) { body(c, U); P.rect(c, 'enamel', 210, 11, 236, 23, { radius: 2, tint: '#f4f7f6' }); DC.text(c, 'Carrier fibre, lines 1 to 4', 328, 23, 12, { align: 'center', fill: '#14343c', weight: 600 }); ports(c, k); },
     lights(c, d, face, t) { if (face === 'rear') links(c, d, t, true); },
   };
-  art.blank = { front(c) { P.rect(c, 'enamel', 0, 0.5, W, U - 1, { radius: 1.5, raise: 1.2 }); for (const x of [8, W - 8]) { screw(c, x, 7.5); screw(c, x, U - 7.5); } }, rear(c) { P.rect(c, 'steel', 0, 0.5, W, U - 1, { radius: 1, tint: pal.steelDark }); }, lights() {} };
+  art.blank = { front(c) { P.rect(c, 'enamel', 0, 0.5, W, U - 1, { radius: 1.5, raise: 1.2, tint: art.skin }); for (const x of [8, W - 8]) { screw(c, x, 7.5); screw(c, x, U - 7.5); } }, rear(c) { P.rect(c, 'steel', 0, 0.5, W, U - 1, { radius: 1, tint: pal.steelDark }); }, lights() {} };
   art.strip = {
     front() {}, rear(c, k) { P.rect(c, 'enamel', 0, 0, k.w, k.h, { radius: 4, tint: '#2f4c55', raise: 2 }); P.rect(c, 'glass', 9, 18, k.w - 18, 26, { radius: 2, tint: '#0c1f25', raise: -1 }); P.rect(c, 'plastic', 14, 52, k.w - 28, 22, { radius: 2, tint: '#0c1f25', raise: -1 }); ports(c, k); },
     lights(c, d) {
@@ -86,8 +88,8 @@
   /* part: 'body' for the parts that never change, 'lights' for those that do, or nothing for both */
   DC.drawMachine = (c, d, face, view, part) => {
     if (part === 'lights') { if (art[d.kind].lights) art[d.kind].lights(c, d, face, view.time); return; }
-    const k = DC.kind(d), a = art[d.kind], w = k.w || W, h = k.h || k.u * U, want = view.s * view.dpr, r = Math.min(8, Math.pow(2, Math.ceil(Math.log2(want) * 2) / 2)), key = `${d.kind} ${face} ${r}`;
-    if (!sprites[key]) { const el = document.createElement('canvas'); el.width = Math.ceil(w * r); el.height = Math.ceil(h * r); const q = el.getContext('2d'); q.scale(el.width / w, el.height / h); (a[face] || a.front)(q, k); sprites[key] = el; if (Object.keys(sprites).length > 60) { const el2 = sprites[key]; sprites = { [key]: el2 }; } }
+    const k = DC.kind(d), a = art[d.kind], w = k.w || W, h = k.h || k.u * U, want = view.s * view.dpr, r = Math.min(8, Math.pow(2, Math.ceil(Math.log2(want) * 2) / 2)), key = `${d.kind} ${face} ${r} ${DC.look.key(d)}`;
+    if (!sprites[key]) { const el = document.createElement('canvas'); el.width = Math.ceil(w * r); el.height = Math.ceil(h * r); const q = el.getContext('2d'); q.scale(el.width / w, el.height / h); art.skin = DC.look.face(d); (a[face] || a.front)(q, k); art.skin = null; sprites[key] = el; if (Object.keys(sprites).length > 60) { const el2 = sprites[key]; sprites = { [key]: el2 }; } }
     c.drawImage(sprites[key], 0, 0, w, h); if (a.lights && !part) a.lights(c, d, face, view.time);
   };
 })();

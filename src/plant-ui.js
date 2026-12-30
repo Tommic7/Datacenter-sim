@@ -52,16 +52,19 @@
 
   // ------------------------------------------------------------ the air handlers, standing in the room
   const turn = {};
-  G.coolers.forEach((c0, n) => DC.addFixture({ id: c0.id, name: `Air handler ${n + 1}`, about: 'Takes in warm air at the top, cools it and pushes it under the raised floor. It comes up again through the vent tiles.', x: c0.x, y: c0.y, w: G.size.w, h: G.size.h, solid: true,
+  const stand = (c0) => ({ id: c0.id, name: `Air handler ${c0.id.slice(1)}`, about: 'Takes in warm air at the top, cools it and pushes it under the raised floor. It comes up again through the vent tiles.', x: c0.x, y: c0.y, w: G.size.w, h: G.size.h,
     facts() { const C = G.st.coolers[c0.id]; return C && [['State', C.off ? 'switched off' : C.fan ? 'fan stopped' : C.comp ? 'blowing warm air' : C.run ? 'running' : 'starting', C.off || C.fan || C.comp], ['Airflow', `${(Math.round(C.flow / 100) * 100).toLocaleString('en-GB')} m³ an hour`], ['Filter', `${Math.round(C.clog * 100)}% clogged`, C.clog >= 0.5]]; },
     buttons() { const C = G.st.coolers[c0.id]; if (C && DC.rules.oneStep && (C.fan || C.comp || C.clog >= 0.1)) return [DC.button('Fix it', () => fix(c0.id), { main: true, id: 'fix' })]; return C ? power.about('cooler/' + c0.id).acts.map((a, i) => DC.button(a.label, () => { const r = G.act(a.act); if (!r.ok) DC.say(r.why); }, { main: !i, id: a.act.do })) : []; },
     draw(c) {
-      const C = G.st.coolers[c0.id] || { run: 0, flow: 0, clog: 0 }, { x, y, w, h } = this, cx = x + w / 2, bad = C.off || C.fan || C.comp; P.shadow(c, x, y, w, h, { height: 0.1, radius: 0.04 }); P.rect(c, 'enamel', x, y, w, h, { radius: 0.035, tint: pal.face, raise: 0.02 });
+      const C = G.st.coolers[c0.id] || { run: 0, flow: 0, clog: 0 }, { x, y, w, h } = this, cx = x + w / 2, bad = C.off || C.fan || C.comp; P.shadow(c, x, y, w, h, { height: 0.1, radius: 0.04 }); P.rect(c, 'enamel', x, y, w, h, { radius: 0.035, tint: DC.look.thing(c0.id) || pal.face, raise: 0.02 });
       P.rect(c, 'hole', x + 0.09, y + 0.1, w - 0.18, 0.4, { radius: 0.03, tint: pal.steelDark, raise: -0.01 }); c.fillStyle = pal.steel; for (let i = 0; i < 11; i++) c.fillRect(x + 0.115 + i * 0.045, y + 0.12, 0.016, 0.36); DC.dust.draw(c, c0.id, C.clog, x + 0.09, y + 0.1, w - 0.18, 0.4);
       c.fillStyle = pal.steelDark; c.beginPath(); c.arc(cx, y + 0.84, 0.26, 0, TAU); c.fill(); c.save(); c.translate(cx, y + 0.84); c.rotate(turn[c0.id] ? turn[c0.id].a : 0); c.fillStyle = C.run && !bad ? '#7cc3d6' : pal.steel; for (let i = 0; i < 5; i++) { c.rotate(TAU / 5); c.beginPath(); c.moveTo(0.05, -0.03); c.quadraticCurveTo(0.15, -0.13, 0.23, -0.03); c.quadraticCurveTo(0.14, 0.01, 0.05, 0.05); c.fill(); } c.restore();
-      c.fillStyle = bad ? pal.warn : C.run ? pal.live : pal.off; c.beginPath(); c.arc(x + w - 0.1, y + h - 0.09, 0.03, 0, TAU); c.fill(); DC.text(c, `Air ${n + 1}`, x + 0.09, y + h - 0.09, 0.12, { weight: 600, fill: '#14343c' });
+      c.fillStyle = bad ? pal.warn : C.run ? pal.live : pal.off; c.beginPath(); c.arc(x + w - 0.1, y + h - 0.09, 0.03, 0, TAU); c.fill(); DC.text(c, `Air ${c0.id.slice(1)}`, x + 0.09, y + h - 0.09, 0.12, { weight: 600, fill: DC.look.thing(c0.id) ? DC.look.on(DC.look.thing(c0.id)) : '#14343c' });
       if (DC.selected === c0.id) { c.strokeStyle = pal.violet; c.lineWidth = 0.03; c.beginPath(); c.roundRect(x - 0.04, y - 0.04, w + 0.08, h + 0.08, 0.06); c.stroke(); }
-    } }));
+    } });
+  /* they can be bought, moved and sold: src/space.js. 'stand' lets other files add to the new ones */
+  function standAll() { const old = DC.fixtures.filter((f) => !f.cooler), now = G.coolers.map((c) => ({ ...stand(c), cooler: true })); DC.fixtures.splice(0, DC.fixtures.length, ...old, ...now); DC.emit('stand', now); }
+  DC.on('space', standAll); standAll();
   DC.on('frame', (dt) => { for (const c of G.coolers) { const C = G.st.coolers[c.id], v = turn[c.id] || (turn[c.id] = { v: 0, a: 0 }), to = C && !DC.settings.calm ? C.flow / 7500 * 8 : 0; v.v += (to - v.v) * (1 - Math.exp(-dt / 1.5)); v.a = (v.a + v.v * dt) % TAU; } });
   const mains = DC.fixtures.find((f) => f.id === 'mains'); if (mains) mains.buttons = () => [DC.button('See the power room', () => DC.go('power', {}), { main: true })];
 

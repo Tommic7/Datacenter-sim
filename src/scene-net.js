@@ -7,7 +7,7 @@
   /* ---------- how the new gear looks ---------- */
   const U = DC.U, W = DC.W, art = DC.art;
   const ports = (c, k) => { for (const p of k.ports) { c.save(); c.translate(p.x, p.y); art.port(c, p); c.restore(); } };
-  const chassis = (c, tint) => { P.rect(c, 'enamel', 0, 0.5, W, U - 1, { radius: 1.5, raise: 1.4, tint }); for (const x of [0, W - 16]) { P.rect(c, 'steel', x, 0.5, 16, U - 1, { radius: 1, raise: 1 }); for (const y of [7.5, U - 7.5]) { c.fillStyle = pal.steelDark; c.beginPath(); c.arc(x + 8, y, 2.3, 0, 7); c.fill(); } } };
+  const chassis = (c, tint) => { P.rect(c, 'enamel', 0, 0.5, W, U - 1, { radius: 1.5, raise: 1.4, tint: art.skin || tint }); for (const x of [0, W - 16]) { P.rect(c, 'steel', x, 0.5, 16, U - 1, { radius: 1, raise: 1 }); for (const y of [7.5, U - 7.5]) { c.fillStyle = pal.steelDark; c.beginPath(); c.arc(x + 8, y, 2.3, 0, 7); c.fill(); } } };
   const vents = (c, x, y, w, h) => { c.fillStyle = pal.hole; c.beginPath(); for (let a = x; a < x + w - 3; a += 6.5) c.roundRect(a, y, 3.4, h, 1.7); c.fill(); };
   art.router = {
     front(c) { chassis(c, '#2b444c'); vents(c, 28, 10, 150, 24); vents(c, 316, 10, 140, 24); P.rect(c, 'glass', 196, 8, 104, 28, { radius: 3, tint: '#0c1f25', raise: -1 }); },
@@ -158,7 +158,8 @@
   }
 
   /* ================= the floor plan and its waves ================= */
-  const PX = 18, GW = Math.ceil(PLAN.w * PX), GH = Math.ceil(PLAN.h * PX), LUT = Float32Array.from({ length: 1024 }, (_, i) => Math.cos(i / 1024 * 2 * Math.PI)); const sheet = document.createElement('canvas'); sheet.width = GW; sheet.height = GH; const sc = sheet.getContext('2d'), img = sc.createImageData(GW, GH); const fields = new Map(); let waveAt = 0, coverKey = '', share = 0;
+  const PX = 18, LUT = Float32Array.from({ length: 1024 }, (_, i) => Math.cos(i / 1024 * 2 * Math.PI)); const sheet = document.createElement('canvas'), sc = sheet.getContext('2d'), fields = new Map(); let GW, GH, img, waveAt = 0, coverKey = '', share = 0;
+  const size = () => { const w = Math.ceil(PLAN.w * PX - 1e-6), h = Math.ceil(PLAN.h * PX - 1e-6); if (w === GW && h === GH) return; sheet.width = GW = w; sheet.height = GH = h; img = sc.createImageData(GW, GH); fields.clear(); coverKey = ''; waveAt = 0; }; size(); DC.on('space', size);
   S.cover = false; const compact = () => view.phone || DC.sideways();
   const field = (id, key, level, x, y, len) => { // what one transmitter does to every spot on the plan, worked out once per change
     const f = fields.get(id); if (f && f.key === key) return f; const amp = new Float32Array(GW * GH), ph = new Float32Array(GW * GH), dbm = new Float32Array(GW * GH);
@@ -188,7 +189,7 @@
   const FURN = [['desk', 8, 1.1, 1.5, 0.7], ['desk', 8, 3.4, 1.5, 0.7], ['desk', 10.3, 1.1, 1.5, 0.7], ['desk', 10.3, 3.4, 1.5, 0.7], ['shelf', 0.3, 8.3, 0.5, 2.9], ['shelf', 2.8, 8.3, 0.5, 2.9], ['shelf', 1.5, 9.2, 0.5, 2], ['desk', 4.1, 10.7, 3.2, 0.6], ['shelf', 4, 7.7, 0.5, 2], ['sofa', 8.2, 10.4, 2, 0.8], ['sofa', 11.3, 8.2, 0.8, 1.9], ['round', 9.8, 9, 0.9, 0.9]];
   function drawPlan(c) {
     const px = 1 / view.s; P.shadow(c, -0.2, -0.2, PLAN.w + 0.4, PLAN.h + 0.4, { height: 0.2, radius: 0.05 }); P.rect(c, 'floor', -0.2, -0.2, PLAN.w + 0.4, PLAN.h + 0.4, { radius: 0.05 });
-    c.strokeStyle = pal.line; c.lineWidth = 0.012; for (const [k, x, y, w, h] of FURN) { c.beginPath(); if (k === 'round') c.arc(x + w / 2, y + h / 2, w / 2, 0, 7); else c.roundRect(x, y, w, h, k === 'sofa' ? 0.2 : 0.04); c.fillStyle = pal.ground; c.globalAlpha = 0.6; c.fill(); c.globalAlpha = 1; c.stroke(); }
+    c.strokeStyle = pal.line; c.lineWidth = 0.012; for (const [k, x0, y0, w, h] of FURN) { const [x, y] = PLAN.at(x0, y0); c.beginPath(); if (k === 'round') c.arc(x + w / 2, y + h / 2, w / 2, 0, 7); else c.roundRect(x, y, w, h, k === 'sofa' ? 0.2 : 0.04); c.fillStyle = pal.ground; c.globalAlpha = 0.6; c.fill(); c.globalAlpha = 1; c.stroke(); }
     if (S.cover) { const k = [...fields.values()].map((f) => f.key).join() + N.aps().map((d) => DC.running(d)).join(); if (k !== coverKey || waveAt) { transmitters(); paintCover(); coverKey = [...fields.values()].map((f) => f.key).join() + N.aps().map((d) => DC.running(d)).join(); waveAt = 0; } } else if (view.time - waveAt > 0.03) { paintWaves(); waveAt = view.time; }
     c.save(); c.beginPath(); c.rect(-0.1, -0.1, PLAN.w + 0.2, PLAN.h + 0.2); c.clip(); c.imageSmoothingEnabled = !S.cover; c.imageSmoothingQuality = 'high'; c.drawImage(sheet, 0, 0, PLAN.w, PLAN.h); c.restore();
     const TH = { conc: [0.2, pal.wall], brick: [0.2, DC.night() ? '#a8674f' : '#a4583d'], dry: [0.12, pal.steel], glass: [0.07, '#5bb0c9'], rack: [0, ''] }; c.lineCap = 'butt';

@@ -25,18 +25,22 @@
   });
 
   /* ---------- the storey around the room, in metres. A made-up plan: walls are centre lines, doors are gaps ---------- */
-  const PLAN = DC.plan = {
-    x: 0, y: 0, w: 12.4, h: 11.6,
-    rooms: [['', 0, 0, 7.2, 5.4], ['Office', 7.4, 0, 5, 5.4], ['Corridor', 0, 5.6, 12.4, 1.4], ['Stock room', 0, 7.2, 3.6, 4.4], ['Workshop', 3.8, 7.2, 3.8, 4.4], ['Lounge', 7.8, 7.2, 4.6, 4.4]],
-    walls: [
-      [-0.1, -0.1, 12.5, -0.1, 'conc'], [12.5, -0.1, 12.5, 11.7, 'conc'], [12.5, 11.7, -0.1, 11.7, 'conc'], [-0.1, 11.7, -0.1, -0.1, 'conc'],
-      [7.3, -0.1, 7.3, 5.5, 'brick'], [-0.1, 5.5, R.door.x, 5.5, 'brick'], [R.door.x + R.door.w, 5.5, 7.3, 5.5, 'brick'],
-      [7.3, 5.5, 10.9, 5.5, 'glass'], [11.9, 5.5, 12.5, 5.5, 'glass'],
-      [-0.1, 7.1, 1.2, 7.1, 'conc'], [2.2, 7.1, 3.7, 7.1, 'conc'], [3.7, 7.1, 5.6, 7.1, 'dry'], [6.6, 7.1, 7.7, 7.1, 'dry'], [7.7, 7.1, 9.4, 7.1, 'glass'], [10.6, 7.1, 12.5, 7.1, 'glass'],
-      [3.7, 7.1, 3.7, 11.7, 'conc'], [7.7, 7.1, 7.7, 11.7, 'dry'],
-    ],
-    doors: [[R.door.x, 5.5, R.door.w, -1], [10.9, 5.5, 1, -1], [1.2, 7.1, 1, 1], [5.6, 7.1, 1, 1], [9.4, 7.1, 1.2, 1]],
-  };
+  const PLAN = DC.plan = { x: 0, y: 0 };
+  /* the room can be extended, and then the rest of the storey moves out of its way */
+  function lay() {
+    const dx = R.w - 7.2, dy = R.h - 5.4, X = (x, y) => (x > 7.25 && y < 5.55 ? x + dx : x), Y = (y) => (y > 5.45 ? y + dy : y), W = 12.4 + dx, H = 11.6 + dy;
+    Object.assign(PLAN, { w: W, h: H, dx, dy, at: (x, y) => [X(x, y), Y(y)],
+      rooms: [['', 0, 0, R.w, R.h], ['Office', 7.4 + dx, 0, 5, R.h], ['Corridor', 0, 5.6 + dy, W, 1.4], ['Stock room', 0, 7.2 + dy, 3.6, 4.4], ['Workshop', 3.8, 7.2 + dy, 3.8, 4.4], ['Lounge', 7.8, 7.2 + dy, 4.6 + dx, 4.4]],
+      walls: [
+        [-0.1, -0.1, W + 0.1, -0.1, 'conc'], [W + 0.1, -0.1, W + 0.1, H + 0.1, 'conc'], [W + 0.1, H + 0.1, -0.1, H + 0.1, 'conc'], [-0.1, H + 0.1, -0.1, -0.1, 'conc'],
+        [7.3 + dx, -0.1, 7.3 + dx, 5.5 + dy, 'brick'], [-0.1, 5.5 + dy, R.door.x, 5.5 + dy, 'brick'], [R.door.x + R.door.w, 5.5 + dy, 7.3 + dx, 5.5 + dy, 'brick'],
+        [7.3 + dx, 5.5 + dy, 10.9 + dx, 5.5 + dy, 'glass'], [11.9 + dx, 5.5 + dy, W + 0.1, 5.5 + dy, 'glass'],
+        [-0.1, 7.1 + dy, 1.2, 7.1 + dy, 'conc'], [2.2, 7.1 + dy, 3.7, 7.1 + dy, 'conc'], [3.7, 7.1 + dy, 5.6, 7.1 + dy, 'dry'], [6.6, 7.1 + dy, 7.7, 7.1 + dy, 'dry'], [7.7, 7.1 + dy, 9.4, 7.1 + dy, 'glass'], [10.6, 7.1 + dy, W + 0.1, 7.1 + dy, 'glass'],
+        [3.7, 7.1 + dy, 3.7, H + 0.1, 'conc'], [7.7, 7.1 + dy, 7.7, H + 0.1, 'dry'],
+      ],
+      doors: [[R.door.x, 5.5 + dy, R.door.w, -1], [10.9 + dx, 5.5 + dy, 1, -1], [1.2, 7.1 + dy, 1, 1], [5.6, 7.1 + dy, 1, 1], [9.4, 7.1 + dy, 1.2, 1]] });
+  }
+  lay();
   const rackWalls = () => DC.state.racks.flatMap((r) => { const { w, h } = DC.rackBox(r); return [[r.x + w / 2, r.y, r.x + w / 2, r.y + h, 'rack'], [r.x, r.y + h / 2, r.x + w, r.y + h / 2, 'rack']]; });
   const extraWalls = []; // functions returning more walls, for example ones the player builds in the Lab
 
@@ -46,6 +50,8 @@
   const fresh = () => ({ nets: copy(NETS), port: {}, host: {}, ap: {}, clients: copy(PEOPLE), fault: null, guard: true });
   let cfg = fresh(), version = 0;
   const bump = () => { version++; };
+  DC.on('space', () => { lay(); bump(); });
+  DC.on('walls', ({ dx, dy }) => { const w = R.w - dx, h = R.h - dy, out = (o) => (o.y > h + 0.05 ? { x: o.x, y: o.y + dy } : o.x > w + 0.05 ? { x: o.x + dx, y: o.y } : { x: o.x, y: o.y }); for (const c of cfg.clients) Object.assign(c, out(c)); for (const d of DC.state.devices) if (d.floor) d.floor = out(d.floor); }); // people and access points keep their place in their own room
 
   /* ---------- shared radio and data ---------- */
   const ether = DC.ether = new L.Ether({ walls: PLAN.walls });

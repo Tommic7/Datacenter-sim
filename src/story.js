@@ -21,7 +21,7 @@
 
   /* ---------- names ---------- */
   const name = (id) => (DC.device(id) || M.up[id] || {}).name || 'A machine', rackName = (id) => (DC.rack(id) || {}).name || 'the rack', PART = { disk: 'Disk', fan: 'Fan', psu: 'Power supply', dimm: 'Memory stick' };
-  const cooler = (id) => `Air handler ${G.coolers.findIndex((c) => c.id === id) + 1}`;
+  const cooler = (id) => `Air handler ${id.slice(1)}`;
 
   /* ---------- causes in the power room, the air and the parts ---------- */
   const grid = () => get('grid', () => node('grid', 'grid', 'The grid', 'failed', { on: 'grid' }));

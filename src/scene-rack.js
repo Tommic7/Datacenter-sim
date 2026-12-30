@@ -67,12 +67,12 @@
   function drawFrame(c) {
     const h = H(), x0 = -SIDE, w = W + SIDE * 2;
     P.shadow(c, x0, -56, w, h + 116, { height: 26, radius: 8 });
-    P.rect(c, 'enamel', x0, -56, w, h + 112, { radius: 8, tint: pal.frame, raise: 3 }); P.rect(c, 'hole', x0 + 16, -14, w - 32, h + 28, { radius: 3, tint: pal.deep, raise: -4 });
+    P.rect(c, 'enamel', x0, -56, w, h + 112, { radius: 8, tint: DC.look.rack(rack()) || pal.frame, raise: 3 }); P.rect(c, 'hole', x0 + 16, -14, w - 32, h + 28, { radius: 3, tint: pal.deep, raise: -4 });
     c.fillStyle = 'rgba(190,220,220,.07)'; for (let i = 0; i <= rack().units; i++) c.fillRect(0, i * U - 0.6, W, 1.2);
     for (const x of [-22, W + 2]) { P.rect(c, 'steel', x, -10, 20, h + 20, { tint: pal.steelDark, raise: 1 }); if (view.s > 0.55) { c.fillStyle = pal.hole; for (let i = 0; i < rack().units * 3; i++) c.fillRect(x + 6, i * (U / 3) + 4, 8, 7); } }
     if (face === 'front') for (const x of [x0 + 16, W + 24]) { P.rect(c, 'enamel', x, -14, SIDE - 40, h + 28, { tint: pal.steelDark, raise: 1 }); }
     for (const x of [x0 + 34, x0 + w - 74]) P.rect(c, 'rubber', x, h + 56, 40, 22, { radius: 3, tint: '#16292f' });
-    DC.text(c, `${rack().name}, ${face}`, x0 + 20, -35, 20, { fill: '#dcebea', weight: 600 });
+    const own = DC.look.rack(rack()), ink = own ? DC.look.on(own) : '#dcebea'; DC.text(c, `${rack().name}, ${face}`, x0 + 20, -35, 20, { fill: ink, weight: 600 }); if (DC.look.sign) DC.look.sign(c, x0 + w - 20, -35, 30, ink);
     if (view.s > 0.5) for (let i = 0; i < rack().units; i += view.s > 1 ? 1 : 2) DC.text(c, String(rack().units - i), -27, i * U + U / 2, 9, { align: 'right', fill: 'rgba(215,232,230,.6)' });
   }
   const still = (d) => !slide[d.id] && !(drag && drag.box && drag.id === d.id), shown = () => here().filter((d) => !(DC.kind(d).vertical && face === 'front'));
@@ -185,6 +185,11 @@
       const near = visible().filter((k) => !k.tidy && ropes[k.id] && !(DC.selected && DC.device(DC.selected))).map((k) => [ropes[k.id].near(p.x, p.y), k]).sort((a, b) => a[0] - b[0])[0]; if (near && near[0] < 7 / view.s) { DC.select(near[1].id); return; }
     }
     armed = null; const d = deviceAt(p); DC.select(d ? d.id : null); if (d && d.rack && view.phone && view.s < 0.62) DC.fit(scene.rect(d.id), false, 10);
+  };
+  /* what the paint tool would colour here */
+  scene.hit = (p) => {
+    if (face === 'rear') { const ref = nearestPort(p, (p.touch ? 10 : 4) / view.s), c = (ref && DC.cableAt(ref)) || cableUnder(p); if (c) return c.id; }
+    const d = deviceAt(p); return d && !DC.kind(d).vertical ? d.id : p.x > -SIDE && p.x < W + SIDE && p.y > -56 && p.y < H() + 56 ? rackId : null;
   };
   scene.dbl = (p) => { const d = deviceAt(p); if (!d) return false; DC.fit(scene.rect(d.id), false, 30); return true; };
   scene.hover = (p) => (face === 'rear' && nearestPort(p, 5 / view.s) ? 'crosshair' : face === 'rear' && cableUnder(p) ? 'move' : deviceAt(p) ? 'pointer' : 'grab');
