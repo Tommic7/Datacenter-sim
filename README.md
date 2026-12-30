@@ -2,7 +2,7 @@
 
 A 2D game about building and running a small datacenter: put gear in racks, plug in every cable, keep customers online.
 
-Open `index.html` in a browser. There is nothing to install or build. Rules are tested with `node --test test/*.test.js`. `node test/play.js` plays the first morning in a browser with a mouse and with touch (it needs Playwright).
+Open `index.html` in a browser. There is nothing to install or build. Rules are tested with `node --test test/*.test.js`. `node test/play.js` plays the first morning in a browser with a mouse and with touch (it needs Playwright), and `node test/play-tutorial.js` does the whole tutorial by hand on three screen sizes.
 
 ## How the code is laid out
 
@@ -19,6 +19,8 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/art.js` | how each machine looks |
 | `src/scene-room.js`, `src/scene-rack.js` | the two places |
 | `src/ui.js`, `css/game.css` | everything around the canvas |
+| `src/modes.js`, `src/help.js`, `css/modes.css` | easy and realistic mode, the picker, and what their rules do |
+| `src/coach.js`, `src/tutorial.js` | the strip that walks through steps, and the steps |
 
 ## Adding to the game
 
@@ -29,6 +31,10 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 **Events**: `DC.on(name, fn)` with `ready`, `frame` (real seconds, always runs), `tick` (`{seconds, hours}`, only while the clock runs), `change` (why), `restore`, `select`, `scene`, `settings`, `palette`, `rules`, `delivered`, `connected`, `unplugged`, `tripped`, `offer`, `left`, `thud`, `plug`.
 
 **Rules**: `DC.setRules({money: false, delivery: 0, ...})`. The defaults are at the top of `core.js`; anything you add there is yours to read.
+
+**Modes**: `MODE.add('id', {n: 'Name', d: 'One line.', rules, enter(DC), exit()})` puts another mode in the picker, with its own save. `rules` only needs what differs from realistic; `MODE.rulesOf('easy')` returns a full copy and `MODE.tweak({...})` changes the current mode while playing. Read numbers from `DC.rules`, and never check a mode by name.
+
+**Tutorial**: `COACH.start(steps, whenDone)` runs any list of steps; the shape of a step is at the top of `src/coach.js`.
 
 **Actions**: `DC.act.*` checks, charges, records undo and returns `{ok, why}`: `order buyRack moveRack mount unmount sell connect unplug cableUp tidy power reset vent accept decline`. `DC.place.device / rack / remove` do the same without any checks. `DC.findPort(ref)` finds the port a careful technician would pick, `DC.needs(device)` says what is missing.
 
