@@ -8,19 +8,28 @@ func rules() -> Dictionary:
 	return {
 		start_seconds = 5.0, ## from pressing the button until the machine works
 		busy = 0.55, ## share of full load a machine works at when nobody says otherwise
-		breaker_watts = 3680.0, ## one 16 A strip at 230 V
 		instant_trip = true, ## a breaker opens the moment it is overloaded
 	}
 
-func fresh() -> Dictionary: return { feeds = { A = true, B = true }, tripped = {}, starting = {} } # starting: id -> seconds left
+func fresh() -> Dictionary: return { down = {}, tripped = {}, starting = {} } # down: feeds without power. starting: id -> seconds left
 
-func feed_up(side: String) -> bool: return data.feeds.get(side, false)
+const VOLTS := 230.0
+
+## A feed is written "p1:A": the room and the line that comes in.
+func feeds() -> Array:
+	var out := []
+	for r: Dictionary in game.room.rooms(): for f: String in r.feeds: out.append("%s:%s" % [r.id, f])
+	return out
+func feed_of(strip: Dictionary) -> String: return "%s:%s" % [game.rack(strip.rack).room, strip.side]
+func feed_up(feed: String) -> bool: return not data.down.has(feed)
+## What one strip may carry, in watts.
+func limit(strip: Dictionary) -> float: return game.room.room_of(strip.rack).amps * VOLTS
 func tripped(strip: String) -> bool: return data.tripped.has(strip)
 
 ## Is there voltage on this outlet?
 func live(ref: String) -> bool:
 	var d := game.gear.owner(ref)
-	return not d.is_empty() and d.kind == "strip" and feed_up(d.side) and not tripped(d.id)
+	return not d.is_empty() and d.kind == "strip" and feed_up(feed_of(d)) and not tripped(d.id)
 
 ## The machine's power inlets: [{ ref, from }]. `from` is the outlet it is plugged into, or "".
 func inlets(d: Dictionary) -> Array:
@@ -40,12 +49,12 @@ func condition(d: Dictionary) -> String:
 	return "starting" if data.starting.has(d.id) else "running"
 func running(d: Dictionary) -> bool: return condition(d) == "running"
 
-## The feeds this machine gets power from right now: ["A"], ["A", "B"] or [].
+## The feeds this machine gets power from right now: ["p1:A"], ["p1:A", "p1:B"] or [].
 func feeds_of(d: Dictionary) -> Array:
 	var out := []
 	for i: Dictionary in live_inlets(d):
-		var side: String = game.gear.owner(i.from).side
-		if side not in out: out.append(side)
+		var feed := feed_of(game.gear.owner(i.from))
+		if feed not in out: out.append(feed)
 	return out
 func on_both_feeds(d: Dictionary) -> bool: return feeds_of(d).size() > 1
 
@@ -82,7 +91,7 @@ func tick(_hours: float, seconds: float) -> void:
 	if game.rules.instant_trip:
 		var now := loads()
 		for s: String in now:
-			if now[s] > game.rules.breaker_watts and not tripped(s):
+			if now[s] > limit(game.device(s)) and not tripped(s):
 				data.tripped[s] = true
 				game.touch("power")
 				game.happened.emit("tripped", { device = s })
@@ -106,10 +115,12 @@ func reset(strip: String) -> Dictionary:
 	game.touch("power")
 	return Game.yes()
 
-func set_feed(side: String, up: bool) -> void:
-	data.feeds[side] = up
+func set_feed(feed: String, up: bool) -> void:
+	if up: data.down.erase(feed)
+	else: data.down[feed] = true
+	game.touch("power")
 	if up: for d: Dictionary in game.devices(): # whatever went dark starts up again
-		if d.on and d.kind != "strip" and feeds_of(d) == [side] and inlets(d) and game.rules.start_seconds > 0: data.starting[d.id] = game.rules.start_seconds
+		if d.on and d.kind != "strip" and feeds_of(d) == [feed] and inlets(d) and game.rules.start_seconds > 0: data.starting[d.id] = game.rules.start_seconds
 	game.touch("power")
 
 static func text(w: float) -> String: return "%.1f kW" % (w / 1000.0) if w >= 1000 else "%d W" % roundi(w)

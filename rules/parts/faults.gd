@@ -1,5 +1,5 @@
 class_name FaultsPart extends Part
-## Things that go wrong, each started and stopped by name: game.faults.start("feed", "A").
+## Things that go wrong, each started and stopped by name: game.faults.start("feed", "p1:A").
 ## Any part can add a sort of fault in its begin().
 
 var _sorts: Dictionary = {} # name -> { start: Callable(target), stop: Callable(target) }
@@ -8,8 +8,8 @@ func order() -> int: return 5
 func fresh() -> Dictionary: return { active = {} } ## "feed A" -> { name, target, since }
 
 func begin() -> void:
-	add("feed", func(side: String) -> void: game.power.set_feed(side, false), func(side: String) -> void: game.power.set_feed(side, true))
-	add("grid", func(_t: String) -> void: for s in ["A", "B"]: game.power.set_feed(s, false), func(_t: String) -> void: for s in ["A", "B"]: game.power.set_feed(s, true))
+	add("feed", func(f: String) -> void: game.power.set_feed(f, false), func(f: String) -> void: game.power.set_feed(f, true))
+	add("grid", func(_t: String) -> void: for f: String in game.power.feeds(): game.power.set_feed(f, false), func(_t: String) -> void: for f: String in game.power.feeds(): game.power.set_feed(f, true))
 
 func add(name: String, start_it: Callable, stop_it: Callable) -> void: _sorts[name] = { start = start_it, stop = stop_it }
 func has(name: String) -> bool: return _sorts.has(name)

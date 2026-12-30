@@ -4,6 +4,6 @@ class_name AirPart extends Part
 func order() -> int: return 15
 
 ## Degrees in front of this machine.
-func inlet(_d: Dictionary) -> float: return room()
+func inlet(d: Dictionary) -> float: return room(game.rack(d.rack).get("room", ""))
 ## Degrees in the room.
-func room() -> float: return game.room.data.target
+func room(id := "") -> float: return game.room.get_room(id).get("target", 22.0)

@@ -18,17 +18,18 @@ const CABLE := {
 	fibre = { d = 3.2, name = "Fibre patch cord", price = 28, ends = [["sfp", "sfp"], ["sfp", "lc"]] },
 }
 
-## Every kind has all of these, so nobody has to ask whether a field is there.
+## Every kind has all of these, so nobody has to ask whether a field is there. Any other field is kept as it is.
 const BLANK := {
 	name = "", about = "", sort = "passive", ## server, network, passive or strip: decides how it is drawn
 	u = 1, price = 0, idle = 0.0, max = 0.0, kg = 5.0,
-	ports = [], ## [{ id, type, x, y, label, and if needed flip, pair }]
+	ports = [], ## [{ id, type, x, y, label, and if needed flip }]
 	shop = true, fixed = false, lock = "",
 	gives = {}, ## { compute = cores, storage = terabytes }
 	drives = 0, latch = "compute",
 	parts = {}, ## what is inside: { cpu = [...], disk = [...] }, lists of any length
 	passes = "", ## "network": hands traffic on between all its ports, like a switch.
-	## "pairs": what comes in at a port leaves only at the port named in its `pair`, like a firewall.
+	## "pairs": what comes in at a port leaves only at its partner in `pairs`, like a firewall.
+	pairs = [], ## [["in1", "out1"], ["in2", "out2"]]
 	source = "", ## "network": this is where the internet comes in
 }
 
@@ -73,6 +74,7 @@ func good(k: Dictionary) -> bool:
 		if not (p.get("x") is float or p.get("x") is int) or not (p.get("y") is float or p.get("y") is int): return false
 		if not (p.x >= 0 and p.x <= W and p.y >= 0 and p.y <= k.u * U) or p.id == "" or p.id.contains(":") or seen.has(p.id): return false
 		seen[p.id] = true
+	for pair in k.pairs: if not pair is Array or pair.size() != 2 or not seen.has(pair[0]) or not seen.has(pair[1]): return false
 	return true
 
 ## Which cable joins these two sorts of port, or "".

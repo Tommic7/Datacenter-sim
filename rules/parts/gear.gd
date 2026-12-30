@@ -219,7 +219,7 @@ func rename(id: String, name: String) -> void:
 	if not thing or not name or name == thing.name: return
 	game.mark()
 	thing.name = name
-	if game.rack(id): for side in ["A", "B"]: strip(id, side).name = "%s strip %s" % [name, side]
+	if game.rack(id): for d: Dictionary in game.devices(): if d.kind == "strip" and d.rack == id: d.name = "%s strip %s" % [name, d.side]
 	game.touch("name")
 
 # ---------- the port a careful technician would pick ----------
@@ -292,8 +292,8 @@ func checked(s: Dictionary) -> Dictionary:
 	for id in s.racks.keys():
 		var r: Variant = s.racks[id]
 		if not (id is String and r is Dictionary): s.racks.erase(id); continue
-		s.racks[id] = Game.fill(r, { id = id, name = "Rack", x = 0.0, y = 0.0, facing = "down", units = 24, paint = "" })
-		if s.racks[id].units not in [24, 42]: s.racks[id].units = 24
+		s.racks[id] = Game.fill(r, { id = id, name = "Rack", room = "", x = 0.0, y = 0.0, facing = "down", units = 24, paint = "" })
+		if s.racks[id].units < 1 or s.racks[id].units > 60: s.racks[id].units = 24
 	for id in s.devices.keys():
 		var d: Variant = s.devices[id]
 		if not (id is String and d is Dictionary and kinds.call(d.get("kind"))): s.devices.erase(id); continue
@@ -301,7 +301,7 @@ func checked(s: Dictionary) -> Dictionary:
 		d = s.devices[id]
 		d.id = id
 		if d.spec and not game.catalog.good(built.call(d)): d.spec = {}
-		if d.kind == "strip" and (d.get("side") not in ["A", "B"] or not s.racks.has(d.rack)): s.devices.erase(id)
+		if d.kind == "strip" and (not d.get("side") is String or not s.racks.has(d.rack)): s.devices.erase(id)
 		elif d.rack and not s.racks.has(d.rack): d.rack = ""
 	var taken := {}
 	for d: Dictionary in s.devices.values(): # two machines in one place: the second goes on the trolley

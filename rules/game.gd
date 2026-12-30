@@ -34,6 +34,9 @@ var network: NetworkPart
 var air: AirPart
 var faults: FaultsPart
 
+## Who is acting now: "player", "rule" or "robot". See act_as.
+var who := "player"
+
 var _past: Array[Dictionary] = []
 var _group := ""
 var _left := 0.0
@@ -154,13 +157,14 @@ func unlocked(what: String) -> bool: return lock_reason(what) == ""
 ## Call before changing anything the player may want back. Calls with the same `group` in a row are one step,
 ## for a brush stroke or a drag. end_group() closes it.
 func mark(group := "") -> void:
+	if who != "player": return
 	if group and group == _group and not _past.is_empty(): return
 	_group = group
 	_past.append(state.duplicate(true))
 	if _past.size() > UNDO: _past.pop_front()
 
 func end_group() -> void: _group = ""
-func unmark() -> void: _past.pop_back()
+func unmark() -> void: if who == "player": _past.pop_back()
 func can_undo() -> bool: return not _past.is_empty()
 func forget_undo() -> void:
 	_past.clear()
@@ -178,6 +182,41 @@ func undo() -> bool:
 	touch("undo")
 	restored.emit()
 	return true
+
+## Let a rule or a robot do something. Undo then takes back the player's own moves and leaves this standing:
+## the change is made in the older states as well.
+func act_as(name: String, work: Callable) -> Variant:
+	var before := state.duplicate(true)
+	var was := who
+	who = name
+	var out: Variant = work.call()
+	who = was
+	if not _past.is_empty():
+		var change := _difference(before, state)
+		for old in _past: _apply(old, change)
+	return out
+
+static func _difference(a: Dictionary, b: Dictionary) -> Dictionary: # key -> { gone }, { now } or { inside }
+	var out := {}
+	for k in a: if not b.has(k): out[k] = { gone = true }
+	for k in b:
+		if not a.has(k): out[k] = { now = b[k], fresh = true }
+		elif a[k] is Dictionary and b[k] is Dictionary:
+			var inside := _difference(a[k], b[k])
+			if inside: out[k] = { inside = inside }
+		elif typeof(a[k]) != typeof(b[k]) or a[k] != b[k]:
+			out[k] = { more = b[k] - a[k] } if a[k] is float and b[k] is float else { now = b[k] }
+	return out
+
+static func _apply(to: Dictionary, change: Dictionary) -> void:
+	for k in change:
+		var c: Dictionary = change[k]
+		if c.has("gone"): to.erase(k)
+		elif c.has("inside"):
+			if to.get(k) is Dictionary: _apply(to[k], c.inside)
+		elif c.has("more"):
+			if to.get(k) is float: to[k] += c.more
+		elif to.has(k) or c.has("fresh"): to[k] = c.now.duplicate(true) if c.now is Dictionary or c.now is Array else c.now
 
 # ---------- the clock ----------
 

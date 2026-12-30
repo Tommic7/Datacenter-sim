@@ -60,6 +60,10 @@ game.happened.emit("painted", { device = id })   # only if others may want to re
 ```
 Undo never turns the clock back. If your part earns or records something undo must not take away, copy it over in `undone(was)`.
 
+A rule or a robot acts through `game.act_as("robot", func() -> Dictionary: return game.gear.mount(…))`. `game.who` says who is acting. Undo takes back only what the player did.
+
+Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick()` runs exactly one step. `Store.read(Game.new(), "main")` opens a copy of a save, and nothing is written until `Store.write`.
+
 `game.remember(key, work)` keeps an answer until the next `touch`. Use it for anything asked often.
 
 ### Questions everyone may ask
@@ -68,8 +72,9 @@ Undo never turns the clock back. If your part earns or records something undo mu
 | `game.power.running(d)`, `condition(d)` | on and working; or `off starting running dark broken` |
 | `game.power.feeds_of(d)`, `on_both_feeds(d)`, `watts(d)`, `loads()` | power now |
 | `game.network.online(d)`, `reach()`, `switches_of(d)`, `needs(d)` | network now, and what a machine needs next |
-| `game.air.inlet(d)`, `room()` | degrees |
-| `game.faults.start("feed", "A")`, `stop(…)`, `on(…)` | trouble by name. Add a sort with `faults.add(name, start, stop)` |
+| `game.room.rooms()`, `get_room(id)`, `racks_in(id)`, `room_of(rack)` | places. There can be many, so never assume one |
+| `game.air.inlet(d)`, `room(id)` | degrees |
+| `game.faults.start("feed", "p1:A")`, `stop(…)`, `on(…)` | trouble by name. Add a sort with `faults.add(name, start, stop)` |
 | `game.gear.cable_at("d6:psu1")`, `far_end(ref)`, `best_port(ref)`, `in_rack(id)`, `loose()` | machines and cables |
 | `game.money.cannot(price)`, `pay`, `refund`, `earn` | money |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
@@ -79,8 +84,14 @@ Undo never turns the clock back. If your part earns or records something undo mu
 ### Machines, ports and cables are data
 - `game.kind(d)` is what a machine is made of: size, watts, ports, what it gives. It is its kind from the shop, with the machine's own `d.spec` on top. So one server can have other ports or chips than another: change `d.spec`, then `touch`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.
-- Traffic passes through a machine whose `passes` is `"network"` (between all ports, a switch) or `"pairs"` (in at a port, out at its `pair`, a firewall).
+- Traffic passes through a machine whose `passes` is `"network"` (between all ports, a switch) or `"pairs"` (in at a port, out at its partner in `pairs`, a firewall).
 - A cable has a type, two ends, `paint`, `label`, `tidy`, and `spec` for anything else.
+
+### Events
+`game.happened` tells what took place: `delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
+
+### Places
+A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, open floor tiles, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
 
 ### Saves
 Text without anything that can run. Everything is checked on opening: what does not fit is left out, and a damaged save is refused and kept. Check your own section in `loaded()`. `Store` keeps each save in its own slot.

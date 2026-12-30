@@ -16,9 +16,21 @@ func test_modes_and_own_rules_stack() -> void:
 	same(g.rules.energy_price, 0.28, "back to normal")
 
 func test_start_numbers_are_rules() -> void:
-	var g := new_game({ room_w = 4.8, air_handlers = 2 })
-	same(g.room.data.w, 4.8, "room width")
-	same(g.room.data.coolers.size(), 2, "air handlers")
+	var g := new_game({ place = "closet" })
+	same(g.room.get_room().name, "Closet", "place")
+	same(g.racks()[0].units, 8, "a small rack")
+	same(g.gear.strip(g.racks()[0].id, "B"), {}, "one feed only")
+	same(g.power.limit(g.gear.strip(g.racks()[0].id, "A")), 2300.0, "10 A")
+
+func test_more_than_one_place() -> void:
+	var g := working()
+	var p := g.room.add_room("closet")
+	var r := g.room.add_rack(Vector2(0.8, 0.3), "down", 8, p.id)
+	same(g.room.racks_in(p.id).size(), 1, "its own racks")
+	ok(g.room.is_free(Rect2(3.0, 2.1, 0.8, 1.2), "", p.id) == false, "outside the closet's walls")
+	g.faults.start("feed", p.id + ":A")
+	ok(not g.power.live(g.gear.strip(r.id, "A").id + ":o1"), "its own feed")
+	ok(g.power.running(first(g, "switch")), "the other room still runs")
 
 func test_save_keeps_everything() -> void:
 	var g := working()
@@ -27,7 +39,7 @@ func test_save_keeps_everything() -> void:
 	g.gear.unmount(g.gear.add("blank").id, Vector2(3, 4))
 	var h := Game.new()
 	same(h.from_text(g.to_text()), "", "opens")
-	same(h.state, g.state, "the same state")
+	same(h.to_text(), g.to_text(), "the same state")
 
 func test_damaged_saves_are_refused() -> void:
 	var g := working()
@@ -45,7 +57,7 @@ func test_odd_things_in_a_save_are_left_out() -> void:
 	s.devices["dq"] = { kind = "compute", spec = { ports = "lots" } }
 	s.cables["cx"] = { a = "d1:nope", b = 7 }
 	s.kinds["own9"] = { name = "Broken" }
-	s.parts.room.w = 9999.0
+	for r in s.parts.room.rooms: s.parts.room.rooms[r].w = 9999.0
 	var h := Game.new()
 	same(h.from_text(JSON.stringify(JSON.from_native(s))), "", "opens")
 	same(h.device("dx"), {}, "unknown machine")
@@ -55,7 +67,7 @@ func test_odd_things_in_a_save_are_left_out() -> void:
 	same(h.device("dq").spec, {}, "impossible ports")
 	same(h.cable("cx"), {}, "cable to nowhere")
 	ok(not h.catalog.has("own9"), "broken design")
-	same(h.room.data.w, 24.0, "room size within reason")
+	same(h.room.size().x, 60.0, "room size within reason")
 	same(h.cables().size(), g.cables().size(), "good cables stay")
 
 func test_undo_takes_back_the_action_but_not_time() -> void:
@@ -69,6 +81,17 @@ func test_undo_takes_back_the_action_but_not_time() -> void:
 	same(g.gear.loose().size(), 0, "the server went back")
 	same(g.state.hours, hours, "the clock stays")
 	near(g.money.data.cash, cash + 500 - g.money.data.energy, "price back, income kept, electricity paid", 1.0)
+
+func test_undo_leaves_a_robots_work_alone() -> void:
+	var g := working()
+	var bought: String = g.gear.buy("compute").device
+	var cash: float = g.money.data.cash
+	var robot: String = g.act_as("robot", func() -> Dictionary: return g.gear.buy("blank")).device
+	g.act_as("robot", func() -> Dictionary: return g.gear.mount(robot, g.racks()[0].id))
+	g.undo()
+	same(g.device(bought), {}, "the player's server went back")
+	ok(g.device(robot).rack, "the robot's panel stays in the rack")
+	near(g.money.data.cash, cash + 3200 - 18, "both prices are right")
 
 func test_a_brush_stroke_is_one_undo() -> void:
 	var g := working()

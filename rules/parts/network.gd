@@ -3,6 +3,24 @@ class_name NetworkPart extends Part
 ## and keeps these questions with the same names and answers.
 
 func order() -> int: return 20
+func fresh() -> Dictionary: return { online = {}, been = {} } ## who is online, and who ever was
+
+var _seen := -1
+
+## Tells everyone when a machine goes on or off line: "online" { device, first } and "offline" { device }.
+func tick(_hours: float, _seconds: float) -> void:
+	if game.revision == _seen: return
+	_seen = game.revision
+	var now := {}
+	for d: Dictionary in game.devices(): if d.kind != "strip" and online(d): now[d.id] = true
+	var was: Dictionary = data.online
+	data.online = now
+	for id: String in was: if not now.has(id): game.happened.emit("offline", { device = id })
+	for id: String in now:
+		if was.has(id): continue
+		var first: bool = not data.been.has(id)
+		data.been[id] = true
+		game.happened.emit("online", { device = id, first = first })
 
 ## Every machine the carrier's signal gets to, id -> the way there as a list of ids.
 func reach() -> Dictionary:
@@ -29,7 +47,9 @@ func reach() -> Dictionary:
 func exits(d: Dictionary, port: String) -> Array:
 	var k := game.kind(d)
 	if not k.passes or not game.power.running(d): return []
-	if k.passes == "pairs": return [game.gear.ports_of(d)[port].pair] if game.gear.ports_of(d)[port].get("pair") else []
+	if k.passes == "pairs":
+		for p: Array in k.pairs: if port in p: return [p[1] if p[0] == port else p[0]]
+		return []
 	return k.ports.filter(func(p: Dictionary) -> bool: return p.type != "c14" and p.id != port and p.id != "mgmt").map(func(p: Dictionary) -> String: return p.id)
 
 ## Can customers use this machine now?
