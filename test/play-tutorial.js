@@ -1,0 +1,31 @@
+/* Does the whole tutorial by hand on a desktop, a phone and a small phone, then tries both modes.
+   Needs Playwright: node test/play-tutorial.js [folder for screenshots] */
+const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
+const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
+const SIZES = { desk: { viewport: { width: 1360, height: 800 } }, phone: { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, small: { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true } };
+async function play(b, name, size) {
+  const p = await (await b.newContext(size)).newPage(), errors = [], { width, height } = size.viewport; p.setDefaultTimeout(5000); p.on('pageerror', (e) => errors.push(e.message));
+  const shot = (n) => (out ? p.screenshot({ path: `${out}/${name}-${n}.png` }) : null), tap = (x, y) => (size.hasTouch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
+  const drag = async (a, z) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, { steps: 6 }); await p.mouse.move(...z, { steps: 6 }); await p.mouse.up(); };
+  await p.goto(url); await p.waitForTimeout(700); assert.ok(await p.isVisible('#pick'), 'a new player is asked how to play'); await shot('pick'); await p.click('#pick [data-act=tutorial]'); await p.waitForTimeout(600);
+  const seen = {};
+  for (let n = 0; n < 45; n++) { // press whatever the tutorial points at
+    const s = await p.evaluate(() => {
+      if (!COACH.on) return null; const h = document.querySelector('.coach-hit'), r = document.querySelector('.coach-ring'), e = h || (r.hidden ? null : r), q = e && e.getBoundingClientRect(), mid = (id) => { const z = DC.screenRect(id); return [z.x + z.w / 2, z.y + z.h / 2]; };
+      const failed = document.querySelector('#coach b').textContent.startsWith('Feed A'), sw = DC.state.devices.find((d) => d.kind === 'switch'), B = DC.state.devices.find((d) => d.side === 'B'), from = failed && DC.inlets(sw)[0].from;
+      return { i: COACH.i, last: COACH.i === COACH.count - 1, at: q && [q.x + q.width / 2, q.y + q.height / 2], drag: from && innerWidth > 760 ? [mid(from), mid(DC.kind(B).ports.map((x) => `${B.id}:${x.id}`).find((x) => !DC.cableAt(x)))] : null };
+    });
+    assert.ok(s, 'the tutorial does not end by itself'); if (!seen[s.i]) await shot('step' + String(s.i).padStart(2, '0')); seen[s.i] = (seen[s.i] || 0) + 1; assert.ok(seen[s.i] < 7, `${name}: stuck at step ${s.i}`);
+    if (s.last) { await p.click('[data-act=coach-next]'); break; } if (s.i === 0) { if (size.hasTouch) await p.click('[data-act=coach-help]'); else await drag([width * 0.75, height * 0.4], [width * 0.75 - 60, height * 0.4 + 30]); } else if (s.drag) await drag(...s.drag); else if (s.at) await tap(...s.at);
+    await p.waitForTimeout(650);
+  }
+  await p.waitForTimeout(300); assert.ok(await p.isVisible('#pick'), 'the picker comes back at the end');
+  await p.click('[data-mode=easy]'); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => DC.state.cables.length), 0, 'the tutorial left the real game alone');
+  const fit = () => p.evaluate(() => { for (const k of ['switch', 'compute']) DC.act.mount(DC.state.devices.find((d) => d.kind === k).id, DC.state.racks[0].id); return DC.online(DC.state.devices.find((d) => d.kind === 'compute')); });
+  assert.equal(await fit(), true, 'easy: online as soon as it is fitted'); await p.waitForTimeout(500); await shot('easy');
+  await p.evaluate(() => MODE.pick()); await p.click('[data-mode=real]'); await p.waitForTimeout(400); assert.equal(await fit(), false, 'realistic: still needs cables');
+  await p.evaluate(() => DC.focus(DC.state.devices.find((d) => d.kind === 'compute').id)); await p.waitForTimeout(500); await p.click('[data-act=technician]'); await p.waitForTimeout(2300); assert.equal(await p.evaluate(() => DC.state.cables.length), 3, 'the technician ran three cables'); await shot('real');
+  await p.reload(); await p.waitForTimeout(600); assert.equal(await p.isVisible('#pick'), false); assert.equal(await p.evaluate(() => MODE.id + DC.state.cables.length), 'real3', 'mode and save survive a reload');
+  assert.deepEqual(errors, []); console.log(`${name}: tutorial and both modes work.`);
+}
+(async () => { const b = await chromium.launch(); await Promise.all(Object.entries(SIZES).map(([n, s]) => play(b, n, s))); await b.close(); })().catch((e) => { console.error(e.message); process.exit(1); });

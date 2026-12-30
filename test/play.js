@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
 const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
 (async () => {
   const b = await chromium.launch(), errors = [];
-  const open = async (o) => { const p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(url); await p.waitForTimeout(1500); return p; };
+  const open = async (o) => { const p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.addInitScript(() => localStorage.setItem('coldaisle.mode', 'real')); await p.goto(url); await p.evaluate(() => DC.setRules({})); /* past the mode picker, with the plain rules */ await p.waitForTimeout(1500); return p; };
   const mid = (p, id) => p.evaluate((q) => { const r = DC.screenRect(q); return [r.x + r.w / 2, r.y + r.h / 2]; }, id);
   const ids = (p) => p.evaluate(() => Object.fromEntries(DC.state.devices.map((d) => [d.kind + (d.side || ''), d.id])));
   const shot = async (p, n) => out && p.screenshot({ path: `${out}/${n}.png` });
