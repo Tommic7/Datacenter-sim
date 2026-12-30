@@ -72,7 +72,7 @@ func test_faults_have_names() -> void:
 	ok(g.network.online(d), "comes back by itself")
 
 func test_breaker_opens() -> void:
-	var g := working()
+	var g := working({ customers = false })
 	g.room.get_room().amps = 0.5
 	g.run_seconds(1)
 	ok(g.power.data.tripped.size() > 0, "tripped")

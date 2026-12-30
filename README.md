@@ -81,6 +81,14 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 
 `power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
 
+### Customers, proofs, research and places
+- **Who and what they want:** `rules/clients.gd`, only facts. `customers.gd` does the work, `record.gd` holds the live tests, `research.gd` the tree, `places.gd` the bigger places.
+- `game.part("customers")`: `terms(offer)` is everything the deal sheet shows, `offer_fits(offer)` and `why_not(job)` say in a sentence what is missing, `now()` says who runs on which server and who does not, `day_of(server)` gives its busy hours, `lost_without(server)` who would go offline without it.
+- `game.part("record")`: `tests`, `cannot(test)`, `start(test)`, `data.last`. Another part adds a test with `add()`.
+- `game.part("research")`: `shown(branch)`, `cannot(item)`, `learn(item)`. An item shows once a machine has it as its `lock`, or a part calls `uses(id)`. `first(key, about)` gives a pick for something done for the first time.
+- Events: `signed live customer_off customer_on customer_left too_late test_started test_over pick learned moved_in`.
+- **Is it still interesting?** `tools/pace.sh 45` lets an automatic player play three ways. Signing everybody (`yes`) must earn clearly less than choosing (`pick`).
+
 ### Machines, ports and cables are data
 - `game.kind(d)` is what a machine is made of: size, watts, ports, what it gives. It is its kind from the shop, with the machine's own `d.spec` on top. So one server can have other ports or chips than another: change `d.spec`, then `touch`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.

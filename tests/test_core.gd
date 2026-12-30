@@ -71,7 +71,7 @@ func test_odd_things_in_a_save_are_left_out() -> void:
 	same(h.cables().size(), g.cables().size(), "good cables stay")
 
 func test_undo_takes_back_the_action_but_not_time() -> void:
-	var g := working()
+	var g := working({ customers = false })
 	var cash: float = g.money.data.cash
 	g.gear.buy("compute")
 	g.run_hours(10)

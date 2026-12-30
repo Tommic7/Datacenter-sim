@@ -58,7 +58,8 @@ func feeds_of(d: Dictionary) -> Array:
 	return out
 func on_both_feeds(d: Dictionary) -> bool: return feeds_of(d).size() > 1
 
-func busy(_d: Dictionary) -> float: return game.rules.busy
+func busy(d: Dictionary) -> float: # a server works as hard as its customers do
+	return game.part("customers").load_of(d) if game.rules.customers and game.kind(d).gives else game.rules.busy
 func watts(d: Dictionary) -> float:
 	var k := game.kind(d)
 	match condition(d):
