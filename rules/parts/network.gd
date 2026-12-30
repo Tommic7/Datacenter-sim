@@ -12,7 +12,7 @@ func tick(_hours: float, _seconds: float) -> void:
 	if game.revision == _seen: return
 	_seen = game.revision
 	var now := {}
-	for d: Dictionary in game.devices(): if d.kind != "strip" and online(d): now[d.id] = true
+	for d: Dictionary in game.devices(): if not game.gear.is_strip(d) and online(d): now[d.id] = true
 	var was: Dictionary = data.online
 	data.online = now
 	for id: String in was: if not now.has(id): game.happened.emit("offline", { device = id })

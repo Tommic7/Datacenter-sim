@@ -29,7 +29,7 @@ func tripped(strip: String) -> bool: return data.tripped.has(strip)
 ## Is there voltage on this outlet?
 func live(ref: String) -> bool:
 	var d := game.gear.owner(ref)
-	return not d.is_empty() and d.kind == "strip" and feed_up(feed_of(d)) and not tripped(d.id)
+	return not d.is_empty() and game.gear.is_strip(d) and feed_up(feed_of(d)) and not tripped(d.id)
 
 ## The machine's power inlets: [{ ref, from }]. `from` is the outlet it is plugged into, or "".
 func inlets(d: Dictionary) -> Array:
@@ -107,6 +107,7 @@ func switch_on(id: String, on: bool) -> Dictionary:
 	if on and game.rules.start_seconds > 0 and inlets(d): data.starting[id] = game.rules.start_seconds
 	else: data.starting.erase(id)
 	game.touch("power")
+	game.happened.emit("switched", { device = id, on = on })
 	return Game.yes()
 
 func reset(strip: String) -> Dictionary:
@@ -120,7 +121,7 @@ func set_feed(feed: String, up: bool) -> void:
 	else: data.down[feed] = true
 	game.touch("power")
 	if up: for d: Dictionary in game.devices(): # whatever went dark starts up again
-		if d.on and d.kind != "strip" and feeds_of(d) == [feed] and inlets(d) and game.rules.start_seconds > 0: data.starting[d.id] = game.rules.start_seconds
+		if d.on and not game.gear.is_strip(d) and feeds_of(d) == [feed] and inlets(d) and game.rules.start_seconds > 0: data.starting[d.id] = game.rules.start_seconds
 	game.touch("power")
 
 static func text(w: float) -> String: return "%.1f kW" % (w / 1000.0) if w >= 1000 else "%d W" % roundi(w)

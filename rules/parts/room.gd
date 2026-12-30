@@ -78,7 +78,7 @@ func add_rack(at: Vector2, facing := "down", units := 24, room := "") -> Diction
 		r.name = "Rack " + LETTERS[i % LETTERS.length()] + (str(i / LETTERS.length() + 1) if i >= LETTERS.length() else "")
 		if r.name not in used: break
 	game.state.racks[r.id] = r
-	for side: String in place.feeds: game.gear.add("strip", { rack = r.id, side = side, name = "%s strip %s" % [r.name, side], on = true })
+	for side: String in place.feeds: game.gear.add("strip" if units >= 20 else "strip_short", { rack = r.id, side = side, name = "%s strip %s" % [r.name, side], on = true })
 	game.touch("rack")
 	return r
 
@@ -133,11 +133,20 @@ func move_rack(id: String, at: Vector2, facing := "") -> Dictionary:
 	var r := game.rack(id)
 	if not is_free(Rect2(at, RACK), id, r.room): return Game.no("A rack does not fit there.")
 	if game.gear.in_rack(id).any(game.power.running): return Game.no("Switch off everything in the rack before you roll it.")
-	game.mark("move " + id)
+	game.mark()
 	r.x = at.x
 	r.y = at.y
 	if facing: r.facing = facing
 	game.touch("rack")
+	return Game.yes()
+
+func move_cooler(id: String, at: Vector2) -> Dictionary:
+	var c := cooler(id)
+	for r: Dictionary in rooms(): if r.coolers.has(id) and not is_free(Rect2(at, Vector2(c.w, c.h)), id, r.id): return Game.no("It does not fit there.")
+	game.mark()
+	c.x = at.x
+	c.y = at.y
+	game.touch("room")
 	return Game.yes()
 
 func sell_rack(id: String) -> Dictionary:
