@@ -26,6 +26,7 @@ const PLANT = (() => {
   /* A thermal breaker is a strip of metal that bends as it warms. Small overloads take a while, big ones do not.
      h is its heat, 1 = steady at rated current. It holds 1.13 x forever and always opens before 1.45 x. */
   const HOLD = 1.13 * 1.13 + .02, TAU = 22, MAGNETIC = 7, LATCH = .6;
+  const INRUSH = 20, TURN = 1;       // GUESS: amps each cord takes for an instant when its machine starts, so six at once open a 16 A breaker; seconds between machines that start one by one
   function breaker(h, i, rated, dt) {
     const x = i / rated; if (x >= MAGNETIC) return { h: HOLD, trip: true };
     const n = h + (x * x - h) * (1 - Math.exp(-dt / TAU)); return { h: n, trip: n > HOLD };
@@ -173,18 +174,20 @@ const PLANT = (() => {
   function machines(st, room, dt, T) {
     st.kw = 0;
     for (const r of room.racks) {
-      const R = rackFor(st, r), dead = (s, g) => !st.feeds[s].on || !R.feeds[s].on || !R.feeds[s].g[g].on, loads = []; R.kw = 0;
+      const R = rackFor(st, r), dead = (s, g) => !st.feeds[s].on || !R.feeds[s].on || !R.feeds[s].g[g].on, loads = [], surge = { A: {}, B: {} }; R.kw = 0; let next = null; R.turn = Math.max(0, (R.turn || 0) - dt);
+      if (R.seq && !R.turn) for (const g of r.gear) { const u = st.units[g.id]; if (u && u.state === 'wait' && (!next || (g.first ?? 9) < (next.first ?? 9))) next = g; }
       for (const g of r.gear) {
-        const u = unitFor(st, g), cords = live(u, g), was = u.state; if (u.n !== st.n - 1) u.p = false; u.n = st.n;
+        const known = !!st.units[g.id], u = unitFor(st, g), cords = live(u, g), was = u.state; if (u.n !== st.n - 1) u.p = false; u.n = st.n;
         const ram = u.parts.dimm, good = ram.filter(works).length, fanDead = u.parts.fan.length ? u.parts.fan.filter((p) => !works(p)).length / u.parts.fan.length : 0;
         const inlet = R.bottom + (R.top - R.bottom) * clamp(g.u / (r.units || 42), 0, 1);
         u.temp = ease(u.temp, inlet + (T.heat ? 26 * Math.pow(fanDead, 1.5) : 0), 3, dt);
         const heat = T.throttle && T.heat ? health(u.temp, u.heat) : 'ok';
         if (heat !== u.heat) { if (heat === 'slow' && u.heat === 'ok') say(st, 'machine-hot', g.id); if (heat === 'off') say(st, 'machine-overheated', g.id); u.heat = heat; }
         if (arrayOf(u) === 'lost' && !u.lost) { u.lost = true; u.rebuild = 0; say(st, 'data-lost', g.id); }
-        const fed = cords.some((c) => !dead(c.side, c.group)), p = fed && u.on && heat !== 'off' && !(ram.length && !good);
-        if (p && !u.p) u.boot = T.boot / T.speed; if (p && u.boot > 0) u.boot -= dt; u.p = p;
-        u.state = !u.on ? 'off' : !fed ? 'dark' : heat === 'off' ? 'hot' : !p ? 'halt' : u.boot > 0 ? 'boot' : u.lost ? 'lost' : u.restore > 0 ? 'restore' : 'on';
+        const fed = cords.some((c) => !dead(c.side, c.group)), able = fed && u.on && heat !== 'off' && !(ram.length && !good);
+        const wait = R.seq && able && !u.p && known && next !== g, p = able && !wait;
+        if (p && !u.p) { u.boot = T.boot / T.speed; if (known) { R.turn = TURN; for (const c of cords) if (!dead(c.side, c.group)) surge[c.side][c.group] = (surge[c.side][c.group] || 0) + INRUSH; } } if (p && u.boot > 0) u.boot -= dt; u.p = p;
+        u.state = !u.on ? 'off' : !fed ? 'dark' : heat === 'off' ? 'hot' : wait ? 'wait' : !p ? 'halt' : u.boot > 0 ? 'boot' : u.lost ? 'lost' : u.restore > 0 ? 'restore' : 'on';
         if (u.state !== was) { if (u.state === 'dark' && was !== 'dark') say(st, 'machine-dark', g.id); if (was === 'boot' && u.state === 'on') say(st, 'machine-up', g.id); }
         if (u.state === 'restore' && (u.restore -= dt) <= 0) say(st, 'restored', g.id);
         if (u.array === 'rebuilding' && p && (u.rebuild += dt) >= 300 / T.speed) {
@@ -197,13 +200,15 @@ const PLANT = (() => {
       const f = flow(loads, dead); st.kw += R.kw;
       for (const s of SIDES) {
         const F = R.feeds[s]; F.kw = f[s].kw;
-        F.g.forEach((b, i) => { b.a = f[s].g[i]; const x = breaker(b.h, b.a, r.amps || BRANCH, dt); b.h = Math.min(x.h, HOLD); if (x.trip && b.on && T.breakers) trip(st, r.id, s, i); });
+        F.g.forEach((b, i) => { b.a = f[s].g[i]; const x = breaker(b.h, b.a, r.amps || BRANCH, dt); b.h = Math.min(x.h, HOLD); if (b.on && T.breakers) { if ((surge[s][i] || 0) >= MAGNETIC * (r.amps || BRANCH)) trip(st, r.id, s, i, true); else if (x.trip) trip(st, r.id, s, i); } });
         F.p.forEach((b, i) => { b.a = f[s].p[i]; const x = breaker(b.h, b.a, PHASE, dt); b.h = Math.min(x.h, HOLD); if (x.trip && F.on && T.breakers) trip(st, r.id, s, 'main'); });
       }
     }
   }
-  function trip(st, rack, side, group) {
-    const F = st.racks[rack].feeds[side], b = group === 'main' ? F : F.g[group]; if (!b.on) return; b.on = false; say(st, 'breaker-tripped', `${rack}/${side}/${group}`);
+  /* how many machines on one breaker may start together */
+  const together = (rated = BRANCH) => Math.ceil(MAGNETIC * rated / INRUSH) - 1;
+  function trip(st, rack, side, group, surge = false) {
+    const F = st.racks[rack].feeds[side], b = group === 'main' ? F : F.g[group]; if (!b.on) return; b.on = false; b.surge = surge; say(st, 'breaker-tripped', `${rack}/${side}/${group}`, { surge });
   }
 
   /* Air handlers push cold air under the floor. Near racks take the most; half of what a rack cannot use moves on. */
@@ -316,9 +321,11 @@ const PLANT = (() => {
       const [r, s, g] = String(a.target).split('/'), F = st.racks[r] && st.racks[r].feeds[s], b = F && (g === 'main' ? F : F.g[g]); if (!b) return no('missing'); if (b.on) return no('on');
       if ((g === 'main' ? Math.max(...F.p.map((x) => x.h)) : b.h) > LATCH) return no('hot'); b.on = true; say(st, 'breaker-reset', a.target); return yes();
     },
+    /* Let a rack start its machines one by one when power returns, network first. */
+    sequence(st, room, a) { const R = st.racks[a.target]; if (!R) return no('missing'); R.seq = !!a.on; return yes(); },
     'open-breaker'(st, room, a) {
       const [r, s, g] = String(a.target).split('/'), F = st.racks[r] && st.racks[r].feeds[s], b = F && (g === 'main' ? F : F.g[g]); if (!b) return no('missing'); if (!b.on) return no('off');
-      b.on = false; say(st, 'breaker-opened', a.target); return yes();
+      b.on = false; b.surge = false; say(st, 'breaker-opened', a.target); return yes();
     },
     'start-generator'(st, room, a) {
       const e = st.gens[a.target]; if (!e) return no('missing'); if (e.state === 'on' || e.state === 'crank') return no('on'); if (e.bad) return no('broken'); if (!e.fuel) return no('fuel'); if (st.grid.up) return no('grid');
@@ -393,7 +400,7 @@ const PLANT = (() => {
     if (st.heatwave) add(3, 'heatwave', 'room', 'Heatwave outside', 'The air handlers can remove less heat until it passes.');
     for (const r of room.racks) {
       const R = st.racks[r.id], name = (s, i) => (r.groups === 1 ? s : s + (i + 1)); if (!R) continue;
-      for (const s of SIDES) { const F = R.feeds[s]; if (!F.on) add(1, `${r.id}/${s}/main`, `${r.id}/${s}/main`, `Main breaker ${s} is off`, 'Move some load away, let it cool, then reset it.', { rack: r.id }); F.g.forEach((b, i) => { if (!b.on) add(2, `${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is off`, r.groups === 1 ? 'Take some load off this strip, let it cool, then reset it.' : 'Move a plug to another outlet group, let it cool, then reset it.', { rack: r.id }); }); }
+      for (const s of SIDES) { const F = R.feeds[s]; if (!F.on) add(1, `${r.id}/${s}/main`, `${r.id}/${s}/main`, `Main breaker ${s} is off`, 'Move some load away, let it cool, then reset it.', { rack: r.id }); F.g.forEach((b, i) => { if (!b.on) add(b.surge ? 1 : 2, `${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, b.surge ? `Breaker ${name(s, i)} tripped on a start-up surge` : `Breaker ${name(s, i)} is off`, b.surge && !R.seq ? 'Too many machines started at once. Set the rack to start them one by one, then reset the breaker.' : b.surge ? 'Reset it. The machines will start one by one.' : r.groups === 1 ? 'Take some load off this strip, let it cool, then reset it.' : 'Move a plug to another outlet group, let it cool, then reset it.', { rack: r.id, surge: !!b.surge }); }); }
       if (st.early) {
         if (st.trips) for (const s of SIDES) R.feeds[s].g.forEach((b, i) => { const left = tripIn(b.h, b.a, r.amps || BRANCH); if (b.on && left < 120) add(2, `near-${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is about to open`, r.groups === 1 ? 'Take some load off this strip.' : 'Move a plug to another outlet group.', { rack: r.id, seconds: left }); });
         if (R.top > 30) add(2, 'warm-' + r.id, r.id, 'The top of this rack is getting warm', 'Fill the gaps and check the air handlers.', { rack: r.id });
@@ -420,7 +427,7 @@ const PLANT = (() => {
     const f = failover(loads, r.amps); return { ...f, single, seconds: Math.min(tripIn(0, f.branch, r.amps || BRANCH), tripIn(0, f.phase, PHASE)) };
   }
 
-  return { VOLTS, BRANCH, PHASE, SPEED, BATTERY, TILE, COOL_AIR, COOL_KW, amps, breaker, tripIn, flow, failover, need, air, ease, fans, health, outage, supplied, nines,
+  return { VOLTS, BRANCH, PHASE, SPEED, BATTERY, TILE, COOL_AIR, COOL_KW, amps, breaker, tripIn, together, flow, failover, need, air, ease, fans, health, outage, supplied, nines,
     TUNE, KINDS, NAME, WHY, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
 })();
 if (typeof module !== 'undefined') module.exports = PLANT;

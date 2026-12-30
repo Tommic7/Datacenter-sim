@@ -220,3 +220,26 @@ test('a mode can make machines start sooner', () => {
   const upAfter = (tune) => { const room = makeRoom(1), st = P.create(7); for (let t = 0; t < 60; t += .25) { P.step(st, room, .25, { ...QUIET, ...tune }); if (P.unit(st, 's0').state === 'on') return t; } };
   ok.ok(Math.abs(upAfter({}) - 12) < 1, 'twelve seconds as it stands'); ok.ok(upAfter({ boot: 5 }) <= 1.5);
 });
+
+// ---- starting up again after everything went dark
+const strip = (n, extra) => ({ racks: [{ id: 'r1', x: 0, y: 0, units: 42, openU: 0, groups: 1, gear: Array.from({ length: n }, (_, i) => ({ ...server('s' + i, i + 1), watts: 200, cords: [{ side: 'A', group: 0 }, { side: 'B', group: 0 }], ...extra })) }], coolers: [{ id: 'c1', x: -3, y: 0 }, { id: 'c2', x: 3, y: 0 }] });
+const blackout = (st, room) => { for (const s of ['A', 'B']) st.feeds[s].bad = true; run(st, room, 2); ok.equal(P.unit(st, 's0').state, 'dark'); for (const s of ['A', 'B']) st.feeds[s].bad = false; };
+const breakers = (st) => ['A', 'B'].map((s) => st.racks.r1.feeds[s].g[0]);
+const allOn = (st, room) => room.racks[0].gear.every((g) => P.unit(st, g.id).state === 'on');
+
+test('a full rack that starts all at once trips its breakers on the surge, and says so', () => {
+  const room = strip(10), st = start(room); ok.ok(allOn(st, room), 'putting a rack together is not a restart'); blackout(st, room);
+  const ev = run(st, room, 5).filter((e) => e.type === 'breaker-tripped'); ok.equal(ev.length, 2); ok.equal(ev[0].surge, true); ok.equal(P.unit(st, 's0').state, 'dark');
+  const a = P.alerts(st, room)[0]; ok.equal(a.surge, true, 'the cause comes before the machines it stopped'); ok.match(a.fix, /one by one/);
+  for (const s of ['A', 'B']) ok.ok(P.act(st, room, { do: 'reset-breaker', target: `r1/${s}/0` }).ok); run(st, room, 2); ok.ok(breakers(st).every((b) => !b.on), 'resetting alone does not help');
+});
+test('a few machines can start together', () => { ok.equal(P.together(16), 5); ok.equal(P.together(10), 3); const room = strip(5), st = start(room); blackout(st, room); run(st, room, 30); ok.ok(allOn(st, room)); });
+test('a rack that starts one by one comes back by itself, network first', () => {
+  const room = strip(10); room.racks[0].gear[9].first = 0; const st = start(room); ok.ok(P.act(st, room, { do: 'sequence', target: 'r1', on: true }).ok); blackout(st, room); run(st, room, 1);
+  ok.equal(P.unit(st, 's9').state, 'boot'); ok.equal(P.unit(st, 's5').state, 'wait'); const ev = run(st, room, 40); ok.ok(!types(ev).includes('breaker-tripped')); ok.ok(allOn(st, room));
+});
+test('starting one by one also rescues a rack that already tripped', () => {
+  const room = strip(10), st = start(room); blackout(st, room); run(st, room, 5); P.act(st, room, { do: 'sequence', target: 'r1', on: true });
+  for (const s of ['A', 'B']) ok.ok(P.act(st, room, { do: 'reset-breaker', target: `r1/${s}/0` }).ok); run(st, room, 40); ok.ok(allOn(st, room)); ok.deepEqual(P.alerts(st, room), []);
+});
+test('no surge trips when a mode turns breakers off', () => { const room = strip(10), st = start(room); blackout(st, room); run(st, room, 30, { ...QUIET, breakers: false }); ok.ok(allOn(st, room)); });
