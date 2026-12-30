@@ -89,12 +89,12 @@ func test_08_further_in() -> void:
 	var g: Game = b[0]
 	var s2 := add(g, "switch")
 	var c := add(g, "compute")
-	pull(g, c.id + ":eth1")
-	yes(g.gear.connect_ports(c.id + ":eth1", s2.id + ":p1"))
+	pull(g, at(c, "eth1"))
+	yes(g.gear.connect_ports(at(c, "eth1"), at(s2, "p1")))
 	for r: String in g.network.ports(s2): if g.gear.port(r).type == "sfp" and g.gear.far_end(r): pull(g, r)
 	var fw := g.gear.add("firewall-1", { rack = g.racks()[0].id, slot = 15 })
-	yes(g.gear.connect_ports(b[1].id + ":up3", fw.id + ":in1"))
-	yes(g.gear.connect_ports(fw.id + ":out1", s2.id + ":up3"))
+	yes(g.gear.connect_ports(at(b[1], "up3"), fw.id + ":in1"))
+	yes(g.gear.connect_ports(fw.id + ":out1", at(s2, "up3")))
 	g.gear.cable_up(fw.id)
 	g.power.switch_on(fw.id, true)
 	g.run_seconds(6)
@@ -240,3 +240,13 @@ func test_the_friendly_tester() -> void:
 	yes(f.g.gear.connect_ports(f.line.id + ":line1", f.r.id + ":wan"))
 	var t: Dictionary = f.h.test()
 	ok(not t.ok and t.lines[0].text.contains("1 of your machines"), t.lines[0].text)
+
+func test_a_rule_can_throw_them_out() -> void:
+	var b := base()
+	var g: Game = b[0]
+	ok(g.part("auto").senses.has("hacked") and g.part("auto").deeds.has("clean"), "a rule can watch and act")
+	g.part("hackers").stir(["breakin"])
+	g.part("hackers").stir()
+	ok(g.part("auto").senses.hacked.bad.call("", 0.0, {}), "sees it")
+	ok(g.part("auto").deeds.clean.run.call({}, {}) != "", "does it")
+	ok(not g.part("hackers").trouble(), "gone")

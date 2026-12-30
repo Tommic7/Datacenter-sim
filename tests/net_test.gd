@@ -15,6 +15,7 @@ func add(g: Game, kind: String) -> Dictionary: ## mounted, cabled and running
 	return d
 func base(own := {}) -> Array: ## [game, switch, server]
 	var g := working({ money = false, locks = false, place = "room" }.merged(own, true))
+	_g = g
 	g.room.get_room().amps = 60.0
 	return [g, first(g, "switch"), first(g, "compute")]
 func full(own := {}) -> Dictionary:
@@ -25,3 +26,8 @@ func why(g: Game, from: String, to := "internet") -> String:
 	var r := g.network.ping(from, to)
 	return "ok" if r.ok else r.why.code
 func plug(g: Game, ref: String) -> String: return g.gear.owner(g.gear.far_end(ref)).get("id", "")
+## A port by its place on the front: p3 the third copper one, up1 the first for fibre, eth1 the first of a server.
+var _g: Game
+func at(d: Dictionary, name: String) -> String:
+	var type := "sfp" if name.begins_with("up") else "rj45"
+	return _g.network.ports(d).filter(func(r: String) -> bool: return _g.gear.port(r).type == type)[name.to_int() - 1]

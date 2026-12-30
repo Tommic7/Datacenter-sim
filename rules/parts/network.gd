@@ -103,7 +103,7 @@ func tick(hours: float, _seconds: float) -> void:
 	_seen = game.revision
 	data.leases = net().leases
 	var now := {}
-	for d: Dictionary in game.devices(): if d.kind != "strip" and online(d): now[d.id] = true
+	for d: Dictionary in game.devices(): if not game.gear.is_strip(d) and online(d): now[d.id] = true
 	var was: Dictionary = data.online
 	data.online = now
 	for id: String in was: if not now.has(id): game.happened.emit("offline", { device = id })
@@ -115,13 +115,12 @@ func tick(hours: float, _seconds: float) -> void:
 
 # ---------- finding things ----------
 
-static func ref_of(d: Dictionary, p: Dictionary) -> String: return p.ref if p.has("ref") else "%s:%s" % [d.id, p.id]
-static func carries(p: Dictionary) -> bool: return p.type != "c14" and p.type != "c13" and p.get("role", "") != "power" ## a port for signals
+static func carries(p: Dictionary) -> bool: return p.type not in ["c13", "c14", "c19", "c20"] and p.get("role", "") != "power" ## a port for signals
 static func manages(p: Dictionary) -> bool: return p.id == "mgmt" or p.get("role", "") == "manage"
 ## The network ports of a machine as refs, without its management port.
-func ports(d: Dictionary) -> Array: return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return carries(p) and not manages(p)).map(func(p: Dictionary) -> String: return ref_of(d, p))
+func ports(d: Dictionary) -> Array: return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return carries(p) and not manages(p)).map(func(p: Dictionary) -> String: return game.gear.ref_of(d, p))
 func manage_port(d: Dictionary) -> String:
-	for p: Dictionary in game.kind(d).ports: if carries(p) and manages(p): return ref_of(d, p)
+	for p: Dictionary in game.kind(d).ports: if carries(p) and manages(p): return game.gear.ref_of(d, p)
 	return ""
 func is_line(d: Dictionary) -> bool: return game.kind(d).source == "network"
 func is_wall(d: Dictionary) -> bool: return game.kind(d).passes == "pairs"
@@ -137,7 +136,7 @@ func lines() -> Array:
 func pairs(d: Dictionary) -> Array:
 	return game.remember("pairs " + d.id, func() -> Array:
 		var by := game.gear.ports_of(d)
-		return game.kind(d).pairs.map(func(p: Array) -> Array: return [ref_of(d, by[p[0]]), ref_of(d, by[p[1]])]))
+		return game.kind(d).pairs.map(func(p: Array) -> Array: return [game.gear.ref_of(d, by[p[0]]), game.gear.ref_of(d, by[p[1]])]))
 func _partner(d: Dictionary, ref: String) -> String:
 	for p: Array in pairs(d): if ref in p: return p[1] if p[0] == ref else p[0]
 	return ""
@@ -186,7 +185,7 @@ func _world() -> Dictionary:
 	var air: Dictionary = _air()
 	var wrong := _swapped()
 	for d: Dictionary in game.devices():
-		if d.kind == "strip" or not placed(d): continue
+		if game.gear.is_strip(d) or not placed(d): continue
 		var k := game.kind(d)
 		var up: bool = game.power.running(d) or k.fixed
 		var n := { id = d.id, name = d.name, up = up, kind = "", vlan = 0 }
@@ -229,8 +228,7 @@ func _air() -> Dictionary: return game.part("wireless").air() if game.part("wire
 func _flooded(line: String) -> bool: return game.part("hackers") != null and game.part("hackers").flooded(line)
 ## Mb/s: the slowest of the cable and the ports at its ends.
 func _speed(c: Dictionary) -> float:
-	var out: float = 10000.0 if c.type == "fibre" else 1000.0
-	out = game.catalog.CABLE.get(c.type, {}).get("speed", out / 1000.0) * 1000.0
+	var out := minf(game.wiring.rating(c).speed, game.wiring.wire_speed(c)) * 1000.0
 	for ref: String in [c.a, c.b]:
 		var s: Variant = game.gear.port(ref).get("speed", 0.0)
 		if (s is float or s is int) and s > 0: out = minf(out, s * 1000.0)
@@ -248,6 +246,7 @@ func _tip(id: String) -> String:
 func dark(c: Dictionary) -> String:
 	if c.spec.get("dirt", 0) >= 2: return "The fibre between %s and %s gets no light. Its end is dirty." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	for ref: String in [c.a, c.b]: if game.gear.port(ref).get("on") == false: return "%s of %s is switched off." % [Net.cap(_label(ref)), game.gear.owner(ref).name]
+	if game.wiring.wire_speed(c) == 0.0: return "The wires of the cable between %s and %s are in the wrong order." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	return ""
 
 # ---------- the questions the rest of the game asks ----------
@@ -291,7 +290,7 @@ func reach() -> Dictionary:
 	return game.remember("reach", func() -> Dictionary:
 		var out := {}
 		for d: Dictionary in game.devices():
-			if d.kind == "strip" or not online(d): continue
+			if game.gear.is_strip(d) or not online(d): continue
 			out[d.id] = []
 			if game.kind(d).passes or is_line(d) or not net().iface(d.id): continue
 			for p: Dictionary in ping(d.id).path.slice(1): if p.node != Net.INTERNET: out[d.id].push_front(p.node)
@@ -311,7 +310,7 @@ func link(id: String) -> Dictionary:
 ## The ports, as refs, where traffic that comes in at `port` (the port's id) leaves again.
 func exits(d: Dictionary, port: String) -> Array:
 	if not game.kind(d).passes or not game.power.running(d): return []
-	var ref := ref_of(d, game.gear.ports_of(d).get(port, { id = port }))
+	var ref := game.gear.ref_of(d, game.gear.ports_of(d).get(port, { id = port }))
 	if is_wall(d): return [_partner(d, ref)] if _partner(d, ref) and not _swapped_at(d, ref) else []
 	return ports(d).filter(func(r: String) -> bool: return r != ref)
 

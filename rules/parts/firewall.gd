@@ -46,7 +46,7 @@ func on_last_half(id: String) -> bool: return data.half.has(id)
 
 func tick(hours: float, _seconds: float) -> void:
 	for d: Dictionary in game.devices():
-		if d.kind == "strip" or not game.network.is_wall(d) or not d.rack or not game.power.running(d): continue
+		if game.gear.is_strip(d) or not game.network.is_wall(d) or not d.rack or not game.power.running(d): continue
 		var over := game.air.inlet(d) - float(game.rules.firewall_warm)
 		if over <= 0.0: continue
 		var was := wear(d.id)

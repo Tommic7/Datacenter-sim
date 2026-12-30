@@ -30,7 +30,7 @@ func test_an_access_point_needs_a_switch_that_gives_power() -> void:
 	var lone: Dictionary = b[0].gear.add("ap")
 	b[0].part("wireless").hang(lone.id)
 	ok(not b[0].gear.cable_up(lone.id).ok, "no switch with power")
-	yes(b[0].gear.connect_ports(lone.id + ":eth1", b[1].id + ":p20"))
+	yes(b[0].gear.connect_ports(at(lone, "eth1"), at(b[1], "p20")))
 	ok(not b[0].power.running(lone), "a plain switch gives none")
 	ok(b[0].network.needs(lone).contains("no power"), b[0].network.needs(lone))
 
@@ -66,7 +66,7 @@ func test_a_wrong_setting_breaks_one_machine() -> void:
 	same(f.net.needs(f.a), "Its gateway is wrong", "says so")
 	ok(f.g.undo() and f.net.online(f.a), "undo")
 	ok(not f.net.set_host(f.a.id, { mode = "static", ip = "10.0.10.255", prefix = 24, gw = "" }).ok, "refuses nonsense")
-	yes(f.net.set_port(f.g.gear.far_end(f.a.id + ":eth1"), 20))
+	yes(f.net.set_port(f.g.gear.far_end(at(f.a, "eth1")), 20))
 	same(why(f.g, f.a.id), "vlan", "a port in the wrong network")
 	ok(not f.net.set_net(20, { ip = "10.0.10.200" }).ok, "networks do not overlap")
 
@@ -97,7 +97,7 @@ func test_a_message_crosses_the_games_own_cables() -> void:
 
 func test_a_second_cable_between_switches() -> void:
 	var f := full()
-	var c: String = yes(f.g.gear.connect_ports(f.sw.id + ":p20", f.poe.id + ":p15")).cable
+	var c: String = yes(f.g.gear.connect_ports(at(f.sw, "p20"), at(f.poe, "p15"))).cable
 	ok(f.net.online(f.a) and f.net.net().standby(c), "waits its turn")
 	f.net.set_guard(false)
 	same(why(f.g, f.a.id), "storm", "floods without protection")
@@ -118,8 +118,8 @@ func test_a_network_of_its_own_follows_the_machine() -> void:
 	same(f.net.link(f.b.id).vlan, 10, "the other stays")
 	ok(f.net.online(f.a) and f.net.address(f.a.id).ip.begins_with("10.0.%d." % v), "with a new address")
 	var s2 := add(f.g, "switch")
-	f.g.gear.unplug(f.g.gear.cable_at(f.a.id + ":eth1").id)
-	yes(f.g.gear.connect_ports(f.a.id + ":eth1", s2.id + ":p9"))
+	f.g.gear.unplug(f.g.gear.cable_at(at(f.a, "eth1")).id)
+	yes(f.g.gear.connect_ports(at(f.a, "eth1"), at(s2, "p9")))
 	same(f.net.link(f.a.id), { vlan = v, switches = [s2.id] }, "also on another switch")
 	yes(f.net.drop_net(v))
 	same(f.net.link(f.a.id).vlan, 10, "back when it is gone")
@@ -129,7 +129,7 @@ func test_a_fixed_address_moves_along() -> void:
 	var f := full()
 	f.net.set_host(f.a.id, { mode = "static" }.merged(f.net.suggest(f.a.id)))
 	var v: int = f.net.add_net("School").id
-	f.net.set_port(f.g.gear.far_end(f.a.id + ":eth1"), 20)
+	f.net.set_port(f.g.gear.far_end(at(f.a, "eth1")), 20)
 	yes(f.net.set_lan(f.a.id, v))
 	ok(f.net.online(f.a), "online")
 	same(f.net.address(f.a.id).from, "static", "still fixed")
@@ -200,7 +200,7 @@ func test_a_switch_never_takes_the_second_line() -> void:
 	ok(g.network.needs(two).contains("router"), g.network.needs(two))
 	for c: Dictionary in g.gear.cables_of(b[1].id).filter(func(x: Dictionary) -> bool: return x.type == "fibre"): g.gear.unplug(c.id)
 	yes(g.gear.cable_up(b[1].id))
-	same(plug(g, b[1].id + ":up1"), first(g, "carrier").id, "the carrier's")
+	same(plug(g, at(b[1], "up1")), first(g, "carrier").id, "the carrier's")
 	var r := add(g, "router")
 	same(g.network.linked(r).size(), 3, "a router takes both lines and the switch")
 	ok(g.network.online(b[1]), "and it works")

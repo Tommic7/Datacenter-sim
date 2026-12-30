@@ -4,7 +4,7 @@ class_name PatchingPart extends Part
 
 func _open(d: Dictionary, test: Callable) -> String: ## the first free network port that passes the test
 	for p: Dictionary in game.kind(d).ports:
-		var ref := NetworkPart.ref_of(d, p)
+		var ref := game.gear.ref_of(d, p)
 		if NetworkPart.carries(p) and not NetworkPart.manages(p) and not game.gear.cable_at(ref) and test.call(p, ref): return ref
 	return ""
 func _sfp(p: Dictionary, _ref: String) -> bool: return p.type == "sfp"
@@ -96,10 +96,10 @@ func _stray(d: Dictionary) -> Array:
 
 func _run(a: String, b: String) -> bool:
 	if not a or not b: return false
-	var made: Dictionary = Catalog.CABLE[Catalog.cable_for(game.gear.port(a).type, game.gear.port(b).type)]
-	if game.money.cannot(made.price): return false
+	var made := game.wiring.plan(a, b)
+	if made.why or game.money.cannot(made.price): return false
 	game.money.pay(made.price, "Cables")
-	game.gear.join(a, b)
+	game.gear.join(a, b, made.more)
 	return true
 func _pull(c: Dictionary) -> void:
 	game.state.cables.erase(c.id)

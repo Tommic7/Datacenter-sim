@@ -26,7 +26,9 @@ const BLANK := {
 	shop = true, fixed = false, lock = "",
 	gives = {}, ## { compute = cores, storage = terabytes }
 	drives = 0, latch = "compute",
-	parts = {}, ## what is inside: { cpu = [...], disk = [...] }, lists of any length
+	build = {}, ## the case and parts it is made of, see rules/parts/bench.gd. Size, ports, watts, price and gives then follow from it
+	parts = {}, ## what is in this machine now: { cpu = [part, …], disk = [part, …] }
+	lacks = "", ## why it could not even start, such as "It has no processor."
 	passes = "", ## "network": hands traffic on between all its ports, like a switch.
 	## "pairs": what comes in at a port leaves only at its partner in `pairs`, like a firewall.
 	pairs = [], ## [["in1", "out1"], ["in2", "out2"]]
@@ -75,7 +77,7 @@ func good(k: Dictionary) -> bool:
 		if not (p.x >= 0 and p.x <= W and p.y >= 0 and p.y <= k.u * U) or p.id == "" or p.id.contains(":") or seen.has(p.id): return false
 		seen[p.id] = true
 	for pair in k.pairs: if not pair is Array or pair.size() != 2 or not seen.has(pair[0]) or not seen.has(pair[1]): return false
-	return true
+	return k.build.is_empty() or _game.bench.wrong(k.build) == ""
 
 ## Which cable joins these two sorts of port, or "".
 static func cable_for(a: String, b: String) -> String:
@@ -85,7 +87,7 @@ static func cable_for(a: String, b: String) -> String:
 	return ""
 
 ## Size of a machine in mm.
-static func size_of(k: Dictionary) -> Vector2: return Vector2(46, 860) if k.sort == "strip" else Vector2(W, k.u * U)
+static func size_of(k: Dictionary) -> Vector2: return Vector2(k.get("w", W), k.get("h", k.u * U))
 
 # ---------- laying out ports ----------
 

@@ -23,6 +23,14 @@ func fresh() -> Dictionary:
 func begin() -> void:
 	game.faults.add("hack:borrow", func(id: String) -> void: if game.device(id): data.borrowed[id] = data.borrowed.get(id, "breakin"), func(id: String) -> void: data.borrowed.erase(id))
 	game.faults.add("hack:flood", func(id: String) -> void: if game.device(id): data.flooded[id] = true, func(id: String) -> void: data.flooded.erase(id))
+	var auto: AutoPart = game.part("auto")
+	auto.sense("hacked", { group = "Network", text = func(_t: String, _v: float) -> String: return "somebody unwanted gets in", bad = func(_t: String, _v: float, _l: Dictionary) -> bool: return trouble() })
+	auto.deed("clean", { group = "Network", text = func(_t: Variant) -> String: return "start those machines clean",
+		run = func(_r: Dictionary, _l: Dictionary) -> String:
+			var n: int = data.borrowed.size() + data.flooded.size()
+			for id: String in data.borrowed.keys(): clean(id)
+			for id: String in data.flooded.keys(): restart_line(id)
+			return "threw somebody out" if n else "" })
 	game.happened.connect(func(what: String, info: Dictionary) -> void: # a new line out is something new
 		if what == "online" and info.first and game.network.is_line(game.device(info.device)): stir())
 
