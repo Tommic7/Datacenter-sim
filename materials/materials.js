@@ -462,7 +462,7 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
     /** Room light over the finished scene. Draw it last, before the interface.
      *  view: the visible world rectangle { x, y, w, h }.
      *  lights: [{ x, y, radius, color: [r, g, b] 0..255, power: 0..1, glow: 0..1 }] */
-    light(ctx, view, lights = [], { ambient = [150, 158, 172] } = {}) {
+    light(ctx, view, lights = [], { ambient = [178, 183, 192] } = {}) {
       if (!state.shading) return;
       const longest = isLow ? 96 : 192, k = longest / Math.max(view.w, view.h);
       const bw = Math.max(1, Math.round(view.w * k)), bh = Math.max(1, Math.round(view.h * k));

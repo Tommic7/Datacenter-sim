@@ -91,11 +91,11 @@ function draw() {
     const x = 740 + (i % 4) * 200, y = 130 + Math.floor(i / 4) * 188;
     mat.shadow(ctx, x, y, 160, 130, { height: 10 });
     mat.rect(ctx, n, x, y, 160, 130, { color: COLOR[n], raise: 2.5, radius: 6 });
-    ctx.fillStyle = '#23272b'; ctx.font = '15px system-ui, sans-serif'; ctx.fillText(n, x + 2, y + 153);
+    ctx.fillStyle = '#101214'; ctx.font = '15px system-ui, sans-serif'; ctx.fillText(n, x + 2, y + 153);
   });
   mat.light(ctx, v, [
     { x: 350, y: -40, radius: 1200, color: [255, 246, 232], power: .75 },
-    { x: 1150, y: -40, radius: 1300, color: [240, 246, 255], power: .75 }, ...leds], { ambient: [128, 134, 146] });
+    { x: 1150, y: -40, radius: 1300, color: [240, 246, 255], power: .75 }, ...leds], { ambient: [178, 183, 192] });
 }
 document.forms[0].addEventListener('change', e => mat.set({ [e.target.name]: e.target.checked }));
 const pts = new Map();
