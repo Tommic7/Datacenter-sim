@@ -62,6 +62,7 @@
   const scene = {
     label: 'Lab', icon: 'M9 3h6M10 3v6L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8', zoom: { min: .7, max: 8 }, home: () => DC.scenes.room.home(), limits: () => DC.scenes.room.limits(),
     leave() { lv.connect(null); lv.select(null); },
+    metres: true, backdrop: (c, v) => DC.scenes.room.backdrop && DC.scenes.room.backdrop(c, v), // the room's floor, once it is drawn apart from its contents
     draw(c, v) {
       c.save(); DC.scenes.room.draw(c, v); c.restore(); c.fillStyle = pal.floor; c.globalAlpha = .55; c.fillRect(0, 0, DC.ROOM.w, DC.ROOM.h); c.globalAlpha = 1;
       c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); lv.radio = waves; lv.draw(c, DC.settings.calm ? 1 : v.time);
