@@ -78,7 +78,7 @@ const PLANT = (() => {
   // ------------------------------------------------------------------ settings and state
   /* What a mode may change. faultRate 0 stops random breakdowns; faults started on purpose always work.
      outages: grid failures per hour of play. autoRepair: false, or seconds until a technician has fixed it. */
-  const TUNE = { speed: SPEED, faultRate: 1, breakers: true, heat: true, throttle: true, batteryMinutes: 5, outages: 1, genFail: 0, maxFaults: Infinity, spares: true, autoRepair: false, warnEarly: false };
+  const TUNE = { speed: SPEED, boot: 60, faultRate: 1, breakers: true, heat: true, throttle: true, batteryMinutes: 5, outages: 1, genFail: 0, maxFaults: Infinity, spares: true, autoRepair: false, warnEarly: false };
   const SIDES = ['A', 'B'], KINDS = ['disk', 'fan', 'psu', 'dimm'];
   const NAME = { disk: 'disk', fan: 'fan', psu: 'power supply', dimm: 'memory stick' };
   const AFR = { disk: .014, fan: .008, psu: .01, dimm: .005 };   // chance to fail in a year at 25 degrees, about what large fleets report
@@ -183,7 +183,7 @@ const PLANT = (() => {
         if (heat !== u.heat) { if (heat === 'slow' && u.heat === 'ok') say(st, 'machine-hot', g.id); if (heat === 'off') say(st, 'machine-overheated', g.id); u.heat = heat; }
         if (arrayOf(u) === 'lost' && !u.lost) { u.lost = true; u.rebuild = 0; say(st, 'data-lost', g.id); }
         const fed = cords.some((c) => !dead(c.side, c.group)), p = fed && u.on && heat !== 'off' && !(ram.length && !good);
-        if (p && !u.p) u.boot = 60 / T.speed; if (p && u.boot > 0) u.boot -= dt; u.p = p;
+        if (p && !u.p) u.boot = T.boot / T.speed; if (p && u.boot > 0) u.boot -= dt; u.p = p;
         u.state = !u.on ? 'off' : !fed ? 'dark' : heat === 'off' ? 'hot' : !p ? 'halt' : u.boot > 0 ? 'boot' : u.lost ? 'lost' : u.restore > 0 ? 'restore' : 'on';
         if (u.state !== was) { if (u.state === 'dark' && was !== 'dark') say(st, 'machine-dark', g.id); if (was === 'boot' && u.state === 'on') say(st, 'machine-up', g.id); }
         if (u.state === 'restore' && (u.restore -= dt) <= 0) say(st, 'restored', g.id);

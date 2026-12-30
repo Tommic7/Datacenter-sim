@@ -71,7 +71,7 @@ ul{list-style:none;padding:0}
  #speed button{min-width:38px;padding:0 7px;height:38px;font-size:15px}#speed button:first-child{padding:0 9px}
  #menu button{width:38px}
  #dock{left:0;right:0;bottom:0;transform:none;max-width:none;border-radius:0;padding:4px 6px max(4px,env(safe-area-inset-bottom));box-shadow:0 -1px 0 var(--line)}
- #dock button{flex:1 0 64px;flex-direction:column;gap:1px;justify-content:center;height:54px;padding:0 4px;font-size:13px}#dock b{position:absolute;top:4px;left:calc(50% + 8px)}
+ #dock button{flex:1 0 56px;flex-direction:column;gap:1px;justify-content:center;height:54px;padding:0 4px;font-size:13px}#dock b{position:absolute;top:4px;left:calc(50% + 8px)}
  #tools{left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:2px}#tools button{height:44px;flex:none}.carded #tools{display:none}#tools [data-tool=fit]{margin-left:auto}
  #hint{top:62px;width:calc(100vw - 20px);justify-content:space-between;border-radius:14px;line-height:1.25}#hint button{border-radius:11px}
  #card{left:0;right:0;top:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:auto;max-height:46vh;border-radius:18px 18px 0 0}
