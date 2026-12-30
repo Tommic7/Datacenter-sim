@@ -98,6 +98,8 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 
 `rules/parts/sandbox.gd`: `open_copy(slot)` plays on in a copy and only reads the real save, `rewind(seconds)` goes back about a minute at most, `bend(rule, value)` changes a law of nature, `to_code()` and `from_code(text)` share a layout. Any part can offer a law with `law(rule, label, least, most, step)`.
 
+`rules/parts/wild.gd`: heavy gravity pulls loose plugs out, `shake()`, `pour()` water, `drop_magnet()`, `let_loose()` a robot. Sandbox only. They act on whatever is there, through the usual actions. A part that knows more can ask `wet(box, room)` or `magnet(at, room)`.
+
 ### The Lab
 `rules/parts/lab.gd`, with its gadgets in `rules/lab/gadgets.gd`. Gadgets lie on the floor, and wires carry messages of real bytes between them. A gadget only knows how to take a message and how to send one, so new ones work with all the others by themselves. Your part can add one in `begin()`: `game.part("lab").gadget("tuner", { name, group, about, takes, sends, settings, take, tick, act })`. A new thing to measure goes in `sensors`. `now(gadget)` holds what a screen shows (`say`, `show`, `lit`, `blink`, `last`), and `flying` the messages on their way. Gadgets that work the room do so in the sandbox only.
 
