@@ -18,6 +18,7 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/art.js` | how each machine looks |
 | `src/scene-room.js`, `src/scene-rack.js` | the two places |
 | `src/ui.js`, `css/game.css` | everything around the canvas |
+| `src/sandbox.js`, `src/sandbox-core.js`, `src/lab.js`, `src/labview.js`, `css/sandbox.css` | sandbox mode and the Lab, see `docs/sandbox.md` |
 
 ## Adding to the game
 

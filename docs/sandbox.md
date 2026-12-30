@@ -1,37 +1,32 @@
 # Sandbox mode
 
-Free building without money or a clock, control of time, events on purpose, and the Lab.
+Free building, rules you can switch, events on purpose, shareable layouts, and the Lab. Open it from the mode picker, or from
+Settings while there is no picker. It has its own save.
 
 | File | What it does |
 | --- | --- |
-| `src/sandbox.js` | Dock, sheet, undo, events and their reports, saved and shared layouts |
+| `src/sandbox.js` | Connects everything to the game: rules, events, layouts, quick building, the Sandbox sheet and the Lab scene |
+| `src/sandbox-core.js` | Event timing, the report of what an event did, saved layouts and layout codes. No page access |
 | `src/lab.js` | The Lab's gadgets and wires. No page access |
-| `src/labview.js` | Draws the Lab, handles touch, shows gadget settings |
-| `src/sandbox.css` | Styles. Set `--sb-ink`, `--sb-paper`, `--sb-soft`, `--sb-dim`, `--sb-accent` to match the game |
-| `dev/sandbox.html` | A stand-in game for trying the sandbox alone. Open it in a browser |
+| `src/labview.js` | Draws the Lab, handles touch, builds the settings for a gadget |
 
-Load `net.js`, `radio.js` and `traffic.js` first, then `lab.js`, `labview.js`, `sandbox.js`.
-Run the tests with `node --test test/*.test.js`.
+## Events
 
-## Plugging it in
+The panel lists the sandbox's own events until another file provides `DC.plantFaults()`, a list of
+`{ id, name, group, note, target, start(targetId, severity), stop(targetId), over(targetId) }`. Severity runs from 0 to 1.
+Leave out `stop` for a one-off. `start` may return false to refuse, and `over` returns true once the player has repaired it.
+`DC.plantTargets(kind)` returns `[{ id, name }]`.
 
-`Sandbox.enter(host)` when the mode starts, `Sandbox.exit()` when it ends, `Sandbox.tick(gameSeconds)` every frame, and
-`Sandbox.changed('add server')` after anything the player builds, moves or removes, so undo works.
+When things recover, the panel says how many machines went down and for how long. "Run it again" repeats the same events with the
+same timing and compares.
 
-`host` needs `layout()` and `setLayout(o)` (plain data; `setLayout` throws if it can't read it), `setSpeed(n)` (0 is paused) and
-`status()` returning `{ up, total }` machines. A part of the sheet is hidden when its functions are missing:
+## The Lab
 
-- Build: `catalogue()` gives `[{ id, name, group, note }]`; `arm(id)` puts the player in placing mode, `arm(null)` ends it; `erase(on)`.
-- Break: `faults()` gives `[{ id, name, group, note, target, severity, start(target, 1 to 3), stop(target), over(target) }]`.
-  Leave out `stop` for one-off events. `start` may return false to refuse. `targets(kind)` gives `[{ id, name }]` and
-  `pick(kind, done)` lets the player tap one, `pick(null)` ends that.
-- Rules: `rules()` gives `[{ id, name, note, get, set }]`, `world()` gives `[{ id, name, min, max, unit, get, set }]`.
-- Layouts: `templates()` gives `[{ id, name, note, layout }]`.
-- Lab: `lab`, made with `Lab.create({ ether, traffic, host: { room, walls, machines, sensors, actions } })`, using the game's
-  shared Ether and Traffic. Add `...Sandbox.actions()` to the Lab's actions so gadgets can trigger events. `floor(options)` is
-  optional: return `{ lv: LabView.create({ lab, view, ...options }), show(on), w, h }` to draw the Lab on the game's own floor plan.
+A gadget knows how to take a message and how to send one. Every message is `{ type: 'text' | 'picture' | 'tune', bytes }`, so
+anything can feed anything and no combination is scripted. Radio goes through `DC.ether`, and a weak or jammed signal damages the
+bytes by itself. Network gadgets appear when `DC.traffic` exists. The Lab also reads `DC.radioWalls()`, `DC.netDevices()` and
+`DC.roomTemp()` when they are there.
 
-## Adding a gadget
+To add a gadget, add one entry to `KINDS` in `lab.js` and one icon in `labview.js`. The tests try every pair of gadgets.
 
-Add one entry to `KINDS` in `lab.js` and one icon in `labview.js`. `take` receives a message, `L.emit` sends one, and every
-message is `{ type, bytes }`, so a new gadget works with all the others straight away. The tests try every pair.
+Layout codes come from other people, so `vet()` in `sandbox.js` rebuilds a layout field by field. Extend it when the save gains fields.

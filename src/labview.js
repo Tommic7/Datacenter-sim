@@ -2,6 +2,8 @@
    It draws onto any canvas the game gives it, so it can sit on top of the game's own floor plan:
    view() returns { s: pixels per metre, x, y: where the room's top left corner is }. */
 const LabView = (() => {
+  const col = { ink: '#14343c', paper: '#fff', soft: '#eef3f1', dim: '#5b767b', accent: '#a5307d', on: '#fff', bad: '#d2650f', wave: '#157f93', lit: '#ffd257' }; // the game keeps these in step with its palette
+  const FONT = '"Familjen Grotesk",system-ui,sans-serif';
   const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /* one 24 x 24 line drawing per gadget */
   const ICON = {
@@ -27,23 +29,23 @@ const LabView = (() => {
   /* a picture as black dots, drawn at x, y, w pixels wide */
   function picture(c, bytes, x, y, w, ink) { const n = Math.ceil(bytes.length / 3), d = w / Lab.PIC; c.fillStyle = ink; for (let r = 0; r < Math.min(n, 72); r++) for (let i = 0; i < 24; i++) if ((bytes[r * 3 + (i >> 3)] || 0) & (128 >> (i & 7))) c.fillRect(x + i * d, y + r * d, d + .3, d + .3); return n * d; }
 
-  /* onselect(sel): sel is { g } or { w } or null. onchange(words): the player changed the setup. */
-  function create({ lab, view, onselect = () => {}, onchange = () => {}, say = () => {} }) {
-    const col = { ink: '#15181a', paper: '#fff', soft: '#eef1f1', dim: '#566066', accent: '#ffd84d', bad: '#d6452b', line: '#d5dbdb' };
+  /* onselect(sel): sel is { g } or { w } or null. before() runs just before the player changes the setup, for undo, and onchange() just after. */
+  function create({ lab, view, onselect = () => {}, before = () => {}, onchange = () => {}, say = () => {} }) {
     let sel = null, drag = null, joining = null, radio = true, field = null, fieldKey = '', fieldAt = 0;
-    const V = () => view(), px = (g, v) => [v.x + g.x * v.s, v.y + g.y * v.s], size = (v) => clamp(v.s * 1.5, 40, 60);
+    const V = () => view(), px = (g, v) => [v.x + g.x * v.s, v.y + g.y * v.s], size = (v) => clamp(v.s * .8, 30, 58);
     const carried = (g) => g.on && lab.get(g.on), at = (g, v) => { const [x, y] = px(g, v); return carried(g) ? [x, y - size(v) * .75] : [x, y]; };
     const dot = (g, v) => { const [x, y] = at(g, v); return [x + size(v) / 2 + 7, y]; };
     const kind = (g) => Lab.KINDS[g.kind];
-    const ends = (w, v) => { const a = lab.get(w.a), b = lab.get(w.b); if (!a || !b) return null; const [x1, y1] = dot(a, v), [x, y] = at(b, v); return [x1, y1, x - size(v) / 2, y]; };
+    const ends = (w, v) => { const a = lab.get(w.a), b = lab.get(w.b); if (!a || !b) return null; const [x1, y1] = dot(a, v), [x, y] = at(b, v), h = size(v) / 2; return x - h > x1 + 4 ? [x1, y1, x - h, y] : [x1, y1, x, y + (y1 > y ? h : -h), y1 > y ? 1 : -1]; }; // a gadget behind the sender is entered from above or below
     /* wires sag like loose cable */
-    const curve = ([x1, y1, x2, y2]) => { const d = Math.hypot(x2 - x1, y2 - y1), out = Math.min(90, 14 + d * .3), sag = Math.min(26, d * .08); return [x1, y1, x1 + out, y1 + sag, x2 - out, y2 + sag, x2, y2]; };
+    const curve = ([x1, y1, x2, y2, up]) => { const d = Math.hypot(x2 - x1, y2 - y1), out = Math.min(90, 14 + d * .3), sag = Math.min(26, d * .08); return up ? [x1, y1, x1 + out, y1, x2, y2 + up * out, x2, y2] : [x1, y1, x1 + out, y1 + sag, x2 - out, y2 + sag, x2, y2]; };
     const along = (c, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; return [a * c[0] + b * c[2] + d * c[4] + e * c[6], a * c[1] + b * c[3] + d * c[5] + e * c[7]]; };
 
     function hit(x, y, v = V()) {
-      const r = size(v) / 2, all = lab.all().slice().reverse().sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0));
-      for (const g of all) if (g.kind !== 'wall') { const [gx, gy] = at(g, v); if (Math.abs(x - gx) <= r && Math.abs(y - gy) <= r) return { g }; }
-      let best = null, bd = 24; for (const g of all) if (kind(g).o) { const [dx, dy] = dot(g, v), d = Math.hypot(x - dx, y - dy); if (d < bd) { bd = d; best = g; } } if (best) return { g: best, out: true };
+      const r = Math.max(21, size(v) / 2), all = lab.all().slice().reverse().sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0));
+      for (const g of all) if (g.kind !== 'wall') { const [gx, gy] = at(g, v), h = size(v) / 2; if (Math.abs(x - gx) <= h && Math.abs(y - gy) <= h) return { g }; }
+      let best = null, bd = 20; for (const g of all) if (kind(g).o) { const [dx, dy] = dot(g, v), d = Math.hypot(x - dx, y - dy); if (d < bd) { bd = d; best = g; } } if (best) return { g: best, out: true };
+      for (const g of all) if (g.kind !== 'wall') { const [gx, gy] = at(g, v); if (Math.abs(x - gx) <= r && Math.abs(y - gy) <= r) return { g }; } // a finger's width around small ones
       for (const w of lab.wires) { const e = ends(w, v); if (!e) continue; const c = curve(e); for (let t = 0; t <= 1; t += .04) { const [cx, cy] = along(c, t); if (Math.hypot(cx - x, cy - y) < 13) return { w }; } }
       for (const g of all) if (g.kind === 'wall') { const [x1, y1, x2, y2] = lab.wallOf(g).map((q, i) => (i > 3 ? q : q * v.s + (i % 2 ? v.y : v.x))), L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2, t = clamp(((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / L2, 0, 1); if (Math.hypot(x1 + t * (x2 - x1) - x, y1 + t * (y2 - y1) - y) < 16) return { g }; }
       return null;
@@ -55,22 +57,22 @@ const LabView = (() => {
       refresh() { if (!sel) return; const g = sel.g && lab.get(sel.g.id), w = sel.w && lab.wires.find((x) => x.id === sel.w.id); if (g) sel = { g }; else if (w) sel = { w }; else select(null); },
       /* Each returns true when the Lab used the touch, so the game knows not to pan. */
       down(x, y) { const h = hit(x, y); if (!h) { drag = null; return false; } const v = V(); drag = { ...h, x, y, sx: x, sy: y, moved: false }; if (h.g && !h.out) { const [gx, gy] = px(h.g, v); drag.dx = gx - x; drag.dy = gy - y; } return true; },
-      move(x, y) { if (!drag) return false; drag.x = x; drag.y = y; if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) < 7) return true; drag.moved = true; if (drag.g && !drag.out) { const v = V(); lab.move(drag.g, (x + drag.dx - v.x) / v.s, (y + drag.dy - v.y) / v.s); drag.g.on = null; } return true; },
+      move(x, y) { if (!drag) return false; drag.x = x; drag.y = y; if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) < 4) return true; if (!drag.moved && drag.g && !drag.out) before(); drag.moved = true; if (drag.g && !drag.out) { const v = V(); lab.move(drag.g, (x + drag.dx - v.x) / v.s, (y + drag.dy - v.y) / v.s); drag.g.on = null; } return true; },
       up() {
         const d = drag; drag = null; if (!d) return false; if (!d.moved && joining) { if (d.g && A.join(joining.g, d.g)) { const j = joining; joining = null; j.done(); } return true; } if (!d.moved) { select(d.w ? { w: d.w } : { g: d.g }); return true; }
         if (d.out) { const h = hit(d.x, d.y); if (h && h.g) A.join(d.g, h.g); return true; }
-        if (d.g) { const r = lab.settle(d.g); if (r) say(`${kind(d.g).n} now rides on the robot`); onchange(`move ${kind(d.g).n.toLowerCase()}`); } return true;
+        if (d.g) { const r = lab.settle(d.g); if (r) say(`${kind(d.g).n} now rides on the robot`); onchange(); } return true;
       },
       cancel() { drag = null; },
       /* The next gadget tapped gets a wire from g. Pass null to stop waiting. */
       connect(g, done) { joining = g ? { g, done } : null; },
       get joining() { return !!joining; },
-      join(a, b) { if (a === b) return false; if (!kind(b).i) { say(`${kind(b).n} doesn’t take messages`); return false; } const w = lab.wire(a.id, b.id); if (w) onchange('add a wire'); return !!w; },
+      join(a, b) { if (a === b) return false; if (!kind(b).i) { say(`${kind(b).n} doesn’t take messages`); return false; } if (lab.wires.some((w) => w.a === a.id && w.b === b.id)) { say('Those two are already joined'); return false; } before(); lab.wire(a.id, b.id); onchange(); return true; },
       /* Puts a new gadget near the middle of what is on screen, in the first free spot. */
-      place(kindId, w, h) {
-        const v = V(), cx = (w / 2 - v.x) / v.s, cy = (h / 2 - v.y) / v.s, gap = (size(v) + 26) / v.s, r = lab.room(); let x = cx, y = cy;
+      place(kindId, mx, my) {
+        const v = V(), cx = (mx - v.x) / v.s, cy = (my - v.y) / v.s, gap = (size(v) + 26) / v.s, r = lab.room(); let x = cx, y = cy;
         for (let i = 0; i < 60; i++) { const a = i * 2.4, d = gap * .75 * Math.sqrt(i); x = clamp(cx + Math.cos(a) * d, .5, r.w - .5); y = clamp(cy + Math.sin(a) * d, .5, r.h - .5); if (!lab.all().some((g) => Math.hypot(g.x - x, g.y - y) < gap)) break; }
-        const g = lab.add(kindId, x, y); onchange(`add ${kind(g).n.toLowerCase()}`); select({ g }); return g;
+        before(); const g = lab.add(kindId, x, y); onchange(); select({ g }); return g;
       },
       draw(c, time) {
         const v = V(), S = size(v), room = lab.room(); c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; if (radio && lab.ether) waves(c, v, room, time);
@@ -84,17 +86,17 @@ const LabView = (() => {
     };
     function gadget(c, g, v, S) {
       const [x, y] = at(g, v), on = sel && sel.g === g, k = kind(g), lit = g.s.lit, new_ = lab.time - (g.s.blink ?? -9) < .25;
-      c.save(); c.shadowColor = '#0003'; c.shadowBlur = 10; c.shadowOffsetY = 3; c.fillStyle = lit || new_ ? col.accent : col.paper; box(c, x - S / 2, y - S / 2, S, S, 11); c.fill(); c.restore();
+      c.save(); c.shadowColor = '#0003'; c.shadowBlur = 10; c.shadowOffsetY = 3; c.fillStyle = lit ? col.lit : new_ ? col.accent : col.paper; box(c, x - S / 2, y - S / 2, S, S, 11); c.fill(); c.restore();
       if (on) { c.strokeStyle = col.ink; c.lineWidth = 3; box(c, x - S / 2, y - S / 2, S, S, 11); c.stroke(); }
-      if (g.kind === 'screen' && g.s.show && g.s.show.type === 'picture') { c.save(); box(c, x - S / 2 + 5, y - S / 2 + 5, S - 10, S - 10, 5); c.clip(); picture(c, g.s.show.bytes, x - S / 2 + 5, y - S / 2 + 5, S - 10, col.ink); c.restore(); }
-      else { const q = S * .56 / 24; c.save(); c.translate(x - 12 * q, y - 12 * q); if (g.kind === 'robot') { c.translate(12, 12); c.scale(q, q); c.translate(-12 / q, -12 / q); } else c.scale(q, q); c.strokeStyle = lit || new_ ? '#15181a' : col.ink; c.lineWidth = 1.9 / Math.max(.8, q * .8); c.stroke(glyph(g.kind)); c.restore(); }
+      if (g.kind === 'screen' && g.s.show && g.s.show.type === 'picture') { c.save(); box(c, x - S / 2 + 5, y - S / 2 + 5, S - 10, S - 10, 5); c.clip(); picture(c, g.s.show.bytes, x - S / 2 + 5, y - S / 2 + 5, S - 10, new_ ? col.on : col.ink); c.restore(); }
+      else { const q = S * .56 / 24; c.save(); c.translate(x - 12 * q, y - 12 * q); if (g.kind === 'robot') { c.translate(12, 12); c.scale(q, q); c.translate(-12 / q, -12 / q); } else c.scale(q, q); c.strokeStyle = lit ? '#14343c' : new_ ? col.on : col.ink; c.lineWidth = 1.9 / Math.max(.8, q * .8); c.stroke(glyph(g.kind)); c.restore(); }
       if (g.kind === 'robot') { const a = g.a || 0, r = S / 2 + 9; c.fillStyle = col.ink; c.beginPath(); c.moveTo(x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6)); c.lineTo(x + Math.cos(a + .2) * (r - 3), y + Math.sin(a + .2) * (r - 3)); c.lineTo(x + Math.cos(a - .2) * (r - 3), y + Math.sin(a - .2) * (r - 3)); c.fill(); }
       if (k.o && (on || !carried(g))) { const [dx, dy] = dot(g, v); c.beginPath(); c.arc(dx, dy, on ? 7 : 5, 0, TAU); c.fillStyle = on ? col.accent : col.paper; c.fill(); c.lineWidth = 2; c.strokeStyle = col.ink; c.stroke(); }
-      if (carried(g)) return; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = '600 13px system-ui,sans-serif'; const words = g.kind === 'screen' && g.s.show && g.s.show.type === 'text' ? show(Lab.read(g.s.show)).replace(/\s+/g, ' ').slice(0, 26) : v.s > 26 || on ? k.n : ''; if (!words) return; const w = c.measureText(words).width + 10; c.globalAlpha = .8; c.fillStyle = col.paper; box(c, x - w / 2, y + S / 2 + 4, w, 18, 5); c.fill(); c.globalAlpha = 1; c.fillStyle = col.ink; c.fillText(words, x, y + S / 2 + 7);
+      if (carried(g)) return; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = '600 13px ' + FONT; const words = g.kind === 'screen' && g.s.show && g.s.show.type === 'text' ? show(Lab.read(g.s.show)).replace(/\s+/g, ' ').slice(0, 26) : v.s > 80 || on ? k.n : ''; if (!words) return; const w = c.measureText(words).width + 10; c.globalAlpha = .8; c.fillStyle = col.paper; box(c, x - w / 2, y + S / 2 + 4, w, 18, 5); c.fill(); c.globalAlpha = 1; c.fillStyle = col.ink; c.fillText(words, x, y + S / 2 + 7);
     }
     function pill(c, m, x, y) {
-      c.save(); c.shadowColor = '#0003'; c.shadowBlur = 6; c.fillStyle = col.accent; if (m.type === 'picture') { box(c, x - 14, y - 14, 28, 28, 6); c.fill(); c.restore(); c.save(); box(c, x - 12, y - 12, 24, 24, 3); c.clip(); picture(c, m.bytes, x - 12, y - 12, 24, '#15181a'); c.restore(); return; }
-      const t = m.type === 'tune' ? '♪♪' : show(new TextDecoder().decode(m.bytes.subarray(0, 40))).slice(0, 9) || '(empty)'; c.font = '600 12px system-ui,sans-serif'; const w = c.measureText(t).width + 14; box(c, x - w / 2, y - 11, w, 22, 11); c.fill(); c.restore(); c.fillStyle = '#15181a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 12px system-ui,sans-serif'; c.fillText(t, x, y + .5);
+      c.save(); c.shadowColor = '#0003'; c.shadowBlur = 6; c.fillStyle = col.accent; if (m.type === 'picture') { box(c, x - 14, y - 14, 28, 28, 6); c.fill(); c.restore(); c.save(); box(c, x - 12, y - 12, 24, 24, 3); c.clip(); picture(c, m.bytes, x - 12, y - 12, 24, col.on); c.restore(); return; }
+      const t = m.type === 'tune' ? '♪♪' : show(new TextDecoder().decode(m.bytes.subarray(0, 40))).slice(0, 9) || '(empty)'; c.font = '600 12px ' + FONT; const w = c.measureText(t).width + 14; box(c, x - w / 2, y - 11, w, 22, 11); c.fill(); c.restore(); c.fillStyle = col.on; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 12px ' + FONT; c.fillText(t, x, y + .5);
     }
     /* Radio you can see: how strong it is everywhere, and rings that dim with distance and behind walls. */
     const bright = (dbm) => clamp((dbm + 95) / 65, 0, 1), mine = (e) => String(e.id).startsWith('lab-') && lab.get(e.id.slice(4)), noise = (e) => { const g = mine(e); return !!g && (g.kind === 'jam' || g.kind === 'oven'); };
@@ -103,81 +105,62 @@ const LabView = (() => {
       const key = live.map((e) => `${e.id},${e.x.toFixed(1)},${e.y.toFixed(1)},${e.pw},${e.mhz}`).join() + E.walls.length + E.walls.flat().join();
       if (key !== fieldKey && time - fieldAt > .08) {
         fieldKey = key; fieldAt = time; const W = Math.ceil(room.w * 3), H = Math.ceil(room.h * 3); field = field || document.createElement('canvas'); field.width = W; field.height = H; const f = field.getContext('2d'), im = f.createImageData(W, H);
-        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let best = -999, bad = false; for (const e of live) { const l = E.level(e, (i + .5) / 3, (j + .5) / 3); if (l > best) { best = l; bad = noise(e); } } const o = (j * W + i) * 4, a = bright(best); im.data[o] = bad ? 214 : 38; im.data[o + 1] = bad ? 69 : 132; im.data[o + 2] = bad ? 43 : 190; im.data[o + 3] = a * a * 105; } f.putImageData(im, 0, 0);
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let best = -999, bad = false; for (const e of live) { const l = E.level(e, (i + .5) / 3, (j + .5) / 3); if (l > best) { best = l; bad = noise(e); } } const o = (j * W + i) * 4, a = bright(best); im.data[o] = bad ? 210 : 21; im.data[o + 1] = bad ? 101 : 127; im.data[o + 2] = bad ? 15 : 147; im.data[o + 3] = a * a * 78; } f.putImageData(im, 0, 0);
       }
       if (field && live.length) { c.imageSmoothingEnabled = true; c.drawImage(field, v.x, v.y, room.w * v.s, room.h * v.s); }
       c.save(); c.beginPath(); c.rect(v.x, v.y, room.w * v.s, room.h * v.s); c.clip(); const N = 36, far = Math.hypot(room.w, room.h) * .7;
-      for (const e of live.filter((q) => q.on).slice(0, 8)) for (let k = 0; k < 4; k++) { const r = ((time * .28 + k / 4) % 1) * far; c.strokeStyle = noise(e) ? col.bad : '#2684be'; c.lineWidth = 2; for (let i = 0; i < N; i++) { const a = i / N * TAU, m = a + TAU / N / 2, al = bright(E.level(e, e.x + Math.cos(m) * r, e.y + Math.sin(m) * r)) * (1 - r / far); if (al < .03) continue; c.globalAlpha = al; c.beginPath(); c.arc(v.x + e.x * v.s, v.y + e.y * v.s, r * v.s, a, a + TAU / N); c.stroke(); } } c.restore();
+      for (const e of live.filter((q) => q.on).slice(0, 8)) for (let k = 0; k < 4; k++) { const r = ((time * .28 + k / 4) % 1) * far; c.strokeStyle = noise(e) ? col.bad : col.wave; c.lineWidth = 2; for (let i = 0; i < N; i++) { const a = i / N * TAU, m = a + TAU / N / 2, al = bright(E.level(e, e.x + Math.cos(m) * r, e.y + Math.sin(m) * r)) * (1 - r / far); if (al < .03) continue; c.globalAlpha = al; c.beginPath(); c.arc(v.x + e.x * v.s, v.y + e.y * v.s, r * v.s, a, a + TAU / N); c.stroke(); } } c.restore();
     }
     return A;
   }
   const line = (c, a, b, d, e) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }, box = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
 
   /* ---------- settings panel ---------- */
-  const group = (h, label, kids) => h('div', { class: 'sb-choice', role: 'group', 'aria-label': label }, h('span', null, label), kids);
-  function canvasOf(h, w, ht, label) { const c = h('canvas', { width: w * 2, height: ht * 2, class: 'sb-canvas', role: 'img', 'aria-label': label }); c.style.aspectRatio = `${w}/${ht}`; c.getContext('2d').scale(2, 2); return c; }
+  const group = (h, label, kids) => h('div', { class: 'lab-field', role: 'group', 'aria-label': label }, h('span', {}, label), kids);
+  function canvasOf(h, w, ht, label) { const c = h('canvas', { width: w * 2, height: ht * 2, class: 'lab-canvas', role: 'img', 'aria-label': label }); c.style.aspectRatio = `${w}/${ht}`; c.getContext('2d').scale(2, 2); return c; }
   /* What a message holds, as itself and as bytes. */
   function peek(h, m, raw, ontoggle) {
     if (!m) return null; let body;
-    if (m.type === 'picture') { const n = Math.max(1, Math.ceil(m.bytes.length / 3)), H = Math.min(72, n) * 4; body = canvasOf(h, 96, H, 'Picture'); picture(body.getContext('2d'), m.bytes, 0, 0, 96, '#15181a'); body.classList.add('pic'); }
-    else if (m.type === 'tune') { body = canvasOf(h, 260, 60, 'Tune'); const c = body.getContext('2d'), n = Math.min(48, m.bytes.length); c.fillStyle = '#15181a'; for (let i = 0; i < n; i++) { const p = m.bytes[i] % 16; if (p) c.fillRect(i * 260 / n, 58 - p * 3.6, 260 / n - 1.5, 4); } }
-    else body = h('p', { class: 'sb-msg' }, show(Lab.read(m)).slice(0, 400) || '(empty)');
-    return h('div', { class: 'sb-peek' }, body, raw && h('code', null, Lab.hex(m.bytes.subarray(0, 96)).replace(/(..)/g, '$1 ') + (m.bytes.length > 96 ? '…' : '')), h('button', { type: 'button', class: 'sb-link', onclick: ontoggle }, raw ? 'Hide bytes' : `Show ${m.bytes.length} bytes`));
+    if (m.type === 'picture') { const n = Math.max(1, Math.ceil(m.bytes.length / 3)), H = Math.min(72, n) * 4; body = canvasOf(h, 96, H, 'Picture'); picture(body.getContext('2d'), m.bytes, 0, 0, 96, col.ink); body.classList.add('pic'); }
+    else if (m.type === 'tune') { body = canvasOf(h, 260, 60, 'Tune'); const c = body.getContext('2d'), n = Math.min(48, m.bytes.length); c.fillStyle = col.ink; for (let i = 0; i < n; i++) { const p = m.bytes[i] % 16; if (p) c.fillRect(i * 260 / n, 58 - p * 3.6, 260 / n - 1.5, 4); } }
+    else body = h('p', { class: 'lab-msg' }, show(Lab.read(m)).slice(0, 400) || '(empty)');
+    return h('div', { class: 'lab-peek' }, body, raw && h('code', {}, Lab.hex(m.bytes.subarray(0, 96)).replace(/(..)/g, '$1 ') + (m.bytes.length > 96 ? '…' : '')), h('button', { type: 'button', class: 'lab-link', onclick: ontoggle }, raw ? 'Hide bytes' : `Show ${m.bytes.length} bytes`));
   }
   function stars(h, r) { // every symbol the receiver heard, where noise pushed it
-    const k = 150, c = canvasOf(h, k, k, 'Each dot is one received symbol'), x = c.getContext('2d'); x.strokeStyle = '#0002'; line(x, k / 2, 0, k / 2, k); line(x, 0, k / 2, k, k / 2); for (const [i, q, ok] of r.dots) { x.fillStyle = ok ? '#15181a' : '#d6452b'; x.beginPath(); x.arc(k / 2 + clamp(i, -1.9, 1.9) * k / 4, k / 2 - clamp(q, -1.9, 1.9) * k / 4, 2, 0, TAU); x.fill(); } c.classList.add('pic'); return c;
+    const k = 150, c = canvasOf(h, k, k, 'Each dot is one received symbol'), x = c.getContext('2d'); x.strokeStyle = col.dim; line(x, k / 2, 0, k / 2, k); line(x, 0, k / 2, k, k / 2); for (const [i, q, ok] of r.dots) { x.fillStyle = ok ? col.ink : col.bad; x.beginPath(); x.arc(k / 2 + clamp(i, -1.9, 1.9) * k / 4, k / 2 - clamp(q, -1.9, 1.9) * k / 4, 2, 0, TAU); x.fill(); } c.classList.add('pic'); return c;
   }
   /* paint by dragging over a grid of cols x rows; get/set work on cells */
   function paintable(h, cols, rows, w, label, get, set, done) {
-    const c = canvasOf(h, w, Math.round(w * rows / cols), label), x = c.getContext('2d'), d = w / cols, draw = () => { x.clearRect(0, 0, 999, 999); for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { x.fillStyle = get(i, j) ? '#15181a' : (i + j) % 2 ? '#0000000a' : '#00000005'; x.fillRect(i * d, j * d, d, d); } }; let ink = null;
+    const c = canvasOf(h, w, Math.round(w * rows / cols), label), x = c.getContext('2d'), d = w / cols, draw = () => { x.clearRect(0, 0, 999, 999); for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { x.fillStyle = get(i, j) ? col.ink : (i + j) % 2 ? col.soft : col.paper; x.fillRect(i * d, j * d, d, d); } }; let ink = null;
     const at = (e) => { const r = c.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * cols), j = Math.floor((e.clientY - r.top) / r.height * rows); if (i < 0 || j < 0 || i >= cols || j >= rows) return; if (ink == null) ink = !get(i, j); set(i, j, ink); draw(); };
     c.classList.add('paint'); c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); at(e); }; c.onpointermove = (e) => { if (ink != null) at(e); }; c.onpointerup = c.onpointercancel = () => { if (ink != null) { ink = null; done(); } }; draw(); c.redraw = draw; return c;
   }
-  function editor(h, lab, g, q, change) {
-    const set = (v) => { lab.set(g, q.k, v); change(); }, pickFrom = (list) => { const s = h('select', { 'aria-label': q.n, onchange: (e) => set(e.target.value) }, list.length ? null : h('option', { value: '' }, 'None yet'), list.map((o) => h('option', { value: o.id, selected: o.id === g.p[q.k] }, o.name || o.id))); return s; };
-    if (q.t === 'choice') { const seg = h('div', { class: 'sb-seg' + (q.o.length > 3 ? ' many' : '') }); const fill = () => seg.replaceChildren(...q.o.map(([v, n]) => h('button', { type: 'button', 'aria-pressed': String(g.p[q.k] === v), onclick() { set(v); fill(); } }, n))); fill(); return group(h, q.n, seg); }
-    if (q.t === 'number') { const out = h('output', null, ''), put = (v) => { set(v); out.textContent = `${g.p[q.k]}${q.u ? ' ' + q.u : ''}`; }; const b = (n, label, d) => h('button', { type: 'button', 'aria-label': label, onclick: () => put(g.p[q.k] + d) }, n); out.textContent = `${g.p[q.k]}${q.u ? ' ' + q.u : ''}`; const s = q.max - q.min <= 60 ? 1 : 10; if (s > 1) return group(h, q.n + (q.u ? ` (${q.u})` : ''), h('input', { type: 'number', min: q.min, max: q.max, value: g.p[q.k], 'aria-label': q.n, onchange(e) { set(e.target.value); e.target.value = g.p[q.k]; } })); return group(h, q.n, h('div', { class: 'sb-step' }, b('−', `Less: ${q.n}`, -1), out, b('+', `More: ${q.n}`, 1))); }
-    if (q.t === 'text') { const t = h(q.long ? 'textarea' : 'input', { 'aria-label': q.n, rows: q.long && 3, type: q.long ? null : 'text', maxlength: q.long ? 4000 : 80, oninput: (e) => lab.set(g, q.k, e.target.value), onchange: change }); t.value = g.p[q.k]; return group(h, q.n, t); }
-    if (q.t === 'picture') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)), c = paintable(h, 24, 24, 240, 'Drawing. Drag to paint', (i, j) => b[j * 3 + (i >> 3)] & (128 >> (i & 7)), (i, j, on) => { const m = 128 >> (i & 7); if (on) b[j * 3 + (i >> 3)] |= m; else b[j * 3 + (i >> 3)] &= ~m; }, save); return group(h, q.n, [c, h('button', { type: 'button', class: 'sb-link', onclick() { b.fill(0); c.redraw(); save(); } }, 'Clear')]); }
-    if (q.t === 'tune') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)); return group(h, q.n, [paintable(h, 16, 10, 288, 'Notes. Drag to paint', (i, j) => b[i] === 10 - j, (i, j, on) => { b[i] = on ? 10 - j : 0; }, save), h('button', { type: 'button', class: 'sb-link', onclick: () => play(b) }, 'Listen')]); }
+  function editor(h, lab, g, q, edit) {
+    const set = (v) => edit(() => lab.set(g, q.k, v), true), pickFrom = (list) => { const s = h('select', { 'aria-label': q.n, onchange: (e) => set(e.target.value) }, list.some((o) => o.id === g.p[q.k]) ? null : h('option', { value: '', selected: true }, list.length ? 'Choose one' : 'None yet'), list.map((o) => h('option', { value: o.id, selected: o.id === g.p[q.k] }, o.name || o.id))); return s; };
+    if (q.t === 'choice') { const seg = h('div', { class: 'lab-seg' + (q.o.length > 3 ? ' many' : '') }); const fill = () => seg.replaceChildren(...q.o.map(([v, n]) => h('button', { type: 'button', 'aria-pressed': String(g.p[q.k] === v), onclick() { set(v); fill(); } }, n))); fill(); return group(h, q.n, seg); }
+    if (q.t === 'number') { const out = h('output', {}, ''), put = (v) => { set(v); out.textContent = `${g.p[q.k]}${q.u ? ' ' + q.u : ''}`; }; const b = (n, label, d) => h('button', { type: 'button', 'aria-label': label, onclick: () => put(g.p[q.k] + d) }, n); out.textContent = `${g.p[q.k]}${q.u ? ' ' + q.u : ''}`; const s = q.max - q.min <= 60 ? 1 : 10; if (s > 1) return group(h, q.n + (q.u ? ` (${q.u})` : ''), h('input', { type: 'number', min: q.min, max: q.max, value: g.p[q.k], 'aria-label': q.n, onchange(e) { set(e.target.value); e.target.value = g.p[q.k]; } })); return group(h, q.n, h('div', { class: 'lab-step' }, b('−', `Less: ${q.n}`, -1), out, b('+', `More: ${q.n}`, 1))); }
+    if (q.t === 'text') { let fresh = true; const t = h(q.long ? 'textarea' : 'input', { 'aria-label': q.n, rows: q.long && 3, type: q.long ? null : 'text', maxlength: q.long ? 4000 : 80, onfocus() { fresh = true; }, oninput(e) { if (fresh) { fresh = false; set(e.target.value); } else lab.set(g, q.k, e.target.value); } }); t.value = g.p[q.k]; return group(h, q.n, t); }
+    if (q.t === 'picture') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)), c = paintable(h, 24, 24, 240, 'Drawing. Drag to paint', (i, j) => b[j * 3 + (i >> 3)] & (128 >> (i & 7)), (i, j, on) => { const m = 128 >> (i & 7); if (on) b[j * 3 + (i >> 3)] |= m; else b[j * 3 + (i >> 3)] &= ~m; }, save); return group(h, q.n, [c, h('button', { type: 'button', class: 'lab-link', onclick() { b.fill(0); c.redraw(); save(); } }, 'Clear')]); }
+    if (q.t === 'tune') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)); return group(h, q.n, [paintable(h, 16, 10, 288, 'Notes. Drag to paint', (i, j) => b[i] === 10 - j, (i, j, on) => { b[i] = on ? 10 - j : 0; }, save), h('button', { type: 'button', class: 'lab-link', onclick: () => play(b) }, 'Listen')]); }
     const l = { machine: lab.host.machines, sensor: lab.host.sensors, action: lab.host.actions }[q.t]; return group(h, q.n, pickFrom(l ? l() : []));
   }
-  /* Settings for the selected gadget or wire. Returns the nodes and a function that refreshes the moving parts. */
-  function panel(h, lab, lv, { change, close, connect }) {
-    const s = lv.sel, back = h('button', { type: 'button', class: 'sb-link sb-back', onclick: close }, '‹ All gadgets'); let raw = false, last = null;
-    if (s.w) { const a = lab.get(s.w.a), b = lab.get(s.w.b), live = h('div'), up = (force) => { const w = lab.wires.find((x) => x.id === s.w.id), m = w && w.last; if (m === last && !force) return; last = m; live.replaceChildren(...[m ? peek(h, m, raw, () => { raw = !raw; up(true); }) : h('p', { class: 'sb-hint' }, 'Nothing has passed yet.')]); }; up(true); return { nodes: [back, h('h2', null, `${Lab.KINDS[a.kind].n} to ${Lab.KINDS[b.kind].n.toLowerCase()}`), live, h('button', { type: 'button', class: 'sb-btn', onclick() { lab.cut(s.w.id); lv.select(null); change('cut a wire'); } }, 'Cut this wire')], up }; }
-    const g = s.g, k = Lab.KINDS[g.kind], live = h('div', { class: 'sb-live-box' }); let was = '';
+  /* What the details card shows for the selected gadget or wire. edit(fn) wraps a change for undo, up() refreshes the
+     parts that move, so typing in the card is never interrupted. */
+  function panel({ el: h, button }, lab, lv, { edit, connect, say }) {
+    const s = lv.sel, live = h('div', { class: 'lab-live' }); let raw = false, was = null, last = null;
+    if (s.w) {
+      const a = lab.get(s.w.a), b = lab.get(s.w.b), up = (force) => { const w = lab.wires.find((x) => x.id === s.w.id), m = w && w.last; if (!force && m === last) return; last = m; live.replaceChildren(m ? peek(h, m, raw, () => { raw = !raw; up(true); }) : h('p', {}, 'Nothing has passed yet.')); }; up(true);
+      return { up, title: `${Lab.KINDS[a.kind].n} to ${Lab.KINDS[b.kind].n.toLowerCase()}`, node: live, buttons: [button('Cut this wire', () => { edit(() => lab.cut(s.w.id)); lv.select(null); }, { main: true, id: 'lab-cut' })] };
+    }
+    const g = s.g, k = Lab.KINDS[g.kind];
     const up = (force) => {
       const r = g.s.heard, m = g.kind === 'screen' ? g.s.show : g.s.last || g.s.got, key = `${g.s.say}|${r ? r.at : ''}`; if (!force && key === was && m === last) return; was = key; last = m;
-      live.replaceChildren(...[g.s.say && h('p', { class: 'sb-hint', role: 'status' }, g.s.say), r && h('div', { class: 'sb-heard' }, stars(h, r), h('p', null, h('b', null, `${Math.round(r.rssi)} dBm`), `Signal is ${Math.abs(Math.round(r.snr))} dB ${r.snr < 0 ? 'below' : 'above'} the noise.`, h('span', null, 'Each dot is a piece of the message. Red ones were misread.'))), m && peek(h, m, raw, () => { raw = !raw; up(true); })].filter(Boolean));
+      live.replaceChildren(...[g.s.say && h('p', { class: 'status' }, g.s.say), r && h('div', { class: 'lab-heard' }, stars(h, r), h('p', {}, h('strong', {}, `${Math.round(r.rssi)} dBm`), `Signal is ${Math.abs(Math.round(r.snr))} dB ${r.snr < 0 ? 'below' : 'above'} the noise. Each dot is a piece of the message, orange ones were misread.`)), m && peek(h, m, raw, () => { raw = !raw; up(true); })].filter(Boolean));
     }; up(true);
-    const from = lab.wires.filter((w) => w.a === g.id).length;
-    return { up, nodes: [back, h('h2', null, k.n), h('p', { class: 'sb-hint' }, k.d), k.act && h('button', { type: 'button', class: 'sb-btn go wide', onclick() { lab.act(g); up(true); } }, k.act[0]), live, h('div', { class: 'sb-opts' }, k.p.map((q) => editor(h, lab, g, q, () => change(`change ${k.n.toLowerCase()}`)))),
-      h('div', { class: 'sb-do end' }, k.o && h('button', { type: 'button', class: 'sb-btn', onclick: () => connect(g) }, from ? 'Add a wire' : 'Connect'), h('button', { type: 'button', class: 'sb-btn', onclick() { const n = lab.add(g.kind, g.x + 1.2, g.y + 1.2, { ...g.p }); change(`copy ${k.n.toLowerCase()}`); lv.select({ g: n }); } }, 'Copy'), h('button', { type: 'button', class: 'sb-btn', onclick() { lab.remove(g.id); lv.select(null); change(`remove ${k.n.toLowerCase()}`); } }, 'Remove'))].filter(Boolean) };
+    return { up, title: k.n, text: k.d + '.', node: h('div', { class: 'lab-set' }, live, k.p.map((q) => editor(h, lab, g, q, edit))), buttons: [
+      k.act && button(k.act[0], () => { if (!lab.running()) say('Time is paused. Press 1× to let it run.'); lab.act(g); up(true); }, { main: true, id: 'lab-act' }),
+      k.o && button('Connect', () => connect(g), { main: !k.act, id: 'lab-connect' }), button('Copy', () => { let n; edit(() => { n = lab.add(g.kind, g.x + .5, g.y + .5, { ...g.p }); lab.move(n, n.x, n.y); }); lv.select({ g: n }); }, { id: 'lab-copy' }), button('Remove', () => { edit(() => lab.remove(g.id)); lv.select(null); }, { quiet: true, id: 'lab-remove' })].filter(Boolean) };
   }
-
-  /* ---------- a floor of its own, for when the game has no floor plan to share ---------- */
-  function mount(parent, lab, lvOpts) {
-    const c = document.createElement('canvas'); c.className = 'lab-floor'; c.setAttribute('aria-label', 'Lab floor plan'); parent.append(c); const x = c.getContext('2d'), v = { s: 30, x: 0, y: 0 }, pts = new Map(); let W = 0, H = 0, inset = { r: 0, b: 0 }, own = false, raf = 0, t0 = performance.now(), pinch = null, moved = 0;
-    const lv = create({ lab, view: () => v, ...lvOpts }), css = getComputedStyle(parent); for (const k of ['ink', 'paper', 'soft', 'dim', 'accent']) { const q = css.getPropertyValue('--sb-' + k).trim(); if (q) lv.col[k] = q; }
-    function fit() { const r = lab.room(), top = 72, w = W - inset.r, h = H - inset.b - top; v.s = clamp(Math.min((w - 32) / r.w, (h - 16) / r.h), 14, 90); v.x = Math.max(16, (w - r.w * v.s) / 2); v.y = top + Math.max(0, (h - r.h * v.s) / 2); }
-    function hold() { const r = lab.room(), w = W - inset.r, h = H - inset.b, m = 80; v.x = clamp(v.x, m - r.w * v.s, w - m); v.y = clamp(v.y, m - r.h * v.s, h - m); }
-    function resize() { const d = Math.min(2, devicePixelRatio || 1), b = c.getBoundingClientRect(); if (!b.width) return; const first = !W; W = b.width; H = b.height; c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); if (first || !own) fit(); else hold(); }
-    /* once the player has moved the view it stays theirs; it only shifts to keep the selected gadget in sight */
-    function clear() { if (!own) return fit(); hold(); const g = lv.sel && lv.sel.g; if (!g) return; const x = v.x + g.x * v.s, y = v.y + g.y * v.s, m = 46; v.x += clamp(x, m, W - inset.r - m) - x; v.y += clamp(y, 72 + m, H - inset.b - m) - y; }
-    function zoom(f, px, py) { const s = clamp(v.s * f, 10, 140), k = s / v.s; v.x = px - (px - v.x) * k; v.y = py - (py - v.y) * k; v.s = s; own = true; hold(); }
-    const at = (e) => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-    c.onpointerdown = (e) => { const p = at(e); c.setPointerCapture(e.pointerId); pts.set(e.pointerId, p); moved = 0; if (pts.size === 1) lv.down(...p); else { lv.cancel(); const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); moved = 99; } };
-    c.onpointermove = (e) => { const o = pts.get(e.pointerId); if (!o) return; const p = at(e); pts.set(e.pointerId, p); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); v.x += (p[0] - o[0]) / 2; v.y += (p[1] - o[1]) / 2; if (pinch) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; return; } if (lv.move(...p)) return; moved += Math.hypot(p[0] - o[0], p[1] - o[1]); if (moved < 7) return; own = true; v.x += p[0] - o[0]; v.y += p[1] - o[1]; hold(); };
-    c.onpointerup = (e) => { if (!pts.delete(e.pointerId)) return; pinch = null; if (!lv.up() && moved < 7 && !lv.joining) lv.select(null); }; c.onpointercancel = (e) => { pts.delete(e.pointerId); lv.cancel(); pinch = null; };
-    c.onwheel = (e) => { e.preventDefault(); const p = at(e); zoom(Math.exp(-e.deltaY * .0015), ...p); };
-    const ro = new ResizeObserver(resize); ro.observe(c); resize();
-    function frame(now) { raf = requestAnimationFrame(frame); if (c.hidden || !W) return; const r = lab.room(), k = lv.col; x.fillStyle = k.soft; x.fillRect(0, 0, W, H); x.fillStyle = k.paper; x.fillRect(v.x, v.y, r.w * v.s, r.h * v.s); x.fillStyle = '#0000000f'; for (let i = 1; i < r.w; i++) for (let j = 1; j < r.h; j++) x.fillRect(v.x + i * v.s - 1, v.y + j * v.s - 1, 2, 2);
-      for (const m of lab.host.machines ? lab.host.machines() : []) if (Number.isFinite(m.x)) { x.fillStyle = '#00000014'; box(x, v.x + (m.x - .5) * v.s, v.y + (m.y - .5) * v.s, v.s, v.s, 4); x.fill(); }
-      x.lineCap = 'butt'; for (const [a, b, d, e, q] of lab.host.walls ? lab.host.walls() : []) { x.strokeStyle = q === 'glass' ? '#8fb7c4' : '#8c9498'; x.lineWidth = Math.max(4, v.s * .18); line(x, v.x + a * v.s, v.y + b * v.s, v.x + d * v.s, v.y + e * v.s); } lv.draw(x, (now - t0) / 1000); }
-    raf = requestAnimationFrame(frame);
-    return { lv, canvas: c, fit() { own = false; fit(); }, view: v, get w() { return W - inset.r; }, get h() { return H - inset.b; }, inset(r, b) { inset = { r, b }; clear(); }, show(on) { c.hidden = !on; if (on) { resize(); } }, destroy() { cancelAnimationFrame(raf); ro.disconnect(); c.remove(); } };
-  }
-  return { create, mount, panel, peek, play, ICON };
+  return { create, panel, play, ICON, col };
 })();
 if (typeof module !== 'undefined') module.exports = LabView;

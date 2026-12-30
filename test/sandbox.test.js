@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-const { createHistory, createEvents, createShelf, encode, decode, verdict, seeded } = require('../src/sandbox.js').core;
+const { createEvents, createShelf, encode, decode, verdict, seeded } = require('../src/sandbox-core.js');
 
 function room(n = 4) { // a pretend datacenter: machines, one feed
   const g = { up: {}, feed: true, calls: [] }; for (let i = 0; i < n; i++) g.up['m' + i] = true;
@@ -12,13 +12,6 @@ function room(n = 4) { // a pretend datacenter: machines, one feed
   g.ev = createEvents(g.io, seeded(1)); g.run = (s, dt = .5) => { for (let i = 0; i < s; i += dt) g.ev.tick(dt); }; return g;
 }
 
-test('undo and redo walk through layouts and ignore non-changes', () => {
-  let s = { a: 1 }; const h = createHistory(() => s, (x) => { s = x; });
-  assert.equal(h.commit('nothing'), false); s = { a: 2 }; h.commit('two'); s = { a: 3 }; h.commit('three');
-  assert.equal(h.undo(), 'three'); assert.deepEqual(s, { a: 2 }); assert.equal(h.undo(), 'two'); assert.deepEqual(s, { a: 1 }); assert.equal(h.undo(), null);
-  assert.equal(h.redo(), 'two'); assert.deepEqual(s, { a: 2 }); s = { a: 9 }; h.commit('nine'); assert.equal(h.canRedo, false); h.undo(); assert.deepEqual(s, { a: 2 });
-});
-test('undo history is capped', () => { let s = 0; const h = createHistory(() => s, (x) => { s = x; }, 3); for (s = 1; s < 10; s++) h.commit('x'); s = 9; let n = 0; while (h.undo() != null) n++; assert.equal(n, 3); });
 test('an event runs for its time, then reports what it did', () => {
   const g = room(); g.ev.fire({ id: 'feed', lasts: 10 }); assert.equal(g.feed, false); g.run(9); assert.equal(g.feed, false); g.run(8);
   assert.equal(g.feed, true); const r = g.ev.report; assert.equal(r.hit, 4); assert.ok(Math.abs(r.down - 10) < 1, r.down); assert.equal(g.ev.incident, null);
