@@ -72,7 +72,7 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 | `src/air.js` | the air in the room, for the airflow view |
 | `src/plant-ui.js` | puts all of that in the game: scenes, tools, fixtures, warnings, card facts |
 
-**Modes** tune it through the rules: `speed breakers heat throttle batteryMinutes outages genFail faultRate maxFaults spares autoRepair warnEarly setpoint`. Defaults are in `PLANT.TUNE`.
+**Modes** tune it through the rules: `speed boot breakers heat throttle batteryMinutes outages genFail faultRate maxFaults spares autoRepair warnEarly setpoint`. Defaults are in `PLANT.TUNE`. `boot` is how many seconds a machine takes to start, divided by `speed`. Breakers follow `breakerWatts`, and `oneStep` puts a "Fix it" button on broken machines and air handlers.
 
 **Events**: `DC.on('plant', (e) => {})` gets `{type, target, kind, slot}`. Types: `part-warning part-dead part-pulled part-fitted repaired rebuilt data-lost restored machine-dark machine-up machine-hot machine-overheated breaker-tripped breaker-opened breaker-reset grid-lost grid-back generator-on generator-stuck generator-empty battery-empty ups-failed cooler-failed filter-clogged heatwave delivered`.
 

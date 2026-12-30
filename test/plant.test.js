@@ -215,3 +215,8 @@ test('fix mends a whole machine or air handler at once, as far as the spares go'
   st.spares.disk = 0; fault('disk').start(st, room, 's1'); ok.equal(P.act(st, room, { do: 'fix', target: 's1' }).why, 'no-spare');
   fault('cooler-fan').start(st, room, 'c1'); fault('filter').start(st, room, 'c1'); ok.ok(P.act(st, room, { do: 'fix', target: 'c1' }).ok); run(st, room, 30); ok.ok(st.coolers.c1.flow > 7000);
 });
+
+test('a mode can make machines start sooner', () => {
+  const upAfter = (tune) => { const room = makeRoom(1), st = P.create(7); for (let t = 0; t < 60; t += .25) { P.step(st, room, .25, { ...QUIET, ...tune }); if (P.unit(st, 's0').state === 'on') return t; } };
+  ok.ok(Math.abs(upAfter({}) - 12) < 1, 'twelve seconds as it stands'); ok.ok(upAfter({ boot: 5 }) <= 1.5);
+});
