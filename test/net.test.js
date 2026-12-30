@@ -53,3 +53,20 @@ test('radio: each modulation reads its own symbols back', () => { const e = new 
 test('radio: measured errors match theory for BPSK', () => { const e = new Ether({ rnd: seeded(99) }); e.add({ id: 'a', x: 0, y: 0 }); const h = e.hear('a', 1, 0).snr; e.list.get('a').pw -= h - 4; const r = e.send('a', 1, 0, new Uint8Array(40000).fill(170), { mod: 'bpsk' }); eq.ok(Math.abs(r.ber - .0125) < .0015, String(r.ber)); });
 test('a jammer on the same frequency hurts, on another it does not', () => { const e = new Ether(); e.add({ id: 'a', x: 0, y: 0, mhz: 868, width: .125, pw: 0 }); const clean = e.hear('a', 5, 0).snr; e.add({ id: 'j', x: 6, y: 0, mhz: 433, width: 1, pw: 20 }); eq.equal(e.hear('a', 5, 0).snr, clean); e.list.get('j').mhz = 868; eq.ok(e.hear('a', 5, 0).snr < clean - 30); eq.ok(e.hear('a', 5, 0).jammed); });
 test('a microwave oven slows 2.4 GHz Wi-Fi and leaves 5 GHz alone', () => { const e = new Ether(), a = { id: 'W1', x: 0, y: 0, pw: 17, band: 2, ch: 6 }, c = { x: 6, y: 0 }, was = WIFI.join(c, [a], [], e).rate, b = { ...a, band: 5, ch: 36 }, w5 = WIFI.join(c, [b], [], e).rate; e.add({ id: 'oven', x: 8, y: 0, mhz: 2450, width: 60, pw: 0 }); const now = WIFI.join(c, [a], [], e); eq.ok(!now || now.rate < was); eq.equal(WIFI.join(c, [b], [], e).rate, w5); });
+const ring = (guard) => { const w = world(); w.links.push({ id: 'x', a: 'l1:q2', b: 'm1:r47' }); w.cfg.guard = guard; return w; };
+test('loop protection holds one cable of a ring back and uses it when another fails', () => {
+  const w = ring(true); let n = NET.build(w); eq.ok(n.standby('x')); eq.equal(n.standby('c1'), false); eq.equal(n.storm.on, false); eq.ok(n.ping('s1', 'ph').ok);
+  w.links = w.links.filter((l) => l.id !== 'c2'); n = NET.build(w); eq.equal(n.standby('x'), false); eq.ok(n.ping('s1', 'ph').ok); eq.ok(n.ping('s1', 'ph').path.some((p) => p.link === 'x'));
+});
+test('without it a ring floods everything, and pulling any one cable cures it', () => {
+  const w = ring(false), n = NET.build(w); eq.ok(n.storm.on); for (const [a, b] of [['s1', 's2'], ['s1', 'ph'], ['ph', 'internet'], ['s1', 'router']]) eq.equal(n.ping(a, b).why.code, 'storm');
+  for (const id of ['x', 'c1', 'c2']) { const v = ring(false); v.links = v.links.filter((l) => l.id !== id); const m = NET.build(v); eq.equal(m.storm.on, false); eq.ok(m.ping('s1', 'ph').ok, id); } eq.equal(NET.build({ ...world(), cfg: { ...world().cfg, guard: false } }).storm.on, false);
+});
+test('a ring only exists where both cables carry the same network', () => { const w = ring(false); w.cfg.port = { 'l1:q2': 20, 'm1:r47': 20 }; w.links = w.links.filter((l) => l.id !== 'c1'); eq.equal(NET.build(w).storm.on, false); });
+test('two cables straight between the same switches are a ring too', () => { const w = world(); w.links.push({ id: 'x', a: 'l1:q2', b: 'rt:q2' }); eq.ok(NET.build(w).standby('x')); w.cfg.guard = false; eq.ok(NET.build(w).storm.on); });
+test('the journey in words shows a wrong gateway before anybody opens the settings', () => {
+  const w = world(); w.cfg.host.s1 = st('10.0.10.21', 24, '10.0.10.9'); const n = NET.build(w), t = n.tell({ from: 's1', to: 'internet', ...n.ping('s1', 'internet') }); eq.match(t[0].text, /gateway, 10\.0\.10\.9/); eq.equal(t[1].node, 'l1'); eq.match(t[1].text, /who has 10\.0\.10\.9/); eq.equal(t[1].why.code, 'gwwrong');
+});
+test('every journey has a line for each stop, and failures end with the reason', () => {
+  for (const [name, [want, f, a = 's1', b = 's2']] of Object.entries(cases)) { const w = world(); f(w); const n = NET.build(w), r = n.ping(a, b), t = n.tell({ from: a, to: b, ...r }); eq.ok(t.length, name); for (const s of t) eq.doesNotMatch(s.text, /undefined|null|NaN/, name); eq.equal(r.ok ? undefined : t[t.length - 1].why.code, r.ok ? undefined : want, name); const back = [...(r.path || [])].reverse().map((p, i, all) => ({ node: p.node, link: i ? all[i - 1].link : null })); if (r.ok && b === 'internet') for (const s of n.tell({ from: b, to: a, path: back })) eq.doesNotMatch(s.text, /undefined|null|NaN/, name); }
+});

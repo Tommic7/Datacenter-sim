@@ -25,10 +25,15 @@ const play = async (b, name, o) => {
   /* break an address by hand, read why, and fix it */
   await p.evaluate((i) => DC.select(i), a); await rest(600); await p.click('summary:has-text("Address")'); await p.click('button:has-text("Fixed")'); await rest(); await p.fill('[data-f$=gw]', '10.0.10.200'); await p.click('[data-act=save-address]'); await rest();
   assert.equal(await reaches(a), false); await p.click('[data-act=test]'); await rest(1500); assert.match(await verdict(), /Nothing answers at .*gateway/); await shot('broken');
+  await p.click('[data-act=follow]'); await rest(500); assert.match(await p.textContent('#card'), /gateway, 10\.0\.10\.200/); await p.click('[data-act=ride-next]'); await rest(1400); assert.match(await p.textContent('#card'), /who has 10\.0\.10\.200[^]*This is where it ends/); await shot('ride'); await p.click('[data-act=ride-fix]'); await rest(600); assert.equal(await p.evaluate(() => DC.net.scene.ride), null);
   await p.fill('[data-f$=gw]', '10.0.10.1'); await p.click('[data-act=save-address]'); await rest(); await p.click('[data-act=test]'); await rest(); assert.match(await verdict(), /Reached the internet/);
 
   /* a pulled cable */
   await p.evaluate(() => DC.select(null)); const poe = await dev('poe'); await p.evaluate((i) => DC.select(i), poe); await rest(600); await p.click('.netports li:has-text("Router 1") .x'); await rest(); assert.equal(await reaches('w1'), false); await cable(poe); await rest(); assert.ok(await reaches('w1'));
+
+  /* a ring of cables: harmless with loop protection, a flood without */
+  await p.evaluate(() => DC.select(null)); await rest(); const sw = await dev('switch'), extra = await p.evaluate(([x, y]) => DC.act.connect(x + ':p20', y + ':p15').cable.id, [sw, poe]); assert.ok(await reaches(a)); await p.click('[data-tool=net-nets]'); await p.click('label:has-text("Loop protection")'); await p.keyboard.press('Escape'); await rest(1500); assert.equal(await reaches(a), false); await shot('storm');
+  await p.click('#hint button'); await rest(600); await p.click('button:has-text("Unplug")'); await rest(); assert.equal(await p.evaluate((i) => !!DC.cable(i), extra), false); assert.ok(await reaches(a)); await p.evaluate(() => DC.net.setGuard(true));
 
   /* a real message */
   await p.evaluate((i) => DC.select(i), a); await rest(600); await p.click('summary:has-text("Send a message")'); await p.selectOption('select[aria-label="Send to"]', 'w1'); await p.fill('textarea', 'Lights are on 💡'); await p.click('[data-act=send]'); await p.waitForFunction(() => DC.traffic.has('w1').length); assert.equal(await p.evaluate(() => DC.net.text(DC.traffic.has('w1')[0].bytes)), 'Lights are on 💡');
