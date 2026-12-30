@@ -1,8 +1,8 @@
-// Materials: switchable textures, shading and surface roughness for Canvas 2D.
-// No dependencies. See materials/README.md for how to use it.
-//
-// Every effect is a white or black overlay on top of the caller's own colour.
-// With all three switches off, a part is exactly the flat colour it was given.
+/* Materials: textures, shading and surface roughness, each with its own switch. Canvas 2D.
+   Everything is a white or black overlay on the caller's own colour, so with all three
+   switches off a part is exactly the flat colour it was given. */
+(function (root) {
+'use strict';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -11,7 +11,7 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 // ---------------------------------------------------------------- noise
 // All noise repeats at u = 1 and v = 1, so baked tiles have no seams.
 
-export function hash(x, y, seed) {
+function hash(x, y, seed) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed + 1, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1103515245);
   h = Math.imul(h ^ (h >>> 16), 2246822519);
@@ -19,7 +19,7 @@ export function hash(x, y, seed) {
 }
 
 /** Smooth noise in -1..1, with fx by fy cells per tile. */
-export function noise(u, v, fx, fy, seed = 0) {
+function noise(u, v, fx, fy, seed = 0) {
   const x = u * fx, y = v * fy;
   const x0 = Math.floor(x), y0 = Math.floor(y);
   const tx = x - x0, ty = y - y0;
@@ -31,7 +31,7 @@ export function noise(u, v, fx, fy, seed = 0) {
 }
 
 /** Layered noise: each octave is twice as fine and half as strong. */
-export function fbm(u, v, fx, fy, octaves, seed = 0) {
+function fbm(u, v, fx, fy, octaves, seed = 0) {
   let sum = 0, amp = 1, total = 0;
   for (let i = 0; i < octaves; i++) {
     sum += amp * noise(u, v, fx << i, fy << i, seed + i * 17);
@@ -42,7 +42,7 @@ export function fbm(u, v, fx, fy, octaves, seed = 0) {
 }
 
 /** Nearest scattered point: distance, gap to the second nearest, and a random id. */
-export function cells(u, v, f, seed = 0) {
+function cells(u, v, f, seed = 0) {
   const x = u * f, y = v * f, cx = Math.floor(x), cy = Math.floor(y);
   let d1 = 9, d2 = 9, id = 0;
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
@@ -73,15 +73,17 @@ function holes(u, v, nx, ny, r) {
 // metal:  true gives a strong highlight, false a faint one
 // tex:    surface pattern; texAmount is its typical strength
 // height: surface relief, lit from above; bump is its typical strength
+// flat:   a floor or wall, which gets no highlight of its own unless it is raised
 // raw:    tex is an exact amount (used for holes) and is not rebalanced
 
-export const MATERIALS = {
+const MATERIALS = {
+  hole: { mm: 100, rough: 0.9, metal: false, flat: true },
   steel: { mm: 160, rough: 0.32, metal: true, texAmount: 0.02, bump: 0.034,
     tex: (u, v) => fbm(u, v, 2, 48, 2, 3),
     height: (u, v) => noise(u, v, 3, 128, 1) + 0.6 * noise(u, v, 9, 256, 2) },
-  powdercoat: { mm: 90, rough: 0.62, metal: false, texAmount: 0.014, bump: 0.045,
+  powdercoat: { mm: 60, rough: 0.62, metal: false, texAmount: 0.007, bump: 0.02,
     tex: (u, v) => fbm(u, v, 5, 5, 3, 11),
-    height: (u, v) => fbm(u, v, 48, 48, 2, 12) },
+    height: (u, v) => noise(u, v, 90, 90, 12) + 0.35 * noise(u, v, 40, 40, 13) },
   aluminium: { mm: 120, rough: 0.42, metal: true, texAmount: 0.02, bump: 0.03,
     tex: (u, v) => fbm(u, v, 3, 64, 2, 21),
     height: (u, v) => noise(u, v, 256, 256, 22) + 0.3 * noise(u, v, 12, 256, 23) },
@@ -102,7 +104,7 @@ export const MATERIALS = {
   copper: { mm: 80, rough: 0.28, metal: true, texAmount: 0.05, bump: 0.025,
     tex: (u, v) => fbm(u, v, 4, 6, 4, 81),
     height: (u, v) => noise(u, v, 4, 128, 82) },
-  gold: { mm: 60, rough: 0.2, metal: true, texAmount: 0.015, bump: 0.015,
+  brass: { mm: 60, rough: 0.2, metal: true, texAmount: 0.015, bump: 0.015,
     tex: (u, v) => fbm(u, v, 5, 5, 2, 91),
     height: (u, v) => noise(u, v, 80, 80, 92) },
   mesh: { mm: 48, rough: 0.6, metal: false, raw: true, bump: 0.05,
@@ -111,16 +113,16 @@ export const MATERIALS = {
   honeycomb: { mm: 40, rough: 0.5, metal: true, raw: true, bump: 0.06,
     tex: (u, v) => -0.68 * holes(u, v, 6, 6, 0.42),
     height: (u, v) => -holes(u, v, 6, 6, 0.44) },
-  floor: { mm: 300, rough: 0.5, metal: false, texAmount: 0.03, bump: 0.012,
+  floor: { mm: 300, flat: true, rough: 0.5, metal: false, texAmount: 0.014, bump: 0.012,
     tex: (u, v) => { const c = cells(u, v, 48, 101); return (c.d < 0.16 + 0.2 * c.id ? (c.id > 0.5 ? 1.6 : -1.8) : 0) + 0.15 * fbm(u, v, 5, 5, 3, 102); },
     height: (u, v) => noise(u, v, 128, 128, 103) },
   floorvent: { mm: 200, rough: 0.5, metal: false, raw: true, bump: 0.05,
     tex: (u, v) => -0.7 * holes(u, v, 8, 8, 0.27),
     height: (u, v) => -holes(u, v, 8, 8, 0.3) },
-  concrete: { mm: 480, rough: 0.92, metal: false, texAmount: 0.026, bump: 0.03,
+  concrete: { mm: 480, flat: true, rough: 0.92, metal: false, texAmount: 0.026, bump: 0.03,
     tex: (u, v) => 0.6 * fbm(u, v, 4, 4, 6, 111) + 0.5 * noise(u, v, 128, 128, 114) - pits(u, v),
     height: (u, v) => 0.7 * noise(u, v, 128, 128, 113) + 0.4 * noise(u, v, 50, 50, 115) - 2 * pits(u, v) },
-  plaster: { mm: 320, rough: 0.9, metal: false, texAmount: 0.005, bump: 0.013,
+  plaster: { mm: 320, flat: true, rough: 0.9, metal: false, texAmount: 0.005, bump: 0.013,
     tex: (u, v) => fbm(u, v, 12, 12, 3, 121),
     height: (u, v) => noise(u, v, 80, 80, 122) + 0.6 * noise(u, v, 160, 160, 123) },
   ceiling: { mm: 300, rough: 0.95, metal: false, texAmount: 0.045, bump: 0.02,
@@ -152,20 +154,20 @@ function traces(u, v) {
 
 /** GGX highlight, relative to its peak: how bright a surface is when its
  *  mirror direction is `angle` radians away from the light. */
-export function highlight(angle, rough) {
+function highlight(angle, rough) {
   const a = Math.max(0.03, rough * rough), a2 = a * a, c = Math.cos(angle);
   const k = c * c * (a2 - 1) + 1;
   return (a2 / k) ** 2;
 }
 
 /** How strong the highlight is at its brightest point. */
-export function sheen(rough, metal) {
+function sheen(rough, metal) {
   return metal ? 0.34 * (1 - 0.65 * rough) : 0.03 + 0.15 * (1 - rough) ** 1.5;
 }
 
 /** Brightness change down a part, as [position 0..1, amount -1..1] pairs.
  *  Holds the ceiling light's highlight, the falloff below it, and the edges. */
-export function shadeStops({ rough, metal, raise = 0, edge = 0 }) {
+function shadeStops({ rough, metal, raise = 0, edge = 0 }) {
   const stops = [];
   const peak = sheen(rough, metal);
   const face = t => peak * highlight((t - 0.2) * 1.1, rough) + 0.03 - 0.11 * t;
@@ -215,7 +217,7 @@ function balance(values, target) {
 }
 
 /** One tile as brightness changes in -1..1. */
-export function bakeTile(name, { textures, roughness, size }) {
+function bakeTile(name, { textures, roughness, size }) {
   const m = MATERIALS[name];
   const out = new Float32Array(size * size);
   if (textures && m.tex) {
@@ -240,7 +242,7 @@ export function bakeTile(name, { textures, roughness, size }) {
 }
 
 /** Which half-size step of a tile suits its size on screen; -1 means too small to see. */
-export function mipFor(size, onScreen, levels) {
+function mipFor(size, onScreen, levels) {
   if (!(onScreen >= 10)) return -1;
   return clamp(Math.round(Math.log2(size / onScreen)), 0, levels - 1);
 }
@@ -261,14 +263,13 @@ function guessQuality() {
 /**
  * @param {object} o
  * @param {object} [o.settings]   { textures, shading, roughness, quality: 'auto' | 'high' | 'low' }
- * @param {number} [o.unitsPerMm] world units in one millimetre
- * @param {function} [o.onChange] called when a switch flips or a tile is ready: redraw then
+ * @param {function} [o.onChange] called when new tiles are ready: redraw anything you cached
  */
-export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () => {}, canvas = defaultCanvas, schedule } = {}) {
+function createMaterials({ settings = {}, onChange = () => {}, canvas = defaultCanvas, schedule } = {}) {
   const state = { textures: true, shading: true, roughness: true, quality: 'auto', ...settings };
   const later = schedule || (fn => setTimeout(fn, 0));
   const tiles = new Map(), waiting = new Set(), gradients = new Map(), glows = new Map();
-  let scale = 1, running = false, shadowSprite = null, lightBuffer = null;
+  let scale = 1, unitsPerMm = 1, running = false, shadowSprite = null, lightBuffer = null;
 
   const low = () => (state.quality === 'auto' ? guessQuality() : state.quality) === 'low';
   let isLow = low();
@@ -310,8 +311,7 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
     if (key === undefined) return;
     waiting.delete(key);
     if (!tiles.has(key)) tiles.set(key, makeTile(key));
-    if (waiting.size) { running = true; later(work); }
-    onChange();
+    if (waiting.size) { running = true; later(work); } else onChange();
   }
 
   const keyFor = name => `${name}|${+state.textures}${+state.roughness}|${isLow ? 128 : 256}`;
@@ -327,6 +327,7 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
 
   function patternFor(name, seed) {
     if (!state.textures && !state.roughness) return null;
+    if (!MATERIALS[name].tex) return null;
     const span = MATERIALS[name].mm * unitsPerMm;
     if (span * scale < 10) return null;
     const tile = tileFor(name);
@@ -342,25 +343,24 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
     return mip.pattern;
   }
 
-  function gradientFor(ctx, name, h, raise) {
+  function gradientFor(ctx, name, h, raise, y = 0) {
     const m = MATERIALS[name];
-    const hh = Math.round(h * 4) / 4 || h;
-    const key = `${name}|${hh}|${raise}|${+state.roughness}`;
+    const hh = +h.toPrecision(3);
+    const key = `${name}|${hh}|${raise}|${+state.roughness}|${y}`;
     let g = gradients.get(key);
     if (!g) {
       if (gradients.size > 600) gradients.clear();
-      const stops = shadeStops({ rough: state.roughness ? m.rough : 0.55, metal: m.metal, raise, edge: Math.abs(raise) / hh });
-      g = addStops(ctx.createLinearGradient(0, 0, 0, hh), stops);
+      const stops = shadeStops({ rough: state.roughness ? m.rough : 0.55, metal: m.metal, raise, edge: Math.min(0.14, Math.abs(raise) / hh) });
+      g = addStops(ctx.createLinearGradient(0, y, 0, y + hh), stops);
       gradients.set(key, g);
     }
     return g;
   }
 
-  // Paints the shape that `trace` describes, in coordinates local to (x, y).
-  function paint(ctx, name, x, y, h, opts, fill) {
+  // Lays colour, texture and light over the current shape, whose top is at y.
+  function paint(ctx, name, y, h, opts, fill) {
     const m = MATERIALS[name];
     if (!m) throw new Error(`Unknown material "${name}"`);
-    ctx.translate(x, y);
     if (opts.color) { ctx.fillStyle = opts.color; fill(); }
     const pattern = patternFor(name, opts.seed | 0);
     if (pattern) {
@@ -371,8 +371,7 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
       fill();
       ctx.globalAlpha = old;
     }
-    if (state.shading && h > 0) { ctx.fillStyle = gradientFor(ctx, name, h, opts.raise || 0); fill(); }
-    ctx.translate(-x, -y);
+    if (state.shading && h > 0 && (opts.raise || !m.flat)) { ctx.fillStyle = gradientFor(ctx, name, h, opts.raise || 0, y); fill(); }
   }
 
   const mat = {
@@ -384,12 +383,14 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
       for (const k of ['textures', 'shading', 'roughness']) if (k in next) state[k] = !!next[k];
       if ('quality' in next) state.quality = next.quality;
       isLow = low();
-      onChange();
       return mat.settings;
     },
 
-    /** Call at the start of a frame, or after a zoom: device pixels per world unit. */
-    begin(pixelsPerUnit) { scale = pixelsPerUnit; },
+    /** Before painting: device pixels per world unit, and world units per millimetre. */
+    begin(pixelsPerUnit, perMm = 1) { scale = pixelsPerUnit; unitsPerMm = perMm; },
+
+    /** Starts baking these in the background. */
+    warm(names) { if (state.textures || state.roughness) names.forEach(tileFor); },
 
     /** Bakes these materials now, so they are ready before the first frame. */
     preload(names = mat.names) {
@@ -403,40 +404,39 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
 
     /** A rectangle. opts: color, radius, raise (above 0 stands out, below 0 is a recess), seed. */
     rect(ctx, name, x, y, w, h, opts = {}) {
-      if (opts.radius) {
-        paint(ctx, name, x, y, h, opts, () => { ctx.beginPath(); ctx.roundRect(0, 0, w, h, opts.radius); ctx.fill(); });
-      } else paint(ctx, name, x, y, h, opts, () => ctx.fillRect(0, 0, w, h));
+      ctx.translate(x, y); // keeps the texture fixed to the part when it moves
+      ctx.beginPath();
+      if (opts.radius) ctx.roundRect(0, 0, w, h, opts.radius); else ctx.rect(0, 0, w, h);
+      paint(ctx, name, 0, h, opts, () => ctx.fill());
+      ctx.translate(-x, -y);
     },
 
-    /** Any Path2D drawn relative to its own top-left corner, placed at (x, y). */
-    path(ctx, name, path, x, y, h, opts = {}) {
-      paint(ctx, name, x, y, h, opts, () => ctx.fill(path, opts.rule || 'nonzero'));
+    /** Any Path2D, with its bounds { x, y, w, h }. */
+    path(ctx, name, path, bounds, opts = {}) {
+      paint(ctx, name, bounds.y, bounds.h, opts, () => ctx.fill(path, opts.rule || 'nonzero'));
     },
 
-    /** A round cable along a Path2D: colour, then a shaded underside and a lit top. */
-    cable(ctx, path, width, color, { rough = 0.6 } = {}) {
+    /** A round cable. trace(ctx) begins and lays its centre line, and is called once per layer. */
+    cable(ctx, trace, width, color, { rough = 0.6 } = {}) {
       ctx.save();
       ctx.lineCap = ctx.lineJoin = 'round';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.stroke(path);
+      const stroke = (style, w, up) => {
+        ctx.save();
+        ctx.translate(-width * up * 0.6, -width * up);
+        trace(ctx);
+        ctx.restore();
+        ctx.strokeStyle = style;
+        ctx.lineWidth = w;
+        ctx.stroke();
+      };
+      stroke(color, width, 0);
       if (state.shading && width * scale > 2.5) {
         const r = state.roughness ? rough : 0.55;
-        ctx.strokeStyle = 'rgba(0,0,0,.22)';
-        ctx.lineWidth = width;
-        ctx.stroke(path);
-        ctx.translate(0, -width * 0.08);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width * 0.74;
-        ctx.stroke(path);
-        ctx.translate(0, -width * 0.12);
+        stroke('rgba(0,0,0,.22)', width, 0);
+        stroke(color, width * 0.74, 0.08);
         // Two strokes, one wide and one narrow, read as a soft round highlight.
-        ctx.strokeStyle = `rgba(255,255,255,${(0.08 + 0.12 * (1 - r)).toFixed(3)})`;
-        ctx.lineWidth = width * (0.24 + 0.24 * r);
-        ctx.stroke(path);
-        ctx.strokeStyle = `rgba(255,255,255,${(0.04 + 0.4 * (1 - r) ** 1.5).toFixed(3)})`;
-        ctx.lineWidth = width * (0.08 + 0.12 * r);
-        ctx.stroke(path);
+        stroke(ink(0.08 + 0.12 * (1 - r)), width * (0.24 + 0.24 * r), 0.18);
+        stroke(ink(0.04 + 0.4 * (1 - r) ** 1.5), width * (0.08 + 0.12 * r), 0.18);
       }
       ctx.restore();
     },
@@ -462,7 +462,7 @@ export function createMaterials({ settings = {}, unitsPerMm = 1, onChange = () =
     /** Room light over the finished scene. Draw it last, before the interface.
      *  view: the visible world rectangle { x, y, w, h }.
      *  lights: [{ x, y, radius, color: [r, g, b] 0..255, power: 0..1, glow: 0..1 }] */
-    light(ctx, view, lights = [], { ambient = [178, 183, 192] } = {}) {
+    light(ctx, view, lights = [], { ambient = [232, 236, 240] } = {}) {
       if (!state.shading) return;
       const longest = isLow ? 96 : 192, k = longest / Math.max(view.w, view.h);
       const bw = Math.max(1, Math.round(view.w * k)), bh = Math.max(1, Math.round(view.h * k));
@@ -524,3 +524,63 @@ function makeShadow(canvas) {
   g.putImageData(img, 0, 0);
   return c;
 }
+
+// ---------------------------------------------------------------- the game
+
+const api = { MATERIALS, noise, fbm, cells, highlight, sheen, shadeStops, bakeTile, mipFor, createMaterials };
+if (typeof module !== 'undefined') module.exports = api;
+const DC = root.DC;
+if (!DC || !DC.paint) return;
+
+const { pal, view } = DC;
+const ALIAS = { enamel: 'powdercoat', wall: 'plaster' };
+const mat = DC.materials = createMaterials({ onChange: () => DC.clearSprites() });
+
+// Machine sprites and shop pictures are drawn in millimetres on canvases of their own.
+// On the stage, a scene with metres: true is in metres.
+function ready(c) {
+  const onStage = c.canvas.id === 'stage', scene = DC.scenes[view.name];
+  mat.begin(onStage ? view.s * view.dpr : c.getTransform().a, onStage && scene && scene.metres ? 0.001 : 1);
+}
+const colour = (name, o) => ({ ...o, color: o.tint || pal[name] || pal.steel });
+
+// Other files hold on to DC.paint, so change what is in it and never replace it.
+Object.assign(DC.paint, {
+  rect(c, name, x, y, w, h, o = {}) { ready(c); mat.rect(c, ALIAS[name] || name, x, y, w, h, colour(name, o)); },
+  path(c, name, path, bounds, o = {}) { ready(c); mat.path(c, ALIAS[name] || name, path, bounds, colour(name, o)); },
+  shadow(c, x, y, w, h, o = {}) { ready(c); mat.shadow(c, x, y, w, h, o); },
+  cable(c, trace, width, tint, o) { ready(c); mat.cable(c, trace, width, tint, o); },
+});
+
+/* The light in a scene. Replace DC.light to change it, for a blackout say:
+   return { ambient: [r, g, b], lights: [{ x, y, radius, color, power, glow }] } in the scene's own units. */
+DC.light = (name) => {
+  const ambient = DC.night() ? [228, 234, 242] : [222, 229, 232], color = [255, 250, 240];
+  if (name === 'rack') return { ambient, lights: [{ x: DC.W / 2, y: -500, radius: 2600, color, power: 1 }] };
+  if (name === 'room') { const { w, h } = DC.ROOM; return { ambient, lights: [0.25, 0.75].map((k) => ({ x: w * k, y: h / 2, radius: Math.max(w, h) * 0.6, color, power: 0.9 })) }; }
+  return null;
+};
+const shine = (name) => (c, v) => {
+  const l = DC.light(name);
+  if (!l) return;
+  ready(c);
+  mat.light(c, { x: v.x, y: v.y, w: v.w / v.s, h: v.h / v.s }, l.lights, l);
+};
+for (const name of ['room', 'rack']) DC.addLayer(name, shine(name));
+
+const NAMES = ['textures', 'shading', 'roughness'];
+const sync = () => {
+  const now = mat.settings;
+  if (NAMES.every((n) => now[n] === !!DC.settings[n])) return;
+  mat.set(Object.fromEntries(NAMES.map((n) => [n, DC.settings[n]])));
+  warm();
+};
+const warm = () => mat.warm(['steel', 'powdercoat', 'plastic', 'rubber', 'glass', 'brass', 'floor', 'plaster']);
+DC.on('settings', sync);
+DC.on('ready', () => {
+  sync();
+  warm();
+  DC.addSetting({ name: 'textures', label: 'Textures', about: 'Brushed metal, painted steel, moulded plastic' });
+  DC.addSetting({ name: 'roughness', label: 'Roughness', about: 'Fine grain that catches the light, and matt or shiny surfaces' });
+});
+})(typeof window !== 'undefined' ? window : globalThis);

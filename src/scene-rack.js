@@ -46,17 +46,17 @@
     const n = DC.hash(+cable.id.slice(1)), right = a.x + b.x > W ? 1 : cable.type === 'power' ? 0 : 1, cx = right ? W + 14 + n * 38 : -14 - n * 38, drop = (p) => (p.x < -50 || p.x > W + 50 ? p.y : (Math.floor(p.y / U) + 1) * U - 3 + n * 2), ya = drop(a), yb = drop(b), r = 9;
     c.beginPath(); c.moveTo(a.x, a.y); if (ya !== a.y) c.arcTo(a.x, ya, cx, ya, Math.min(r, Math.abs(ya - a.y))); c.arcTo(cx, ya, cx, yb, Math.min(r, Math.abs(yb - ya) / 2)); c.arcTo(cx, yb, b.x, yb, Math.min(r, Math.abs(yb - ya) / 2)); if (yb !== b.y) c.arcTo(b.x, yb, b.x, b.y, Math.min(r, Math.abs(yb - b.y))); c.lineTo(b.x, b.y);
   }
-  const jacket = (c, d, colour) => { c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(5,24,30,.34)'; c.lineWidth = d + 1.8; c.stroke(); c.strokeStyle = colour; c.lineWidth = d; c.stroke(); if (DC.settings.shading && d * view.s > 2) { c.save(); c.translate(-d * 0.12, -d * 0.18); c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = d * 0.26; c.stroke(); c.restore(); } };
+  const jacket = (c, d, colour, trace) => { trace(c); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(5,24,30,.34)'; c.lineWidth = d + 1.8; c.stroke(); P.cable(c, trace, d, colour); };
   const visible = () => DC.state.cables.filter((k) => DC.owner(k.a) && DC.owner(k.b) && (portAt(k.a) || portAt(k.b)));
   function drawCables(c) {
     const list = visible(), sel = DC.selected, dim = sel && DC.device(sel) && DC.device(sel).rack === rackId && DC.device(sel).kind !== 'strip' ? sel + ':' : null;
     for (const k of list) {
       const a = portAt(k.a) || EXIT, b = portAt(k.b) || EXIT, colour = colourOf(k), d = DC.CABLE[k.type].d; c.save(); if (dim && !k.a.startsWith(dim) && !k.b.startsWith(dim)) c.globalAlpha = 0.28;
       for (const ref of [k.a, k.b]) { const at = portAt(ref); if (!at) continue; const p = DC.port(ref), s = DC.PORT[p.type]; c.save(); c.translate(at.x - s.w / 2, at.y - s.h / 2); DC.art.plug(c, p, colour); c.restore(); }
-      if (sel === k.id) { path(c, k, a, b); c.strokeStyle = pal.ink; c.lineWidth = d + 6; c.lineCap = 'round'; c.stroke(); } path(c, k, a, b); jacket(c, d, colour); c.restore();
+      if (sel === k.id) { path(c, k, a, b); c.strokeStyle = pal.ink; c.lineWidth = d + 6; c.lineCap = 'round'; c.stroke(); } jacket(c, d, colour, (q) => path(q, k, a, b)); c.restore();
     }
-    for (const f of falling) { c.save(); c.globalAlpha = Math.min(1, f.life * 2); f.rope.path(c); jacket(c, f.d, f.colour); c.restore(); }
-    if (drag && drag.rope) { const colour = drag.to ? DC.wireColour({ type: DC.cableFor(DC.port(drag.from).type, DC.port(drag.to).type), a: drag.from, b: drag.to }) : pal.violet; drag.rope.path(c); jacket(c, drag.d, colour); }
+    for (const f of falling) { c.save(); c.globalAlpha = Math.min(1, f.life * 2); jacket(c, f.d, f.colour, (q) => f.rope.path(q)); c.restore(); }
+    if (drag && drag.rope) { const colour = drag.to ? DC.wireColour({ type: DC.cableFor(DC.port(drag.from).type, DC.port(drag.to).type), a: drag.from, b: drag.to }) : pal.violet; jacket(c, drag.d, colour, (q) => drag.rope.path(q)); }
   }
   function path(c, k, a, b) { if (k.tidy) tidyPath(c, k, a, b); else { if (!ropes[k.id]) ropes[k.id] = new DC.Rope(a.x, a.y, b.x, b.y, 1.08, k.type === 'power' ? 60 : 44); ropes[k.id].path(c); } }
 
@@ -79,7 +79,7 @@
     if (d.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(o.x - 3 / view.s, o.y - 3 / view.s, (k.w || W) + 6 / view.s, (k.h || k.u * U) + 6 / view.s, 5 / view.s); c.stroke(); }
   }
   scene.draw = (c) => {
-    const f = floor(); c.fillStyle = pal.floor; c.fillRect(-9000, f, 20000, 6000); c.fillStyle = pal.line; c.fillRect(-9000, f, 20000, 3);
+    const f = floor(); P.rect(c, 'floor', -9000, f, 20000, 6000); c.fillStyle = pal.line; c.fillRect(-9000, f, 20000, 3);
     c.save(); const turn = Math.max(0.03, Math.abs(flip.x)); if (turn < 0.999) { c.translate(W / 2, 0); c.scale(turn, 1); c.translate(-W / 2, 0); }
     drawFrame(c); for (const d of here()) if (!(DC.kind(d).vertical && face === 'front') && !(drag && drag.box && drag.id === d.id)) drawDevice(c, d);
     if (face === 'rear') { drawCables(c); drawHints(c); } c.restore();

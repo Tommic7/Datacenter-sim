@@ -1,6 +1,5 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { MATERIALS, bakeTile, createMaterials, fbm, cells, highlight, mipFor, noise, sheen, shadeStops } from './materials.js';
+const test = require('node:test'), assert = require('node:assert/strict');
+const { MATERIALS, bakeTile, createMaterials, fbm, cells, highlight, mipFor, noise, sheen, shadeStops } = require('../src/materials.js');
 
 // A stand-in canvas that records every fill.
 function fakeCanvas(w = 1, h = 1) {
@@ -16,7 +15,7 @@ function fakeCanvas(w = 1, h = 1) {
     createLinearGradient: () => ({ kind: 'gradient', stops: [], addColorStop(t, c) { this.stops.push([t, c]); } }),
     createRadialGradient: () => ({ addColorStop() {} }),
   };
-  for (const n of ['putImageData', 'translate', 'save', 'restore', 'beginPath', 'roundRect']) ctx[n] = () => {};
+  for (const n of ['putImageData', 'translate', 'save', 'restore', 'beginPath', 'rect', 'roundRect']) ctx[n] = () => {};
   return { width: w, height: h, getContext: () => ctx };
 }
 const kinds = ctx => ctx.log.map(l => l[1].kind || l[1]);
