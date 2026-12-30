@@ -20,10 +20,12 @@ const NET = (() => {
 
   /* ---------- world ----------
      nodes  { id, kind: switch|router|host|ap|patch, name, up, vlan: the network its ports start in, wan: a router that is itself the outside line,
+              cut: the line in the street is broken, street: the id of a patch's own way to the internet,
               down: () => what to do about it when it is not running }
      links  { id, a: 'node:port', b, out, bad, dark: a sentence when no light gets through }
-     ifaces { id, node, name, ports: [refs] } and, for Wi-Fi devices, air: { ap, snr, rate } or null
+     ifaces { id, node, name, ports: [refs], vlan: the network its switch ports follow } and, for Wi-Fi devices, air: { ap, snr, rate } or null
      cfg    { nets: [{ id, name, ip, prefix, dhcp }], port: { ref: vlan|'trunk' }, host: { iface: { mode, ip, prefix, gw } }, guard: false turns loop protection off }
+     leases { iface: address handed out earlier }, kept for a device while it is away. The result is in leases
      label  optional (ref) => what a port is called */
   const INTERNET = 'internet';
   function build(w) {
@@ -33,7 +35,7 @@ const NET = (() => {
     const net = (id) => w.cfg.nets.find((v) => v.id === id), router = w.nodes.find((n) => n.id === w.router) || w.nodes.find((n) => n.kind === 'router' && n.up) || w.nodes.find((n) => n.kind === 'router');
     const bridge = (n) => n && (n.kind === 'switch' || n.kind === 'router');
     const live = (l) => l && !l.out && !l.dark && [l.a, l.b].every((r) => { const n = nOf(r); return n && n.up; });
-    function auto(ref) { const p = peer(ref), q = p && nOf(p); if (bridge(q)) return 'trunk'; if (q && q.kind === 'ap') return q.vlan || 30; return nOf(ref).vlan || 10; }
+    function auto(ref) { const p = peer(ref), q = p && nOf(p); if (bridge(q)) return 'trunk'; if (q && q.kind === 'ap') return q.vlan || 30; const i = p && ifOn.get(p); if (i && i.vlan) return i.vlan; return nOf(ref).vlan || 10; }
     const mode = (ref) => { const n = nOf(ref); if (!bridge(n)) return 'plain'; return w.cfg.port[ref] || auto(ref); };
     /* Send one frame out of a port. Returns the VLAN it is in on the far side, or null if it is dropped. */
     function cross(ref, vlan) {
@@ -82,17 +84,18 @@ const NET = (() => {
     }
     const cache = new Map(), reach = (s) => { const k = s.iface ? s.iface.id : s.node + '|' + s.vlan; if (!cache.has(k)) cache.set(k, flood(s)); return cache.get(k); };
     const walk = (seen, key) => { const out = []; for (let k = key; k; k = seen.get(k).prev) out.unshift({ node: seen.get(k).node, link: seen.get(k).link }); return out; };
-    const wan = () => { if (!router || !router.up) return null; if (router.wan) return { node: router.id }; for (const r of portsOf.get(router.id) || []) { const p = nOf(peer(r)); if (p && p.kind === 'patch' && live(at.get(r))) return { link: at.get(r).id, node: p.id }; } return null; };
+    const wan = () => { if (!router || !router.up) return null; if (router.wan) return router.cut ? null : { node: router.id, out: 'wan' }; for (const r of portsOf.get(router.id) || []) { const p = nOf(peer(r)); if (p && p.kind === 'patch' && !p.cut && live(at.get(r))) return { link: at.get(r).id, node: p.id, out: p.street || 'wan' }; } return null; };
 
     /* ---------- addresses ---------- */
     const addr = new Map(), servedBy = (i) => { if (!router || !router.up) return null; const s = reach({ iface: i }); return w.cfg.nets.find((v) => s.has(router.id + '|' + v.id)) || null; };
     const taken = new Set(); const conf = (i) => w.cfg.host[i.id] || { mode: i.dhcp ? 'dhcp' : 'none' };
     for (const v of w.cfg.nets) taken.add(parse(v.ip));
     for (const i of w.ifaces) { const h = conf(i); if (h.mode === 'static') { addr.set(i.id, { ip: h.ip, prefix: h.prefix, gw: h.gw, from: 'static' }); taken.add(parse(h.ip)); } else if (h.mode === 'none') addr.set(i.id, { from: 'none' }); }
+    const leases = {}, kept = new Map(); for (const i of w.ifaces) { const n = conf(i).mode === 'dhcp' && parse((w.leases || {})[i.id]); if (n && !kept.has(n)) { kept.set(n, i.id); leases[i.id] = fmt(n); } }
     for (const i of w.ifaces) {
       if (conf(i).mode !== 'dhcp') continue; const v = servedBy(i); let ip = null;
-      if (v && v.dhcp) { const base = netOf(parse(v.ip), v.prefix), size = 2 ** (32 - v.prefix); for (let o = size > 200 ? 100 : 2; o < size - 1; o++) if (!taken.has(base + o)) { ip = base + o; break; } }
-      if (ip != null) { taken.add(ip); addr.set(i.id, { ip: fmt(ip), prefix: v.prefix, gw: v.ip, from: 'dhcp', net: v.id }); }
+      if (v && v.dhcp) { const base = netOf(parse(v.ip), v.prefix), size = 2 ** (32 - v.prefix); const old = parse(leases[i.id]), free = (n) => !taken.has(n) && (!kept.has(n) || kept.get(n) === i.id); if (old && inNet(old, base, v.prefix) && old > base + 1 && old < base + size - 1 && !taken.has(old)) ip = old; for (const ok of [free, (n) => !taken.has(n)]) for (let o = size > 200 ? 100 : 2; ip == null && o < size - 1; o++) if (ok(base + o)) ip = base + o; }
+      if (ip != null) { taken.add(ip); if (kept.has(ip) && kept.get(ip) !== i.id) delete leases[kept.get(ip)]; leases[i.id] = fmt(ip); addr.set(i.id, { ip: fmt(ip), prefix: v.prefix, gw: v.ip, from: 'dhcp', net: v.id }); }
       else { let h = 7; for (const ch of i.id) h = (h * 31 + ch.charCodeAt(0)) % 64000; addr.set(i.id, { ip: `169.254.${1 + (h >> 8)}.${1 + h % 250}`, prefix: 16, gw: '', from: 'self', why: !v ? 'cut' : v.dhcp ? 'full' : 'off', net: v && v.id }); }
     }
     const iface = (id) => w.ifaces.find((i) => i.id === id);
@@ -173,7 +176,7 @@ const NET = (() => {
     }
     function route(dst, dstIp, target) { // from the router onwards
       const start = [{ node: router.id }];
-      if (target === INTERNET) { const x = wan(); if (x) return { ok: 1, path: [...start, ...(x.link ? [{ node: x.node, link: x.link }] : []), { node: INTERNET, link: 'wan' }] }; const l = (portsOf.get(router.id) || []).filter((r) => (nOf(peer(r)) || {}).kind === 'patch').map((r) => at.get(r)).find((q) => q.dark); if (l) return { why: dim(l), path: start }; return { why: why('nowan', `${router.name} has no line to the outside.`, 'Run a fibre from the router to the carrier panel.', { node: router.id }), path: start }; }
+      if (target === INTERNET) { const x = wan(); if (x) return { ok: 1, path: [...start, ...(x.link ? [{ node: x.node, link: x.link }] : []), { node: INTERNET, link: x.out }] }; if (router.cut || (portsOf.get(router.id) || []).some((r) => (nOf(peer(r)) || {}).cut && live(at.get(r)))) return { why: why('linecut', 'The line in the street is cut, so nothing gets in or out.', router.spare ? 'Connect the router to your second outside line too.' : 'The carrier is mending it. A second outside line would have taken over.', { node: router.id }), path: start }; const l = (portsOf.get(router.id) || []).filter((r) => (nOf(peer(r)) || {}).kind === 'patch').map((r) => at.get(r)).find((q) => q.dark); if (l) return { why: dim(l), path: start }; return { why: why('nowan', `${router.name} has no line to the outside.`, 'Run a fibre from the router to the carrier panel.', { node: router.id }), path: start }; }
       if (w.cfg.nets.some((n) => parse(n.ip) === dst)) return { ok: 1, path: start };
       const n = [...w.cfg.nets].sort((p, q) => q.prefix - p.prefix).find((x) => inNet(dst, parse(x.ip), x.prefix));
       if (!n) return { why: why('nonet', `${router.name} doesn’t know any network that contains ${dstIp}.`, target ? `Give ${nm(target)} an address inside one of your networks.` : 'Check the address.', target ? { iface: target.id } : {}), path: start };
@@ -185,7 +188,7 @@ const NET = (() => {
     }
     /* One hop: delay in ms, chance a frame survives, and speed in Mb/s. keep is 0 when the hop is down. */
     function hop(link) {
-      if (link === 'wan') return { ms: 9, keep: wan() ? 1 : 0, mbps: 10000 };
+      if (String(link).startsWith('wan')) { const x = wan(); return { ms: 9, keep: x && x.out === link ? 1 : 0, mbps: 10000 }; }
       if (String(link).startsWith('air:')) { const i = iface(link.slice(4)), a = i && i.air, ap = a && node.get(a.ap); return a && ap && ap.up ? { ms: 1.5 + 60 / Math.max(6, a.rate), keep: a.snr < 6 ? .6 : a.snr < 12 ? .9 : 1, mbps: a.rate } : { ms: 0, keep: 0, mbps: 0 }; }
       const l = w.links.find((x) => x.id === link); return { ms: .06, keep: !live(l) ? 0 : storm.links.has(link) ? .02 : l.bad ? .82 : 1, mbps: (l && l.mbps) || 1000 };
     }
@@ -239,7 +242,7 @@ const NET = (() => {
       if (bad && stops.length) stops[stops.length - 1].why = bad; return stops;
     }
     const vlanLinks = (l) => { const a = mode(l.a), b = mode(l.b); return a === 'trunk' || b === 'trunk' ? 'trunk' : typeof a === 'number' ? a : typeof b === 'number' ? b : null; };
-    return { node, router, addr, ping, hop, mode, auto, vlanOf, vlanLinks, wiring, live, peer, linkAt: (r) => at.get(r), portsOf: (id) => portsOf.get(id) || [], wan, iface, net, storm, rings, standby, tell };
+    return { node, router, addr, ping, hop, mode, auto, vlanOf, vlanLinks, wiring, live, peer, linkAt: (r) => at.get(r), portsOf: (id) => portsOf.get(id) || [], wan, iface, net, storm, rings, standby, tell, leases };
   }
   return { parse, fmt, mask, netOf, castOf, inNet, cidr, badHost, build, INTERNET };
 })();

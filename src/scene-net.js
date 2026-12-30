@@ -11,8 +11,13 @@
   const vents = (c, x, y, w, h) => { c.fillStyle = pal.hole; c.beginPath(); for (let a = x; a < x + w - 3; a += 6.5) c.roundRect(a, y, 3.4, h, 1.7); c.fill(); };
   art.router = {
     front(c) { chassis(c, '#2b444c'); vents(c, 28, 10, 150, 24); vents(c, 316, 10, 140, 24); P.rect(c, 'glass', 196, 8, 104, 28, { radius: 3, tint: '#0c1f25', raise: -1 }); },
-    rear(c, k) { chassis(c, '#2b444c'); P.rect(c, 'plastic', 181, 8, 25, 28, { radius: 2, tint: pal.carrier }); P.rect(c, 'plastic', 227, 8, 86, 28, { radius: 2, tint: '#1c3138' }); vents(c, 408, 10, 46, 24); ports(c, k); },
+    rear(c, k) { chassis(c, '#2b444c'); P.rect(c, 'plastic', 181, 8, 43, 28, { radius: 2, tint: pal.carrier }); P.rect(c, 'plastic', 227, 8, 86, 28, { radius: 2, tint: '#1c3138' }); vents(c, 408, 10, 46, 24); ports(c, k); },
     lights(c, d, face, t) { const on = DC.running(d); if (face === 'front') { DC.text(c, on ? (DC.online(d) ? 'ROUTING' : 'NO LINE') : '', 248, 22.5, 13, { align: 'center', weight: 700, fill: DC.online(d) ? '#9df3cf' : '#ffb27a' }); } else { art.lamp(c, 72, 22, 1.6, on ? pal.live : pal.off); art.links(c, d, t, on); } },
+  };
+  art.line2 = {
+    front(c) { chassis(c, '#3f5a63'); P.rect(c, 'plastic', 28, 12, 120, 20, { radius: 2, tint: pal.carrier }); DC.text(c, 'Second line', 88, 22.8, 13, { align: 'center', weight: 700, fill: '#14343c' }); vents(c, 170, 14, 280, 16); },
+    rear(c, k) { chassis(c, '#3f5a63'); P.rect(c, 'enamel', 150, 11, 290, 23, { radius: 2, tint: '#f4f7f6' }); DC.text(c, 'Second company, lines 1 and 2', 295, 23, 12, { align: 'center', fill: '#14343c', weight: 600 }); ports(c, k); },
+    lights(c, d, face, t) { if (face === 'rear') art.links(c, d, t, DC.online(d)); },
   };
   art.poe = {
     front(c) { chassis(c, pal.steelDark); P.rect(c, 'plastic', 28, 6, 26, U - 12, { radius: 2, tint: '#e0a928' }); vents(c, 66, 10, 385, 24); },
@@ -31,7 +36,7 @@
   N.icon = (c, kind, x, y, size) => { c.save(); c.translate(x, y); c.scale(size, size); (ICON[kind] || ICON.phone)(c); c.restore(); };
   N.puck = puck;
   const COL = { 10: '#4d7fc0', 20: '#2f9d74', 30: '#d99a1c', 40: '#a5307d', 50: '#d2650f', 60: '#7a62c9', 70: '#15899c', 80: '#8a6b3d', 90: '#c4476a' };
-  N.colour = (v) => (v === 'trunk' ? pal.ink : COL[v] || pal.soft);
+  N.colour = (v) => (v === 'trunk' ? pal.ink : COL[v] || (v ? `hsl(${Math.round(v * 13.75) % 360} 48% 44%)` : pal.soft));
   const WAVE = { 5: [58, 116, 214], 2: [214, 140, 12], x: [205, 62, 24] };
 
   const S = N.scene = { label: 'Network', icon: 'M12 3v6M6 15v-3h12v3M12 9v3M9.5 3h5v4h-5zM3.5 15h5v5h-5zM15.5 15h5v5h-5z', mode: 'map', zoom: { min: 0.6, max: 7 } };
@@ -43,6 +48,7 @@
     const top = DC.state.devices.find((d) => d.rack && d.kind === 'carrier'), root = top ? top.id : n.router && n.router.id;
     const link = (id) => n.portsOf(id).map((r) => ({ l: n.linkAt(r), o: n.peer(r).split(':')[0] })).sort((a, b) => (n.live(b.l) ? 1 : 0) - (n.live(a.l) ? 1 : 0));
     const spread = (start) => { const todo = [start]; done.add(start); while (todo.length) { const id = todo.shift(), mine = []; kids.set(id, mine); for (const { l, o } of link(id)) { if (!n.node.has(o)) continue; if (done.has(o)) { extra.push(l); continue; } done.add(o); mine.push({ id: o, link: l.id }); todo.push(o); } if (n.node.get(id).kind === 'ap') for (const c of N.cfg.clients) { const a = N.air(c.id); if (a && a.ap === id && !done.has(c.id)) { done.add(c.id); mine.push({ id: c.id, link: 'air:' + c.id }); kids.set(c.id, []); } } } };
+    const second = root ? DC.state.devices.filter((d) => d.rack && d.kind === 'line2' && d.id !== root && n.node.has(d.id)).map((d) => d.id) : []; for (const id of second) { done.add(id); kids.set(id, []); }
     if (root) spread(root);
     const loose = []; for (const x of [...n.node.values()].sort((a, b) => link(b.id).length - link(a.id).length)) if (!done.has(x.id)) { spread(x.id); loose.push(x.id); }
     /* children without children sit in a grid, the others get their own column (or, on a phone, their own rows) */
@@ -58,7 +64,9 @@
       for (const k of s.sub) { if (phone) { set(k.id, k.s, x + (s.w - k.s.w) / 2, at); at += k.s.h; } else { set(k.id, k.s, at, y1); at += k.s.w + GX; } }
       [...s.leaf, ...s.sub].forEach((k, i) => edges.set(k.link, { id: k.link, a: id, b: k.id, i, of: s.ch.length, first: Math.abs(nodes.get(k.id).y - y1) < 1, gut: phone && s.sub.some((q) => q.id === k.id) ? x - 16 - i * 5 : null }));
     };
-    let bottom = 0, wide = BW; const row = phone ? BW * 2 + GX : (BW + GX) * Math.min(4, loose.length) - GX; if (root) { const s = size(root); set(root, s, Math.max(0, (loose.length ? row - s.w : 0) / 2), BH + GY); wide = Math.max(s.w, row); bottom = BH + GY + s.h; const r = nodes.get(root); put('internet', r.x, 0); if (n.wan() || top) edges.set('wan', { id: 'wan', a: 'internet', b: root, i: 0, of: 1, first: true }); }
+    let bottom = 0, wide = BW; const row = phone ? BW * 2 + GX : (BW + GX) * Math.min(4, loose.length) - GX; if (root) { const s = size(root); set(root, s, Math.max(0, (loose.length ? row - s.w : 0) / 2), BH + GY); wide = Math.max(s.w, row); bottom = BH + GY + s.h; const r = nodes.get(root); put('internet', r.x, 0); if (n.wan() || top) edges.set('wan', { id: 'wan', a: 'internet', b: root, i: 0, of: 1 + second.length, first: true });
+      second.forEach((id, k) => { put(id, r.x + (k + 1 - second.length / 2) * (BW + GX), r.y); edges.set('wan:' + id, { id: 'wan:' + id, a: 'internet', b: id, i: k + 1, of: 1 + second.length, first: true }); }); r.x -= second.length / 2 * (BW + GX);
+      for (const l of extra) { const line = second.find((id) => [l.a, l.b].some((x) => x.startsWith(id + ':'))); if (!line) continue; const to = (l.a.startsWith(line + ':') ? l.b : l.a).split(':')[0], q = nodes.get(to); if (!q || Math.abs(q.y - r.y - BH - GY) > 1) continue; edges.set(l.id, { id: l.id, a: line, b: to, i: 0, of: 1, first: true, bo: 14 }); for (const e of edges.values()) if (e.a === root && e.b === to) e.bo = -14; } }
     if (loose.length) { const y0 = bottom + 34; let x = 0, y = y0, hi = 0; const max = phone ? BW * 2 + GX : Math.max(wide, (BW + GX) * 4 - GX); for (const id of loose) { const s = size(id); if (x && x + s.w > max + 1) { x = 0; y += hi; hi = 0; } set(id, s, x, y); x += s.w + GX; hi = Math.max(hi, s.h); } map.apart = { y: y0 - 26, n: loose.length }; } else map.apart = null;
     for (const l of extra) if (!edges.has(l.id)) edges.set(l.id, { id: l.id, a: l.a.split(':')[0], b: l.b.split(':')[0], extra: 1 });
     for (const e of edges.values()) e.pts = route(e, nodes);
@@ -67,7 +75,7 @@
   }
   function route(e, nodes) { // right angles: down from the parent, along a lane, into the child
     const a = nodes.get(e.a), b = nodes.get(e.b); if (!a || !b) return []; if (e.extra && (view.phone || Math.abs(a.x - b.x) < BW)) { const x = Math.max(...[...nodes.values()].filter((q) => q.y > Math.min(a.y, b.y) - BH && q.y < Math.max(a.y, b.y) + BH).map((q) => q.x + BW)) + 11, ya = a.y + BH / 2 + 8, yb = b.y + BH / 2 - 8; return [[a.x + BW, ya], [x, ya], [x, yb], [b.x + BW, yb]]; } if (e.extra) { const y = Math.min(a.y, b.y) - 14; return [[a.x + a.w - 24, a.y], [a.x + a.w - 24, y], [b.x + b.w - 24, y], [b.x + b.w - 24, b.y]]; }
-    const off = (e.i - (e.of - 1) / 2) * Math.min(9, 100 / e.of), sx = a.x + a.w / 2 + off, sy = a.y + a.h, bx = b.x + b.w / 2, lane = sy + 9 + ((bx < sx ? e.i : e.of - 1 - e.i) % 6) * 5;
+    const off = (e.i - (e.of - 1) / 2) * Math.min(9, 100 / e.of), sx = a.x + a.w / 2 + off, sy = a.y + a.h, bx = b.x + b.w / 2 + (e.bo || 0), lane = sy + 9 + ((bx < sx ? e.i : e.of - 1 - e.i) % 6) * 5;
     if (Math.abs(bx - sx) < 1.5) return [[bx, sy], [bx, b.y]]; if (e.first) return [[sx, sy], [sx, lane], [bx, lane], [bx, b.y]];
     const gx = e.gut != null ? e.gut : b.x - 6 - (e.i % 4) * 4; return [[sx, sy], [sx, lane], [gx, lane], [gx, b.y + b.h / 2], [b.x, b.y + b.h / 2]];
   }
@@ -123,35 +131,35 @@
     if (probe && !probe.over) { const a = probe.path[probe.leg], b = probe.path[probe.leg + 1], p = b && between(a.node, b.node, b.link, probe.k); if (p) { c.globalAlpha = 0.3; dot(p, 13, pal.violet); c.globalAlpha = 1; dot(p, 6.5, pal.violet); } }
   }
   function drawStop(c, u) { // where a failed test got stuck
-    const dot = disc(c, u);
-    const end = probe && probe.over && !probe.r.ok && probe.r.path && probe.r.path[probe.r.path.length - 1]; if (end) { const q = S.mode === 'radio' ? N.place(end.node) : map.nodes.get(end.node); if (q) { const x = S.mode === 'radio' ? q.x : q.x + BW - 4, y = S.mode === 'radio' ? q.y - 0.32 : q.y + 4, r = 11 * u; dot({ x, y }, 11, pal.feedB); c.strokeStyle = '#fff'; c.lineWidth = 2.6 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - r * 0.4, y - r * 0.4); c.lineTo(x + r * 0.4, y + r * 0.4); c.moveTo(x + r * 0.4, y - r * 0.4); c.lineTo(x - r * 0.4, y + r * 0.4); c.stroke(); } }
+    const end = probe && probe.over && !probe.r.ok && probe.r.path && probe.r.path[probe.r.path.length - 1]; if (end) { const q = S.mode === 'radio' ? N.place(end.node) : map.nodes.get(end.node); if (q) { const x = S.mode === 'radio' ? q.x : q.x + BW - 4, y = S.mode === 'radio' ? q.y - 0.32 : q.y + 4; cross(c, x, y, u); } }
   }
+  const cross = (c, x, y, u) => { const r = 11 * u; disc(c, u)({ x, y }, 11, pal.feedB); c.strokeStyle = '#fff'; c.lineWidth = 2.6 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - r * 0.4, y - r * 0.4); c.lineTo(x + r * 0.4, y + r * 0.4); c.moveTo(x + r * 0.4, y - r * 0.4); c.lineTo(x - r * 0.4, y + r * 0.4); c.stroke(); };
   const lit = () => new Set(ride ? ride.stops.slice(1, ride.i + 1).map((p) => p.link) : probe && probe.r.path ? probe.r.path.map((p) => p.link).filter(Boolean) : []);
 
   function drawMap(c) {
-    const n = N.now(), on = lit(), sel = DC.selected;
-    if (map.apart) { c.strokeStyle = pal.line; c.lineWidth = 1.5; c.beginPath(); c.moveTo(map.box.x, map.apart.y); c.lineTo(map.box.x + map.box.w, map.apart.y); c.stroke(); DC.text(c, 'Not connected', map.box.x + 6, map.apart.y + 13, 12.5, { fill: pal.soft, weight: 600 }); }
+    const n = N.now(), on = lit(), sel = DC.selected, way = n.wan();
+    const cuts = []; if (map.apart) { c.strokeStyle = pal.line; c.lineWidth = 1.5; c.beginPath(); c.moveTo(map.box.x, map.apart.y); c.lineTo(map.box.x + map.box.w, map.apart.y); c.stroke(); DC.text(c, 'Not connected', map.box.x + 6, map.apart.y + 13, 12.5, { fill: pal.soft, weight: 600 }); }
     for (const e of [...map.edges.values()].sort((a, b) => on.has(a.id) - on.has(b.id))) {
-      if (!e.pts.length) continue; const l = DC.cable(e.id), real = l && n.linkAt(l.a), up = e.id === 'wan' ? !!n.node.get(e.b) : String(e.id).startsWith('air:') ? true : real && n.live(real), v = real ? n.vlanLinks(real) : null, air = String(e.id).startsWith('air:'), line = e.id === 'wan' || (l && [l.a, l.b].some((r) => DC.owner(r).kind === 'carrier'));
-      const idle = l && n.standby(e.id), col = !up ? pal.feedB : idle ? pal.steel : line ? pal.carrier : air ? N.colour(n.vlanOf(n.iface(e.id.slice(4)))) : N.colour(v), w = idle ? 3 : v === 'trunk' || line ? 5.5 : 3.2; c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      if (!e.pts.length) continue; const l = DC.cable(e.id), real = l && n.linkAt(l.a), street = /^wan/.test(e.id), up = street ? !!n.node.get(e.b) && !n.node.get(e.b).cut : String(e.id).startsWith('air:') ? true : real && n.live(real), v = real ? n.vlanLinks(real) : null, air = String(e.id).startsWith('air:'), line = street || (l && [l.a, l.b].some((r) => DC.kind(DC.owner(r)).source === 'network'));
+      const idle = (l && n.standby(e.id)) || (line && up && way && (street ? way.out !== e.id : way.link && way.link !== e.id && [l.a, l.b].some((r) => r.startsWith(n.router.id + ':')))), col = !up ? pal.feedB : idle ? pal.steel : line ? pal.carrier : air ? N.colour(n.vlanOf(n.iface(e.id.slice(4)))) : N.colour(v), w = idle ? 3 : v === 'trunk' || line ? 5.5 : 3.2; c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
       if (sel === e.id || on.has(e.id)) { trace(c, e.pts); c.strokeStyle = on.has(e.id) && probe && !probe.r.ok ? pal.feedB : pal.violet; c.globalAlpha = 0.28; c.lineWidth = w + 9; c.stroke(); c.globalAlpha = 1; }
-      trace(c, e.pts); if (!up || idle) c.setLineDash([7, 7]); else if (air) c.setLineDash([1, 7]); c.strokeStyle = col; c.lineWidth = air ? 4 : w; c.stroke(); if (v === 'trunk' && up && !line && !idle) { trace(c, e.pts); c.strokeStyle = pal.ground; c.lineWidth = 1.6; c.stroke(); } c.restore();
+      trace(c, e.pts); if (!up || idle) c.setLineDash([7, 7]); else if (air) c.setLineDash([1, 7]); c.strokeStyle = col; c.lineWidth = air ? 4 : w; c.stroke(); if (v === 'trunk' && up && !line && !idle) { trace(c, e.pts); c.strokeStyle = pal.ground; c.lineWidth = 1.6; c.stroke(); } c.restore(); if (street && !up) cuts.push(along(e.pts, 0.5));
     }
-    drawPackets(c, 1); drawStorm(c, n);
+    drawPackets(c, 1); drawStorm(c, n); for (const p of cuts) cross(c, p.x, p.y, 1);
     for (const q of map.nodes.values()) { c.save(); c.translate(q.sx.x, q.sy.x); drawNode(c, q, n); c.restore(); }
     drawStop(c, 1); drawRide(c);
     if (S.line) { const a = map.nodes.get(S.line.from), hit = S.line.to && map.nodes.get(S.line.to); c.strokeStyle = pal.violet; c.lineWidth = 3; c.setLineDash([2, 7]); c.lineCap = 'round'; c.beginPath(); c.moveTo(a.x + BW / 2, a.y + BH / 2); c.lineTo(hit ? hit.x + BW / 2 : S.line.x, hit ? hit.y + BH / 2 : S.line.y); c.stroke(); c.setLineDash([]); if (hit) { c.beginPath(); c.roundRect(hit.x - 4, hit.y - 4, BW + 8, BH + 8, 14); c.stroke(); } }
   }
-  const health = (id, n) => { const x = n.node.get(id); if (id === 'internet') return n.wan() ? 1 : 0; if (x.kind === 'host' || x.kind === 'client') return (N.ping(id) || {}).ok ? 1 : 0; const d = DC.device(id); return x.up ? (DC.online(d) ? 1 : 0.5) : 0; };
+  const health = (id, n) => { const x = n.node.get(id); if (id === 'internet') return n.wan() ? 1 : 0; if (x.kind === 'host' || x.kind === 'client') return (N.ping(id) || {}).ok ? 1 : 0; const d = DC.device(id); return x.cut ? 0 : x.up ? (DC.online(d) ? 1 : 0.5) : 0; };
   const clip = (c, s, w) => { if (c.measureText(s).width <= w) return s; while (s.length > 2 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
   function drawNode(c, q, n) {
     const x = n.node.get(q.id), d = DC.device(q.id), net = q.id === 'internet'; if (!x && !net) return; P.shadow(c, 0, 0, BW, BH, { height: 5, radius: 11 }); c.fillStyle = pal.panel; c.beginPath(); c.roundRect(0, 0, BW, BH, 11); c.fill();
     if (DC.selected === q.id || (ride && ride.k === 1 && ride.stops[ride.i].node === q.id)) { c.strokeStyle = pal.violet; c.lineWidth = 3; c.beginPath(); c.roundRect(-1, -1, BW + 2, BH + 2, 12); c.stroke(); }
     const h = health(q.id, n), good = h === 1; let name = net ? 'Internet' : x.name, sub = '', left = 14;
-    if (net) { c.strokeStyle = pal.carrier; c.lineWidth = 2; const gx = BW - 26, gy = BH / 2; c.beginPath(); c.arc(gx, gy, 13, 0, 7); c.moveTo(gx - 13, gy); c.lineTo(gx + 13, gy); c.stroke(); c.beginPath(); c.ellipse(gx, gy, 5.5, 13, 0, 0, 7); c.stroke(); sub = good ? 'Line is up' : 'Nothing connected'; }
+    if (net) { c.strokeStyle = pal.carrier; c.lineWidth = 2; const gx = BW - 26, gy = BH / 2; c.beginPath(); c.arc(gx, gy, 13, 0, 7); c.moveTo(gx - 13, gy); c.lineTo(gx + 13, gy); c.stroke(); c.beginPath(); c.ellipse(gx, gy, 5.5, 13, 0, 0, 7); c.stroke(); sub = good ? 'Line is up' : N.cutOff() ? 'Line is cut' : 'Nothing connected'; }
     else if (x.kind === 'client') { const k = N.cfg.clients.find((o) => o.id === q.id); if (k) N.icon(c, k.kind, 24, BH / 2, 30); left = 44; const a = n.addr.get(q.id); sub = N.air(q.id) ? a.ip || 'No address' : 'No signal'; }
     else if (x.kind === 'ap') { N.puck(c, 23, BH / 2, 15, x.up); left = 44; const s = N.ap(q.id); sub = x.up ? `${s.band === 5 ? '5' : '2.4'} GHz, ch ${s.ch}` : 'No power'; }
-    else { const s = (BW - 20) / DC.W, k = DC.kind(d); c.save(); c.translate(10, 9); c.scale(s, s); c.beginPath(); c.rect(0, 0, DC.W, U); c.clip(); DC.drawMachine(c, d, 'front', { s: view.s * s, dpr: view.dpr, time: view.time }); c.restore(); if (x.kind === 'host') { const a = n.addr.get(q.id); sub = !x.up ? 'Off' : a && a.ip ? a.ip : 'No address'; } else sub = !x.up ? 'Off' : x.kind === 'router' ? (d.kind === 'carrier' ? 'Runs one simple network' : `Joins ${N.nets().length} networks`) : x.kind === 'patch' ? 'Line to the street' : `${n.portsOf(q.id).length} of ${k.ports.filter((p) => p.type !== 'c14').length} ports used`; }
+    else { const s = (BW - 20) / DC.W, k = DC.kind(d); c.save(); c.translate(10, 9); c.scale(s, s); c.beginPath(); c.rect(0, 0, DC.W, U); c.clip(); DC.drawMachine(c, d, 'front', { s: view.s * s, dpr: view.dpr, time: view.time }); c.restore(); if (x.kind === 'host') { const a = n.addr.get(q.id); sub = !x.up ? 'Off' : a && a.ip ? a.ip : 'No address'; } else sub = !x.up ? 'Off' : x.cut ? 'Line is cut' : x.kind === 'router' ? (d.kind === 'carrier' ? 'Runs one simple network' : `Joins ${N.nets().length} networks`) : x.kind === 'patch' ? (d.kind === 'line2' && (n.wan() || {}).node !== d.id ? (n.portsOf(d.id).length ? 'On standby' : 'Not connected') : 'Line to the street') : `${n.portsOf(q.id).length} of ${k.ports.filter((p) => p.type !== 'c14').length} ports used`; }
     const tall = d && x.kind !== 'ap', y1 = tall ? 34 : BH / 2 - 9, w = BW - left - (net ? 44 : 8); c.font = '600 13.5px "Familjen Grotesk", Arial, sans-serif'; DC.text(c, clip(c, name, w - 14), left + 13, y1, 13.5, { weight: 600 }); c.fillStyle = good ? '#1f9d6a' : h ? pal.warn : pal.feedB; c.beginPath(); c.arc(left + 4, y1, 4, 0, 7); c.fill(); if (!good) { c.fillStyle = pal.panel; c.fillRect(left + 1.6, y1 - 0.9, 4.8, 1.8); }
     c.font = '500 12px "Familjen Grotesk", Arial, sans-serif'; DC.text(c, clip(c, sub, w), left, y1 + 18, 12, { fill: pal.soft });
     const j = DC.traffic.jobs.find((o) => o.to === q.id); if (j) { c.fillStyle = pal.line; c.fillRect(left, BH - 6, w, 3); c.fillStyle = pal.violet; c.fillRect(left, BH - 6, w * DC.traffic.progress(j), 3); }

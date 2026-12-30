@@ -38,3 +38,28 @@ test('a second cable between switches is harmless with loop protection and flood
 test('the ring can be a practice fault, and pulling the cable counts as fixing it', () => {
   let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 200; i++) { full(); const { fault: f } = ok(N.breakIt(rnd)); if (f.kind !== 'loop') continue; ok(act.unplug(DC.cableAt(f.to.a).id)); for (let k = 0; k < 6; k++) DC.step(0.1); assert.equal(N.cfg.fault, null); return; } assert.fail('never came up');
 });
+/* ---------- customers' own networks, second cables and second lines ---------- */
+const pull = (d) => { d.on = false; DC.changed('power'); }, spin = (s) => { for (let i = 0; i < s * 10; i++) DC.step(0.1); };
+test('a machine gets a network of its own, and its port follows it to another switch', () => {
+  const { a, b, sw } = full(), v = ok(N.addNet('  Bakery ')).id; assert.ok(v > 30); assert.equal(N.cfg.nets.find((n) => n.id === v).name, 'Bakery'); ok(N.setLan(a.id, v)); assert.equal(N.link(a.id).vlan, v); assert.equal(N.link(b.id).vlan, 10); assert.ok(DC.online(a)); assert.match(N.now().addr.get(a.id).ip, new RegExp(`^10\\.0\\.${v}\\.`));
+  const c = DC.cableAt(a.id + ':eth1'), s2 = on('switch'); ok(act.unplug(c.id)); ok(act.connect(a.id + ':eth1', s2.id + ':p9')); assert.deepEqual(N.link(a.id), { vlan: v, switches: [s2.id] }); assert.ok(DC.online(a)); ok(N.dropNet(v)); assert.equal(N.link(a.id).vlan, 10); assert.ok(DC.online(a)); assert.ok(sw);
+});
+test('a fixed address and a hand-set port move along with the machine', () => { const { a } = full(), s = N.suggest(a.id), v = ok(N.addNet('School')).id; N.setHost(a.id, { mode: 'static', ...s }); N.setPort(DC.other(DC.cableAt(a.id + ':eth1'), a.id + ':eth1'), 20); assert.equal(why(a.id, 'internet'), 'vlan'); ok(N.setLan(a.id, v)); assert.ok(DC.online(a)); assert.equal(N.now().addr.get(a.id).from, 'static'); });
+test('twenty networks at most, no two with one name, and none without a router', () => {
+  full(); assert.equal(N.addNet('servers').ok, false); while (N.cfg.nets.length < 20) ok(N.addNet()); assert.match(N.addNet().why, /20 networks/); assert.equal(new Set(N.cfg.nets.map((n) => n.ip)).size, 20); N.dropNet(50); assert.equal(ok(N.addNet('Again')).id, 50); assert.equal(N.renameNet(50, 'Wi-Fi').ok, false); ok(N.renameNet(50, 'Clinic')); const { a } = base(); assert.match(N.setLan(a.id, 10).why, /router/);
+});
+test('the second cable goes to another switch, and a dead switch changes nothing, not even an address', () => {
+  const { a, b, sw } = full(), v = ok(N.addNet('Clinic')).id; ok(N.setLan(a.id, v)); assert.equal(N.link(a.id).switches[0], sw.id); const s2 = on('switch'); assert.equal(DC.owner(DC.findPort(a.id + ':eth2')).id, s2.id); ok(act.cableUp(a.id, { second: true })); assert.equal(act.cableUp(a.id, { second: true }).ok, false);
+  assert.deepEqual(N.link(a.id), { vlan: v, switches: [sw.id, s2.id] }); const ip = N.now().addr.get(a.id).ip, c = on('compute'), cip = N.now().addr.get(c.id).ip; if (DC.owner(DC.other(DC.cableAt(c.id + ':eth1'), c.id + ':eth1')) !== s2) { act.unplug(DC.cableAt(c.id + ':eth1').id); act.connect(c.id + ':eth1', s2.id + ':p7'); }
+  for (const dead of [sw, s2]) { pull(dead); assert.ok(DC.online(a), dead.name); assert.equal(N.now().addr.get(a.id).ip, ip); assert.equal(N.link(a.id).switches.length, 1); if (dead === sw) { assert.equal(DC.online(b), false); assert.ok(DC.online(c)); assert.equal(N.now().addr.get(c.id).ip, cip, 'nobody takes the address of a machine that is away'); } ok(act.power(dead.id, true)); }
+});
+test('with one switch there is nowhere useful for a second cable', () => { const { a } = base(); assert.equal(N.secondCable(a), null); assert.equal(act.cableUp(a.id, { second: true }).ok, false); });
+test('a digger cuts the only line, and a second one takes over', () => {
+  const { a, r } = full(), first = DC.state.devices.find((d) => d.kind === 'carrier'); assert.ok(N.cutLine(first.id)); assert.equal(why(a.id, 'internet'), 'linecut'); assert.equal(DC.online(first), false); assert.match(DC.needs(r), /cut/); N.mendLine(first.id); assert.ok(DC.online(a));
+  const two = DC.place.device('line2'); ok(act.mount(two.id, DC.state.racks[0].id)); assert.match(DC.needs(two), /router/); ok(act.cableUp(two.id)); assert.equal(DC.needs(two), ''); assert.equal(DC.owner(DC.other(DC.cableAt(two.id + ':line1'), two.id + ':line1')), r); assert.equal(N.lines().find((l) => l.used).id, first.id);
+  N.cutLine(first.id); assert.ok(DC.online(a)); assert.equal(N.lines().find((l) => l.used).id, two.id); N.cutLine(two.id); assert.equal(why(a.id, 'internet'), 'linecut'); DC.state.speed = 8; spin(5); assert.equal(N.lines().some((l) => l.cut), false); assert.ok(DC.online(a));
+});
+test('the carrier’s own box goes offline too when its line is cut', () => { const { a } = base(); N.cutLine(DC.state.devices.find((d) => d.kind === 'carrier').id); assert.equal(why(a.id, 'internet'), 'linecut'); assert.ok(DC.act.unplug && !DC.online(a)); });
+test('a switch never picks the second line by itself, and a router takes both', () => {
+  const { sw } = base(), two = DC.place.device('line2'); ok(act.mount(two.id, DC.state.racks[0].id)); act.unplug(DC.cablesOf(sw.id).find((c) => c.type === 'fibre').id); assert.equal(DC.owner(DC.findPort(sw.id + ':up1')).kind, 'carrier'); ok(act.cableUp(sw.id)); const r = on('router'); assert.equal(N.now().portsOf(r.id).length, 3); assert.ok(DC.online(sw));
+});

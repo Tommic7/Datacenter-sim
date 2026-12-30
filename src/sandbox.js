@@ -29,7 +29,7 @@
   /* Other files bring their own: DC.plantFaults() and DC.plantTargets(kind), with severity from 0 to 1. */
   const NOTE = { // in words a player can act on
     grid: 'Batteries carry the room until the generators run', generator: 'You notice only when the grid is down too', ups: 'Everything on that feed goes dark', battery: 'Harmless, until the grid goes down', breaker: 'Reset it in the rack', 'cooler-fan': 'No air moves until it is fixed', 'cooler-compressor': 'Air moves, but it isn’t cold', filter: 'Less cold air gets through',
-    heatwave: 'The air handlers have to work harder', disk: 'A server can lose one and keep its data', fan: 'The server runs hotter', psu: 'The other cord takes over, if there is one', dimm: 'The server may stop',
+    heatwave: 'The air handlers have to work harder', disk: 'A server can lose one and keep its data', fan: 'The server runs hotter', psu: 'The other cord takes over, if there is one', dimm: 'The server may stop', line: 'The carrier mends it after a day. A second line takes over at once',
   }, GRADED = new Set(['grid', 'battery', 'filter', 'heatwave', 'disk', 'fan', 'psu', 'dimm']); // the rest are simply on or off
   const plant = () => (DC.plantFaults ? DC.plantFaults().map((f) => ({ note: NOTE[f.id], ...f, severity: GRADED.has(f.id), start: (t, s) => f.start(t, s / 3) })) : null);
   const faults = () => [...(plant() || OWN), LOOSE];
@@ -130,9 +130,9 @@
   function vetNet(o, ids) {
     if (!o || typeof o !== 'object') return undefined; const obj = (v) => (v && typeof v === 'object' ? v : {}), ip = (v) => (/^(\d{1,3}\.){3}\d{1,3}$/.test(v) && v.split('.').every((n) => n < 256) ? v : ''), int = (v, a, b, d) => (Number.isInteger(v) && v >= a && v <= b ? v : d);
     const mine = (k) => ids.has(k.split(/[:.]/)[0]) || /^w\d{1,3}$/.test(k), pick = (v, fn) => Object.fromEntries(Object.entries(obj(v)).filter(([k, x]) => mine(k) && x != null).map(([k, x]) => [k, fn(x)]));
-    const seen = new Set(), nets = (Array.isArray(o.nets) ? o.nets : []).slice(0, 9).map(obj).filter((n) => int(n.id, 1, 90, 0) && ip(n.ip) && !seen.has(n.id) && seen.add(n.id)).map((n) => ({ id: n.id, name: String(n.name).slice(0, 30), ip: n.ip, prefix: int(n.prefix, 8, 30, 24), dhcp: !!n.dhcp })); if (!seen.has(10)) return undefined;
+    const seen = new Set(), nets = (Array.isArray(o.nets) ? o.nets : []).slice(0, 20).map(obj).filter((n) => int(n.id, 1, 250, 0) && ip(n.ip) && !seen.has(n.id) && seen.add(n.id)).map((n) => ({ id: n.id, name: String(n.name).slice(0, 30), ip: n.ip, prefix: int(n.prefix, 8, 30, 24), dhcp: !!n.dhcp })); if (!seen.has(10)) return undefined;
     const clients = (Array.isArray(o.clients) ? o.clients : []).slice(0, 40).map(obj).filter((c) => /^w\d{1,3}$/.test(c.id) && ['laptop', 'phone', 'tablet', 'sensor'].includes(c.kind) && Number.isFinite(c.x) && Number.isFinite(c.y) && !seen.has(c.id) && seen.add(c.id)).map((c) => ({ id: c.id, kind: c.kind, name: String(c.name).slice(0, 30), x: c.x, y: c.y, ...(c.only2 ? { only2: true } : {}) }));
-    return { nets, clients, port: pick(o.port, (v) => (v === 'trunk' ? v : seen.has(v) ? v : 10)), host: pick(o.host, (v) => (obj(v).mode === 'static' && ip(v.ip) ? { mode: 'static', ip: v.ip, prefix: int(v.prefix, 1, 32, 24), gw: ip(v.gw) } : { mode: 'dhcp' })), ap: pick(o.ap, (v) => { const band = obj(v).band === 2 ? 2 : 5, ok = band === 2 ? [1, 6, 11] : [36, 52, 100, 149]; return { band, ch: ok.includes(v.ch) ? v.ch : ok[0], pw: int(v.pw, 0, 30, 17) }; }) };
+    return { nets, clients, lan: pick(o.lan, (v) => (seen.has(v) ? v : 10)), port: pick(o.port, (v) => (v === 'trunk' ? v : seen.has(v) ? v : 10)), host: pick(o.host, (v) => (obj(v).mode === 'static' && ip(v.ip) ? { mode: 'static', ip: v.ip, prefix: int(v.prefix, 1, 32, 24), gw: ip(v.gw) } : { mode: 'dhcp' })), ap: pick(o.ap, (v) => { const band = obj(v).band === 2 ? 2 : 5, ok = band === 2 ? [1, 6, 11] : [36, 52, 100, 149]; return { band, ch: ok.includes(v.ch) ? v.ch : ok[0], pw: int(v.pw, 0, 30, 17) }; }) };
   }
   /* Opens a layout. Undo brings the old one back. */
   function openLayout(name, data) {

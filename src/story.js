@@ -63,7 +63,7 @@
     const gone = M.pulled.filter((p) => p.type !== 'power' && M.t - p.t < JUST && p.ids.some((id) => seen.has(id)) && !DC.cableAt(p.a) && !DC.cableAt(p.b)); if (gone.length) return gone.map((p) => pull(p));
     if (!DC.net) return []; const probe = [...seen].find((id) => DC.net.now().iface(id)) || d.id, r = DC.net.ping(probe) || linkWhy(seen); if (!r || r.ok) return [];
     const y = r.why, at = y.at || {}, id = at.link || (at.port || at.iface || at.node || d.id).split(/[:.]/)[0];
-    return [get(`net${y.code}${id}`, () => node(`net${y.code}${id}`, 'net', y.text.replace(/\.$/, ''), '', at.link ? { on: 'cable', id: at.link } : { on: 'network', at }, [], { own: y.code !== 'nolight' && !DC.net.cfg.fault }))];
+    return [get(`net${y.code}${id}`, () => node(`net${y.code}${id}`, 'net', y.text.replace(/\.$/, ''), '', at.link ? { on: 'cable', id: at.link } : { on: 'network', at }, [], { own: !['nolight', 'linecut'].includes(y.code) && !DC.net.cfg.fault }))];
   }
   /* a switch has no address of its own to test with, so look at its cables */
   const linkWhy = (seen) => { for (const c of S().cables) if (DC.unlit(c) && ends(c).some((o) => seen.has(o.id))) return { ok: false, why: { code: 'nolight', text: DC.unlit(c), at: { link: c.id } } }; return null; };

@@ -97,9 +97,15 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 
 Rings of cables are found in `net.js`: `rings`, `standby(cableId)` and `storm`. With `DC.net.setGuard(false)` a ring floods every cable it touches, and pulling one cable out of it cures that.
 
+**A network of its own.** `DC.net.addNet(name)` returns `{ok, id}` (20 networks at most), `renameNet(id, name)` and `dropNet(id)` do the rest. `DC.net.setLan(machineId, netId)` moves a machine: the switch ports it is plugged into follow, on any switch, and so does a fixed address. A port set by hand with `setPort` wins until then. Networks 10, 20 and 30 are Servers, Management and Wi-Fi. `DC.net.link(machineId)` gives `{vlan, switches}`, with the running switches it is directly plugged into.
+
+**Two switches.** `DC.findPort('server:eth2')` picks a switch the machine isn't on yet, and `DC.act.cableUp(id, {second: true})` runs that cable. A machine keeps its automatic address while it, or a switch, is away.
+
+**Two lines out.** `line2` is a second way to the internet. It needs a router, which uses the first line that works. `DC.net.cutLine(id)` and `mendLine(id)` cut and mend a line, `DC.net.lines()` lists `{id, name, cut, hours, used}`, and `DC.on('line', ({id, cut}) => {})` tells you. In `DC.plantFaults()` it is `line`, with `DC.plantTargets('line')`. The carrier mends it by itself after `DC.rules.lineHours` game hours, 24 unless a mode says otherwise. It never happens at random.
+
 `DC.ether` is the one shared radio space and `DC.traffic` moves real bytes; both report through `DC.on('data', ({event, job, packet}) => {})`. `DC.netDevices()` lists `{id, name, x, y}` in metres, `DC.radioWalls()` all walls, and `DC.addRadioWalls(() => walls)` adds more. `DC.plan` is the storey around the room.
 
-Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, and an access point uses one band at a time. Loop protection is one switch for the whole network and works per network at once, where real switches take a few seconds. A storm blocks everything it touches completely, and is drawn from the clock instead of simulated packet by packet.
+Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, and an access point uses one band at a time. Loop protection is one switch for the whole network and works per network at once, where real switches take a few seconds. A cut line is noticed at once, where real routers need seconds to minutes, and repairs always take the same time. The price of the second line is a guess. A storm blocks everything it touches completely, and is drawn from the clock instead of simulated packet by packet.
 
 ## Outages and rescues
 
