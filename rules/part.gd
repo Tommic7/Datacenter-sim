@@ -40,3 +40,9 @@ func tick(_hours: float, _seconds: float) -> void: pass
 
 ## Why this thing cannot be used yet, in one plain sentence, or "" if this part has no objection.
 func lock_reason(_what: String) -> String: return ""
+
+## Warnings this part has for the player right now: [{ id, level, target, title, fix }]. See rules/parts/alerts.gd.
+func alerts() -> Array: return []
+
+## True on one tick of every ten. Slow things such as heat and wear need no more than that.
+func each_second() -> bool: return posmod(roundi(game.state.hours / maxf(Game.TICK * game.rules.hours_per_second, 0.00001)), 10) == 0

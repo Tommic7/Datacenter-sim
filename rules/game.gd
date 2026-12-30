@@ -33,6 +33,9 @@ var power: PowerPart
 var network: NetworkPart
 var air: AirPart
 var faults: FaultsPart
+var supply: SupplyPart
+var hardware: HardwarePart
+var alerts: AlertsPart
 
 ## Who is acting now: "player", "rule" or "robot". See act_as.
 var who := "player"

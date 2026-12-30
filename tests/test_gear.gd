@@ -74,7 +74,7 @@ func test_faults_have_names() -> void:
 func test_breaker_opens() -> void:
 	var g := working()
 	g.room.get_room().amps = 0.5
-	g.run_seconds(1)
+	g.run_seconds(40)
 	ok(g.power.data.tripped.size() > 0, "tripped")
 
 func test_a_machine_can_have_its_own_ports() -> void:
