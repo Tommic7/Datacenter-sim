@@ -28,11 +28,15 @@ func kinds() -> Dictionary:
 			kg = 2.0, shop = false, fixed = true, source = "network", ports = Catalog.row(4, "line", "lc", 60, 17, 34, "line"),
 		},
 		blank = { name = "Blanking panel", about = "Covers an empty space so hot air cannot loop back to the front.", price = 18, kg = 0.6 },
-		strip = {
-			name = "Power strip", about = "Ten outlets behind one breaker.", sort = "strip", u = 0, shop = false, fixed = true,
-			ports = range(10).map(func(i: int) -> Dictionary: return { id = "o%d" % (i + 1), type = "c13", x = 9.5, y = 92.0 + i * 74, label = "outlet %d" % (i + 1) }),
-		},
+		strip = _strip("Power strip", "Ten outlets behind one breaker.", 860.0, 10, 92, 74),
+		strip_short = _strip("Short power strip", "Six outlets behind one breaker, for a small rack.", 345.0, 6, 84, 44),
 	}
+
+func _strip(name: String, about: String, h: float, n: int, y: float, pitch: float) -> Dictionary:
+	return { name = name, about = about, sort = "strip", u = 0, w = 46.0, h = h, shop = false, fixed = true,
+		ports = range(n).map(func(i: int) -> Dictionary: return { id = "o%d" % (i + 1), type = "c13", x = 9.5, y = y + i * pitch, label = "outlet %d" % (i + 1) }) }
+
+func is_strip(d: Dictionary) -> bool: return game.kind(d).sort == "strip"
 
 func seed_game() -> void:
 	var r: Dictionary = game.racks()[0]
@@ -78,14 +82,17 @@ func cables_of(id: String) -> Array:
 func in_rack(rack: String) -> Array: ## what sits in the rails, from the top; without the power strips
 	var by: Dictionary = game.remember("by rack", func() -> Dictionary:
 		var out := {}
-		for d: Dictionary in game.devices(): if d.rack and d.kind != "strip": out.get_or_add(d.rack, []).append(d)
+		for d: Dictionary in game.devices(): if d.rack and not is_strip(d): out.get_or_add(d.rack, []).append(d)
 		for r in out: out[r].sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.slot < b.slot)
 		return out)
 	return by.get(rack, [])
 func loose() -> Array: return game.devices().filter(func(d: Dictionary) -> bool: return d.rack == "" and not d.has("floor"))
 func strip(rack: String, side: String) -> Dictionary:
-	for d: Dictionary in game.devices(): if d.kind == "strip" and d.rack == rack and d.side == side: return d
+	for d: Dictionary in game.devices(): if d.rack == rack and is_strip(d) and d.side == side: return d
 	return {}
+
+## How far below the first unit a rack's strips hang, in mm.
+func strip_y(rack: String) -> float: return 60.0 if game.rack(rack).get("units", 24) >= 20 else 5.0
 
 ## Slot 0 is the top.
 func fits(rack: String, slot: int, u: int, ignore := "") -> bool:
@@ -176,6 +183,7 @@ func unmount(id: String, at := Vector2.INF) -> Dictionary:
 	d.on = false
 	if at.is_finite(): d.at = at
 	game.touch("mount")
+	game.happened.emit("unmounted", { device = id })
 	return Game.yes()
 
 ## Why these two ports cannot be joined, or "".
@@ -207,6 +215,15 @@ func unplug(id: String) -> Dictionary:
 	game.happened.emit("unplugged", { cable = id, a = c.a, b = c.b, type = c.type })
 	return Game.yes()
 
+func unplug_all(id: String) -> Dictionary:
+	game.mark("unplug all")
+	for c: Dictionary in cables_of(id).duplicate():
+		game.state.cables.erase(c.id)
+		game.touch("cable")
+		game.happened.emit("unplugged", { cable = c.id, a = c.a, b = c.b, type = c.type })
+	game.end_group()
+	return Game.yes()
+
 func tidy(rack: String, on: bool) -> Dictionary:
 	game.mark()
 	for c: Dictionary in game.cables(): if owner(c.a).rack == rack or owner(c.b).rack == rack: c.tidy = on
@@ -219,7 +236,7 @@ func rename(id: String, name: String) -> void:
 	if not thing or not name or name == thing.name: return
 	game.mark()
 	thing.name = name
-	if game.rack(id): for d: Dictionary in game.devices(): if d.kind == "strip" and d.rack == id: d.name = "%s strip %s" % [name, d.side]
+	if game.rack(id): for d: Dictionary in game.devices(): if d.rack == id and is_strip(d): d.name = "%s strip %s" % [name, d.side]
 	game.touch("name")
 
 # ---------- the port a careful technician would pick ----------
@@ -241,7 +258,7 @@ func best_port(ref: String) -> String:
 			var s := strip(d.rack, side)
 			if not s: continue
 			var free: Array = open.call(s)
-			var y: float = d.slot * Catalog.U - 60
+			var y: float = d.slot * Catalog.U - strip_y(d.rack)
 			free.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.y - y) < absf(b.y - y))
 			if free: return "%s:%s" % [s.id, free[0].id]
 		return ""
@@ -301,11 +318,11 @@ func checked(s: Dictionary) -> Dictionary:
 		d = s.devices[id]
 		d.id = id
 		if d.spec and not game.catalog.good(built.call(d)): d.spec = {}
-		if d.kind == "strip" and (not d.get("side") is String or not s.racks.has(d.rack)): s.devices.erase(id)
+		if built.call(d).sort == "strip" and (not d.get("side") is String or not s.racks.has(d.rack)): s.devices.erase(id)
 		elif d.rack and not s.racks.has(d.rack): d.rack = ""
 	var taken := {}
 	for d: Dictionary in s.devices.values(): # two machines in one place: the second goes on the trolley
-		if not d.rack or d.kind == "strip": continue
+		if not d.rack or built.call(d).sort == "strip": continue
 		var u: int = built.call(d).u
 		var spots := range(d.slot, d.slot + u).map(func(i: int) -> String: return "%s %d" % [d.rack, i])
 		if d.slot < 0 or d.slot + u > s.racks[d.rack].units or spots.any(func(k: String) -> bool: return taken.has(k)): d.rack = ""; d.slot = 0; d.on = false

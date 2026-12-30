@@ -233,7 +233,7 @@ func _room(p: Dictionary, seconds: float) -> void:
 func _machines(seconds: float) -> void:
 	var changed := []
 	for d: Dictionary in game.devices():
-		if not d.rack or d.kind == "strip" or game.kind(d).max <= 0.0: continue
+		if not d.rack or game.gear.is_strip(d) or game.kind(d).max <= 0.0: continue
 		var to: float = inlet(d)
 		if game.rules.heat and d.on: to += 26.0 * pow(game.hardware.dead_fans(d), 1.5)
 		var t := _ease(data.temps.get(d.id, to), to, 3.0, seconds)

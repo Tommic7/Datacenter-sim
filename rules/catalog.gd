@@ -85,7 +85,7 @@ static func cable_for(a: String, b: String) -> String:
 	return ""
 
 ## Size of a machine in mm.
-static func size_of(k: Dictionary) -> Vector2: return Vector2(46, 860) if k.sort == "strip" else Vector2(W, k.u * U)
+static func size_of(k: Dictionary) -> Vector2: return Vector2(k.get("w", W), k.get("h", k.u * U))
 
 # ---------- laying out ports ----------
 

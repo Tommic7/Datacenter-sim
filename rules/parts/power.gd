@@ -49,10 +49,10 @@ func begin() -> void:
 		set_feed(f, false)
 		return true, func(f: String) -> void: set_feed(f, true), { title = "A feed goes off", group = "power", on = "feed", targets = feeds })
 	game.faults.add("breaker", func(s: String) -> bool:
-		if game.device(s).get("kind", "") != "strip" or tripped(s): return false
+		if not game.device(s) or not game.gear.is_strip(game.device(s)) or tripped(s): return false
 		_trip(s, 0.0, [])
 		return true, func(s: String) -> void: _close(s), { title = "A breaker opens", group = "power", on = "strip", targets = func() -> Array:
-			return game.devices().filter(func(d: Dictionary) -> bool: return d.kind == "strip").map(func(d: Dictionary) -> String: return d.id) })
+			return game.devices().filter(func(d: Dictionary) -> bool: return game.gear.is_strip(d)).map(func(d: Dictionary) -> String: return d.id) })
 
 func loaded() -> void:
 	_built = -1
@@ -82,7 +82,7 @@ func tripped(strip: String) -> bool: return data.tripped.has(strip)
 ## Is there voltage on this outlet?
 func live(ref: String) -> bool:
 	var d := game.gear.owner(ref)
-	return not d.is_empty() and d.kind == "strip" and not tripped(d.id) and feed_up(feed_of(d))
+	return not d.is_empty() and game.gear.is_strip(d) and not tripped(d.id) and feed_up(feed_of(d))
 
 ## The machine's power inlets: [{ ref, from }]. `from` is the outlet it is plugged into, or "".
 func inlets(d: Dictionary) -> Array:
@@ -215,7 +215,7 @@ func _notice() -> void:
 	_noticed = game.revision
 	var surge := {} # strip -> machines that start on it now
 	for d: Dictionary in game.devices():
-		if d.kind == "strip" or inlets(d).is_empty(): continue
+		if game.gear.is_strip(d) or inlets(d).is_empty(): continue
 		var was: Variant = data.lit.get(d.id)
 		if d.on and d.rack and powered(d) and trouble(d) in ["", "data", "restoring"]:
 			if was == true: continue
@@ -274,7 +274,7 @@ func _weigh() -> void:
 	_wanted = {}
 	_total = 0.0
 	for d: Dictionary in game.devices():
-		if not d.on or not d.rack or d.kind == "strip": continue
+		if not d.on or not d.rack or game.gear.is_strip(d): continue
 		var k := game.kind(d)
 		if k.max <= 0.0: continue
 		var base := _base(d, k)
@@ -334,6 +334,7 @@ func switch_on(id: String, on: bool) -> Dictionary:
 		data.lit[id] = true
 		if game.rules.start_seconds > 0.0: data.starting[id] = game.rules.start_seconds
 	game.touch("power")
+	game.happened.emit("switched", { device = id, on = on })
 	return Game.yes()
 
 ## Turn it off and on again, without the player: after a crash.
@@ -376,7 +377,7 @@ func alerts() -> Array:
 		if left < 120.0: out.append(AlertsPart.say("near " + s, 2, s, "%s carries too much" % game.device(s).name, "Its breaker is about to open. Take some load off.", { rack = game.device(s).rack, place = game.rack(game.device(s).rack).room, seconds = left }))
 	for f: String in data.down: out.append(AlertsPart.say("feed " + f, 2, f, "Feed %s is off" % f.get_slice(":", 1), "Machines with a cord to another feed go on.", { place = f.get_slice(":", 0) }))
 	for d: Dictionary in game.devices():
-		if not d.on or not d.rack or d.kind == "strip" or condition(d) != "dark" or not inlets(d).any(func(i: Dictionary) -> bool: return i.from != ""): continue
+		if not d.on or not d.rack or game.gear.is_strip(d) or condition(d) != "dark" or not inlets(d).any(func(i: Dictionary) -> bool: return i.from != ""): continue
 		out.append(AlertsPart.say("dark " + d.id, 1, d.id, d.name + " has no power", "Check its cords, its power supplies and the breaker.", { rack = d.rack, place = game.rack(d.rack).room }))
 	return out
 
