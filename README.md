@@ -74,12 +74,32 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.network.online(d)`, `reach()`, `switches_of(d)`, `needs(d)` | network now, and what a machine needs next |
 | `game.room.rooms()`, `get_room(id)`, `racks_in(id)`, `room_of(rack)` | places. There can be many, so never assume one |
 | `game.air.inlet(d)`, `room(id)` | degrees |
+| `game.part("auto").list()`, `tell(rule)`, `about(id)`, `holds(d.id)`, `lit(rack)` | the player's rules |
 | `game.faults.start("feed", "p1:A")`, `stop(…)`, `on(…)` | trouble by name. Add a sort with `faults.add(name, start, stop)` |
 | `game.gear.cable_at("d6:psu1")`, `far_end(ref)`, `best_port(ref)`, `in_rack(id)`, `loose()` | machines and cables |
 | `game.money.cannot(price)`, `pay`, `refund`, `earn` | money |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
 
 `power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
+
+### The player's rules
+`rules/parts/auto.gd` runs rules such as "when the air in Rack 1 passes 27°C, switch off every machine nobody uses". Any part can add something to watch or to do, in its `begin()`. One entry is enough: the rule gets its sentence, its place in the list, its undo and its saving from it.
+```gdscript
+var auto: AutoPart = game.part("auto")
+auto.sense("battery", { group = "Power", limit = [60.0, 10.0, 95.0, 5.0, "%"], all = feeds, there = is_feed,
+	text = func(t, v): return "the batteries on feed %s fall below %d%%" % [t, v], bad = func(t, v, _live): return charge(t) < v })
+auto.switch_deeds("cooler", { group = "Cooling", all = …, there = …, called = name_of, is_on = …, turn = … })   # "switch on" and "switch off"
+auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are spare, and may be switched off
+```
+`sense()` and `deed()` in that file list every field. How rules behave is one test each in `tests/test_auto.gd`.
+
+### Robots and the sandbox
+`rules/parts/robots.gd`: a robot does what the player could do, through the same actions, only slower, and only jobs the player has done by hand. Teach it another with `game.part("robots").job("swap disk", { learn = "part_swapped", steps = …, step = …, hurts = … })`; `job()` lists the fields. `send(job, device)` returns `ask = true` when something that works would stop, so the screen can ask first.
+
+`rules/parts/sandbox.gd`: `open_copy(slot)` plays on in a copy and only reads the real save, `rewind(seconds)` goes back about a minute at most, `bend(rule, value)` changes a law of nature, `to_code()` and `from_code(text)` share a layout. Any part can offer a law with `law(rule, label, least, most, step)`.
+
+### The Lab
+`rules/parts/lab.gd`, with its gadgets in `rules/lab/gadgets.gd`. Gadgets lie on the floor, and wires carry messages of real bytes between them. A gadget only knows how to take a message and how to send one, so new ones work with all the others by themselves. Your part can add one in `begin()`: `game.part("lab").gadget("tuner", { name, group, about, takes, sends, settings, take, tick, act })`. A new thing to measure goes in `sensors`. `now(gadget)` holds what a screen shows (`say`, `show`, `lit`, `blink`, `last`), and `flying` the messages on their way. Gadgets that work the room do so in the sandbox only.
 
 ### Machines, ports and cables are data
 - A server or switch is a case with parts in named places: `d.parts = { cpu1 = part, disk3 = part, bay2 = part }`. A part is `{ id, sort, wear, broken, ports }`. Shop machines are built from the same parts (`build` in their kind), so price, watts, ports and what it gives always add up. Never write those numbers beside a `build`.
