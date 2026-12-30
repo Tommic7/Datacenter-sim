@@ -1,0 +1,186 @@
+class_name WildPart extends Part
+## Wild ways to break things, for the sandbox only: bent gravity, a shaken room, spilled water, a strong magnet, a loose robot.
+##
+## None of it is a scripted scene. Each only does what it would do to a cable, a strip or a disk that happens to be there,
+## through the same actions as everything else. So what follows from it is up to the room.
+
+const GRIP := { power = 4.0, data = 6.0 } ## times normal gravity a plug holds. A network plug has a clip
+const DEEP := 0.003 ## metres of water on a flat floor
+const SPREADS := 0.35 ## metres a second
+const DRAINS := 0.25 ## share of the puddle an open floor tile takes in a second
+const DRIES := 6.0 ## game hours
+const ROBOT := 0.8 ## metres a second
+
+var chance := RandomNumberGenerator.new()
+var _wait := 0.0
+
+func order() -> int: return 88
+func rules() -> Dictionary: return { gravity = 1.0 } ## 1 is the Earth's
+## puddles: { id, room, x, y, r, most, left }. magnets: { id, room, x, y, pull }. loose: { id, room, x, y, rack, left, say }.
+func fresh() -> Dictionary: return { puddles = {}, magnets = {}, loose = {} }
+
+func begin() -> void: game.part("sandbox").law("gravity", "Gravity", 0.0, 10.0, 0.5)
+
+func on() -> bool: return game.state.mode == "sandbox"
+
+# ---------- questions ----------
+
+## How hard gravity pulls on this cable's plugs, 1 or more means they come out. A tidy cable rests on the rack.
+func strain(c: Dictionary) -> float:
+	var weight := 0.7 + 0.6 * (hash(c.id) % 100) / 100.0 # one hangs a bit heavier than another
+	var power: bool = game.gear.port(c.a).get("type", "") in ["c13", "c14"]
+	return game.rules.gravity * weight * (0.4 if c.tidy else 1.0) / (GRIP.power if power else GRIP.data)
+
+func wet(b: Rect2, room: String) -> bool:
+	return data.puddles.values().any(func(p: Dictionary) -> bool:
+		var at := Vector2(p.x, p.y)
+		return p.room == room and at.distance_to(at.clamp(b.position, b.end)) < p.r)
+
+## How strong the magnets are here. 1 is right beside one of normal strength. It fades with the cube of the distance.
+func magnet(at: Vector2, room: String) -> float:
+	var n := 0.0
+	for m: Dictionary in data.magnets.values(): if m.room == room: n += m.pull / pow(maxf(1.0, at.distance_to(Vector2(m.x, m.y)) / 0.3), 3.0)
+	return n
+
+# ---------- what the player does ----------
+
+## Everything shakes for a moment. 0 to 1. One undo puts it all back.
+func shake(strength: float) -> Dictionary:
+	if not on(): return Game.no("That works in the sandbox only.")
+	strength = clampf(strength, 0.0, 1.0)
+	game.mark()
+	var fell := 0
+	var was := game.who
+	game.who = "shake" # so this is one step to undo, and no robot learns from it
+	for c: Dictionary in game.cables().duplicate():
+		if chance.randf() < strength * (0.12 if c.tidy else 0.6): game.gear.unplug(c.id); fell += 1
+	for r: Dictionary in game.racks():
+		var to := Vector2(r.x, r.y) + Vector2(chance.randf_range(-0.3, 0.3), chance.randf_range(-0.3, 0.3)) * strength
+		if game.room.is_free(Rect2(to, RoomPart.RACK), r.id, r.room): r.x = to.x; r.y = to.y
+	game.who = was
+	game.touch("rack")
+	game.happened.emit("wild", { by = "shake", cables = fell })
+	return Game.yes({ cables = fell })
+
+func pour(at: Vector2, litres := 10.0, room := "") -> Dictionary:
+	return _put("puddles", at, room, { r = 0.1, most = sqrt(clampf(litres, 0.5, 200.0) / 1000.0 / DEEP / PI), left = DRIES })
+func drop_magnet(at: Vector2, pull := 1.0, room := "") -> Dictionary: return _put("magnets", at, room, { pull = clampf(pull, 0.1, 10.0) })
+func let_loose(at: Vector2, room := "") -> Dictionary: return _put("loose", at, room, { rack = "", left = 0.0, say = "" })
+func _put(what: String, at: Vector2, room: String, more: Dictionary) -> Dictionary:
+	if not on(): return Game.no("That works in the sandbox only.")
+	var place := game.room.get_room(room)
+	if not place or not at.is_finite(): return Game.no("There is no floor there.")
+	game.mark()
+	at = at.clamp(Vector2.ZERO, game.room.size(place.id))
+	var id := game.new_id("w")
+	data[what][id] = { id = id, room = place.id, x = at.x, y = at.y }.merged(more)
+	game.touch("wild")
+	return Game.yes({ id = id })
+
+func move(id: String, at: Vector2) -> void: ## drag any of them. Call game.end_group() when the finger lifts
+	for what: String in data:
+		var t: Dictionary = data[what].get(id, {})
+		if not t or not at.is_finite(): continue
+		game.mark("wild " + id)
+		at = at.clamp(Vector2.ZERO, game.room.size(t.room))
+		t.x = at.x
+		t.y = at.y
+		game.touch("wild")
+func clear(id: String) -> void: ## mop it up, pick it up, or catch it
+	game.mark()
+	for what: String in data: data[what].erase(id)
+	game.touch("wild")
+
+# ---------- at work ----------
+
+func tick(hours: float, seconds: float) -> void:
+	if not on(): return
+	for p: Dictionary in data.puddles.values(): _flow(p, hours, seconds)
+	for r: Dictionary in data.loose.values(): _roam(r, seconds)
+	_wait -= seconds
+	if _wait > 0.0: return
+	_wait = 0.4 # one thing at a time, so you see them go one after another
+	if game.rules.gravity > 1.0: _fall()
+	if data.puddles: _short()
+	if data.magnets: _wipe()
+
+func _fall() -> void:
+	var worst: Dictionary = {}
+	var most := 1.0
+	for c: Dictionary in game.cables():
+		var s := strain(c)
+		if s > most: most = s; worst = c
+	if not worst: return
+	game.act_as("gravity", game.gear.unplug.bind(worst.id))
+	game.happened.emit("wild", { by = "gravity", cable = worst.id })
+
+func _flow(p: Dictionary, hours: float, seconds: float) -> void:
+	p.left -= hours
+	for v: String in game.room.get_room(p.room).get("vents", {}): # an open tile lets it run away under the floor
+		var tile := (Vector2(v.get_slice(",", 0).to_float(), v.get_slice(",", 1).to_float()) + Vector2(0.5, 0.5)) * RoomPart.TILE
+		if tile.distance_to(Vector2(p.x, p.y)) < p.r: p.most *= 1.0 - minf(1.0, DRAINS * seconds)
+	p.r = minf(p.r + SPREADS * seconds, p.most)
+	if p.left > 0.0 and p.most > 0.08: return
+	data.puddles.erase(p.id)
+	game.touch("wild")
+
+func _short() -> void: # water at the foot of a rack throws the breaker of its strips, as long as it is there
+	for r: Dictionary in game.racks():
+		if not wet(game.room.box(r), r.room): continue
+		for side: String in game.room.get_room(r.room).feeds:
+			var s := game.gear.strip(r.id, side)
+			if not s or game.power.tripped(s.id) or not game.power.feed_up(game.power.feed_of(s)): continue
+			game.act_as("water", func() -> void: game.power.data.tripped[s.id] = true; game.touch("power"))
+			game.happened.emit("tripped", { device = s.id, by = "water" })
+
+func _wipe() -> void: # turns over bits on the Lab's disks. Real disks can ask magnet() too
+	var lab: LabPart = game.part("lab")
+	for g: Dictionary in lab.data.things.values():
+		if g.kind != "array" or chance.randf() > magnet(Vector2(g.x, g.y), g.room): continue
+		var a := Disks.from_text(g.p.disks)
+		var d := chance.randi() % Disks.N
+		if a.disks[d]: a.flip(d, chance.randi() % a.disks[d].size(), chance.randi() % 8)
+		g.p.disks = a.to_text()
+
+func _roam(r: Dictionary, seconds: float) -> void:
+	var racks := game.room.racks_in(r.room)
+	if not racks: r.say = "Nothing to play with"; return
+	var k := game.rack(r.rack)
+	if not k or k.room != r.room:
+		r.rack = racks[chance.randi() % racks.size()].id
+		r.left = 3.0
+		return
+	var to := game.room.box(k).get_center() + Vector2(0, RoomPart.RACK.y / 2.0 + 0.3)
+	var at := Vector2(r.x, r.y).move_toward(to, ROBOT * seconds)
+	r.x = at.x
+	r.y = at.y
+	r.say = "Heading for " + k.name
+	if at.distance_to(to) > 0.05: return
+	r.say = "Poking around in " + k.name
+	r.left -= seconds
+	if r.left > 0.0: return
+	r.rack = ""
+	var here := game.gear.in_rack(k.id)
+	if not here: return
+	var d: Dictionary = here[chance.randi() % here.size()]
+	var wires := game.gear.cables_of(d.id)
+	if wires and chance.randf() < 0.7: game.act_as("loose robot", game.gear.unplug.bind(wires[chance.randi() % wires.size()].id))
+	elif game.kind(d).max > 0: game.act_as("loose robot", game.power.switch_on.bind(d.id, not d.on))
+	game.happened.emit("wild", { by = "loose robot", device = d.id })
+
+# ---------- undo and saves ----------
+
+func undone(was: Dictionary) -> void: # water keeps flowing and the robot stays where it got to
+	for what: String in ["puddles", "loose"]:
+		for id: String in data[what]: if was[what].has(id): data[what][id] = was[what][id]
+
+func loaded() -> void:
+	var blank := { puddles = { r = 0.1, most = 1.0, left = 1.0 }, magnets = { pull = 1.0 }, loose = { rack = "", left = 0.0, say = "" } }
+	for what: String in blank:
+		for id in data[what].keys():
+			if not id is String or not data[what][id] is Dictionary or data[what].size() > 200: data[what].erase(id); continue
+			var t := Game.fill(data[what][id], { id = id, room = "", x = 0.0, y = 0.0 }.merged(blank[what]))
+			t.id = id
+			for k: String in t: if t[k] is float: t[k] = clampf(t[k], 0.0, 100.0) if is_finite(t[k]) else 0.0
+			data[what][id] = t
+			if not game.room.get_room(t.room): data[what].erase(id)
