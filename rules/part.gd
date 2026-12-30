@@ -22,6 +22,9 @@ func fresh() -> Dictionary: return {}
 ## Machine kinds this part adds, id -> spec. See rules/catalog.gd.
 func kinds() -> Dictionary: return {}
 
+## Sorts of part this part adds for the workbench, id -> spec. See SORTS in rules/parts/bench.gd.
+func part_sorts() -> Dictionary: return {}
+
 ## Called once, when every part exists. Connect to the game's signals here.
 func begin() -> void: pass
 

@@ -33,6 +33,7 @@ var power: PowerPart
 var network: NetworkPart
 var air: AirPart
 var faults: FaultsPart
+var bench: BenchPart
 
 ## Who is acting now: "player", "rule" or "robot". See act_as.
 var who := "player"
@@ -244,10 +245,13 @@ func run_seconds(seconds: float) -> void:
 func rack(id: String) -> Dictionary: return state.racks.get(id, {})
 func device(id: String) -> Dictionary: return state.devices.get(id, {})
 func cable(id: String) -> Dictionary: return state.cables.get(id, {})
-## What this machine is made of: its kind, with the machine's own changes in d.spec on top (ports, chips, drives…).
+## What this machine is made of: its kind, then what its parts add up to, then the machine's own changes in d.spec.
 func kind(d: Dictionary) -> Dictionary:
-	if not d.get("spec"): return catalog.kind(d.kind)
-	return remember("kind " + d.id, func() -> Dictionary: return catalog.kind(d.kind).merged(d.spec, true))
+	if not d.has("parts") and not d.get("spec"): return catalog.kind(d.kind)
+	return remember("kind " + d.id, func() -> Dictionary: return built(d, catalog.kind(d.kind)))
+func built(d: Dictionary, base: Dictionary) -> Dictionary:
+	var k := bench.kind_of(d, base) if d.has("parts") and base.build else base
+	return k.merged(d.spec, true) if d.get("spec") else k
 func racks() -> Array: return state.racks.values()
 func devices() -> Array: return state.devices.values()
 func cables() -> Array: return state.cables.values()

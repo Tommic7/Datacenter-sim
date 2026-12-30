@@ -82,13 +82,17 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 `power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
 
 ### Machines, ports and cables are data
-- `game.kind(d)` is what a machine is made of: size, watts, ports, what it gives. It is its kind from the shop, with the machine's own `d.spec` on top. So one server can have other ports or chips than another: change `d.spec`, then `touch`.
+- A server or switch is a case with parts in named places: `d.parts = { cpu1 = part, disk3 = part, bay2 = part }`. A part is `{ id, sort, wear, broken, ports }`. Shop machines are built from the same parts (`build` in their kind), so price, watts, ports and what it gives always add up. Never write those numbers beside a `build`.
+- `game.kind(d)` is the answer to what a machine is now: its kind, then what its parts add up to, then `d.spec` on top. `gives` can have `compute` (cores), `speed`, `storage`, `graphics`, `encryption`. `lacks` says why it could not start. A broken part gives nothing.
+- `game.bench` does the work: `buy_part sell_part take put set_port design quote refit`, `data.shelf` for parts in no machine. New sorts of part: `part_sorts()` in your own part.
+- **Ports.** A port in a bay belongs to the block in it, and its ref is `"x12:1"`: the block's id and the number. Moving the block takes its settings and cables along. Fixed ports stay `"d3:psu1"`. Never build a ref by hand: `game.gear.ref_of(d, port)`, or `game.gear.refs(d, "net")` (`net power manage`). `game.gear.owner(ref)` gives the machine. Never split a ref to get the machine's id.
+- Port settings (`name`, `network`, `speed`, `on`…) go through `game.bench.set_port(ref, name, value)` and come back in `game.gear.port(ref)`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.
 - Traffic passes through a machine whose `passes` is `"network"` (between all ports, a switch) or `"pairs"` (in at a port, out at its partner in `pairs`, a firewall).
 - A cable has a type, two ends, `paint`, `label`, `tidy`, and `spec` for anything else.
 
 ### Events
-`game.happened` tells what took place: `delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
+`game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
 
 ### Places
 A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, open floor tiles, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
