@@ -21,6 +21,7 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/ui.js`, `css/game.css` | everything around the canvas |
 | `src/modes.js`, `src/help.js`, `css/modes.css` | easy and realistic mode, the picker, and what their rules do |
 | `src/coach.js`, `src/tutorial.js` | the strip that walks through steps, and the steps |
+| `src/sandbox.js`, `src/sandbox-core.js`, `src/lab.js`, `src/labview.js`, `css/sandbox.css` | sandbox mode and the Lab, see `docs/sandbox.md` |
 
 ## Adding to the game
 
