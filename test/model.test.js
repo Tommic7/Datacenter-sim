@@ -28,8 +28,13 @@ test('orders arrive after the delivery time, and money can be switched off', () 
   start({ money: false }); const n = DC.state.devices.length; assert.ok(DC.act.order('storage').ok); assert.equal(DC.state.cash, DC.rules.startCash); run(5); assert.equal(DC.state.devices.length, n); run(2); assert.equal(DC.state.devices.length, n + 1);
 });
 test('customers leave after a long outage, not a short one', () => {
-  const { sv } = ready(); DC.act.accept(DC.state.offers[0].id); run(1); DC.act.power(sv.id, false); run(68); assert.equal(DC.state.contracts.length, 1); run(6); assert.equal(DC.state.contracts.length, 0);
+  const { sv } = ready(); DC.act.accept(DC.state.offers[0].id); run(1); DC.act.power(sv.id, false); run(20); assert.equal(DC.state.contracts.length, 1); run(6); assert.equal(DC.state.contracts.length, 0);
 });
 test('racks need free floor and cannot roll while running', () => {
   const { r } = ready(); assert.equal(DC.act.buyRack(r.x, r.y, 'down').ok, false); assert.ok(DC.act.buyRack(0.6, 3, 'up').ok); assert.equal(DC.act.moveRack(r.id, 5, 0, 'down').ok, false);
+});
+test('a save that cannot be read is kept beside the new game', () => {
+  const kept = {}, was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } } });
+  try { const key = 'coldaisle.' + DC.slot; kept[key] = '{bad'; assert.equal(DC.load(), false); DC.newGame(); assert.equal(kept[key + '.unreadable'], '{bad'); assert.ok(DC.load(), 'the new game reads back'); } finally { DC.unreadable = false; if (was) Object.defineProperty(globalThis, 'localStorage', was); else delete globalThis.localStorage; }
 });

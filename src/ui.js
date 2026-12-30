@@ -84,7 +84,7 @@
     box.replaceChildren(el('header', {}, el('h2', {}, p.title), id ? el('button', { class: 'x', 'aria-label': 'Close', onclick: () => DC.select(null) }, icon('close')) : ''), el('div', { class: 'body' }, p.status ? el('p', { class: 'status' + (p.status.good ? ' good' : '') }, p.status.text) : null, p.text ? el('p', {}, p.text) : null, p.facts && p.facts.filter(Boolean).length ? facts(p.facts) : null, p.node || null, ...extra), p.buttons && p.buttons.length ? el('footer', {}, p.buttons) : '');
     if (was) { const l = box.querySelector('.ports'); if (l) l.scrollTop = was; } if (focus >= 0) { const b = box.querySelectorAll('button')[focus]; if (b) b.focus({ preventScroll: true }); } inset();
   }
-  function inset() { const phone = window.innerWidth < 760, card = $('#card'), H = window.innerHeight, dock = $('#dock').getBoundingClientRect(), top = $('#top').getBoundingClientRect(), hint = $('#hint'); const tl = $('#tools').getBoundingClientRect(), b = card.hidden ? H - (tl.height ? tl.top - 4 : dock.top) : H - card.getBoundingClientRect().top; DC.setInset(phone ? { t: (hint.hidden ? top.bottom : hint.getBoundingClientRect().bottom) + 4, r: 0, b: b + 4, l: 0 } : { t: top.bottom + 8, l: 0, r: card.hidden ? 0 : card.offsetWidth + 20, b: H - dock.top + 8 }); }
+  function inset() { const phone = DC.phoneSize(), card = $('#card'), H = window.innerHeight, dock = $('#dock').getBoundingClientRect(), top = $('#top').getBoundingClientRect(), hint = $('#hint'); const tl = $('#tools').getBoundingClientRect(), b = card.hidden ? H - (tl.height ? tl.top - 4 : dock.top) : H - card.getBoundingClientRect().top; if (DC.sideways()) { const low = [hint, $('#tools')].map((e) => e.getBoundingClientRect()).filter((q) => q.height).map((q) => q.top); return DC.setInset({ t: top.bottom + 6, l: dock.right + 6, r: card.hidden ? 0 : window.innerWidth - card.getBoundingClientRect().left + 6, b: H - Math.min(H, ...low) + 4 }); } DC.setInset(phone ? { t: (hint.hidden ? top.bottom : hint.getBoundingClientRect().bottom) + 4, r: 0, b: b + 4, l: 0 } : { t: top.bottom + 8, l: 0, r: card.hidden ? 0 : card.offsetWidth + 20, b: H - dock.top + 8 }); }
 
   /* ---------- sheets ---------- */
   function drawSheet() { const s = $('#sheet'); s.hidden = !open; if (!open) return; const sh = sheets[open], body = el('div', { class: 'body' }); s.replaceChildren(el('header', {}, el('h2', {}, sh.title || sh.label), el('button', { class: 'x', 'aria-label': 'Close', onclick: () => DC.openSheet(null) }, icon('close'))), body); sh.render(body); }
@@ -110,6 +110,8 @@
   } });
 
   /* ---------- start ---------- */
+  const lost = () => { if (DC.unreadable) { DC.unreadable = false; DC.say('Your saved game could not be opened, so this is a new one. A copy of the old save is kept.'); } };
+  DC.on('ready', lost); DC.on('restore', () => setTimeout(lost)); 
   DC.startUI = () => {
     $('#speed').append(...SPEEDS.map(([s, l]) => el('button', { 'data-speed': s, 'aria-label': s ? `Speed ${l}` : 'Pause', onclick: () => { DC.state.speed = s; } }, l)));
     $('#menu').append(el('button', { id: 'undo', 'aria-label': 'Undo', title: 'Undo', onclick: () => { if (DC.undo()) DC.say('Undone.'); } }, icon('undo')), el('button', { 'aria-label': 'Settings', title: 'Settings', onclick: () => DC.openSheet(open === 'settings' ? null : 'settings') }, icon('settings')));
