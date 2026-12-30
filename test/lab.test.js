@@ -53,3 +53,17 @@ test('the drawing example is clean where it starts and ruined beside the microwa
 test('the jammer example is damaged, and voting repairs most of it', () => {
   let raw = 0, fixed = 0; for (let i = 0; i < 12; i++) { const L = make({ ether: new Ether({ rnd: seeded(i + 50) }) }), g = Lab.example(L, 'jam'), s = 'Hello from the lab'; L.act(g[0]); L.tick(8); raw += g[3].s.heard.flips / 3; fixed += bitsOff(g[5].s.show, s); } eq.ok(raw / 12 > 1, 'raw ' + raw / 12); eq.ok(fixed < raw / 4, `raw ${raw} fixed ${fixed}`);
 });
+
+test('a file on four disks survives losing any one, and not two', () => {
+  const R = Lab.RAID, pic = { type: 'picture', bytes: Lab.unhex(Lab.KINDS.draw.p[0].d) }, fresh = (m = pic) => R.store(R.load(''), m), same = (a, m = pic) => eq.deepEqual([...R.open(a).bytes], [...m.bytes]);
+  for (const m of [pic, Lab.text(''), Lab.text('x'), Lab.text('A longer message, over many stripes. '.repeat(9))]) { same(fresh(m), m); eq.equal(R.wrong(fresh(m)), 0); for (let d = 0; d < 4; d++) { const a = fresh(m); a.disks[d] = null; same(a, m); eq.equal(R.open(a).lost, 0); a.disks[d] = new Uint8Array(0); let n = 0; while (R.rebuild(a)) { n++; same(a, m); } eq.equal(n, R.stripes(a)); eq.deepEqual(R.save(a), R.save(fresh(m))); } }
+  for (let d = 0; d < 4; d++) for (let e = d + 1; e < 4; e++) { const a = fresh(); a.disks[d] = a.disks[e] = null; const r = R.open(a); eq.ok(r.lost > 0 && r.lost < 24); a.disks[d] = new Uint8Array(0); eq.equal(R.rebuild(a), false); }
+});
+test('one flipped bit on a disk changes one dot, and the parity notices', () => {
+  const R = Lab.RAID, pic = { type: 'picture', bytes: new Uint8Array(72) }, dots = (b) => b.reduce((n, v) => n + v.toString(2).replace(/0/g, '').length, 0);
+  for (let s = 0; s < 8; s++) for (let d = 0; d < 4; d++) { const a = R.store(R.load(''), pic); R.flip(a, d, s * 3 + 1, 5); eq.equal(dots(R.open(a).bytes), R.parity(s) === d ? 0 : 1); eq.equal(R.wrong(a), 1); }
+});
+test('the disk gadget passes on what the disks hold, rebuilds, and is saved', () => {
+  const L = make(), [n, a, o] = chain(L, ['note', { text: 'keep this safe' }], ['array'], ['screen']); L.act(n); L.tick(3); eq.equal(shown(o), 'keep this safe'); L.pull(a, 1); L.tick(2); eq.equal(shown(o), 'keep this safe'); L.pull(a, 1); const M = make(); M.restore(JSON.parse(JSON.stringify(L.snapshot()))); L.tick(20); eq.equal(a.s.say, 'All four disks agree'); M.tick(20); eq.equal(M.all()[1].p.disks, a.p.disks);
+  L.pull(a, 0); L.pull(a, 2); L.tick(2); eq.notEqual(shown(o), 'keep this safe'); for (const bad of ['', 'x/9999999/zz', 'text/50/ffff/x/x/' + 'ab'.repeat(9999), null, {}]) { L.set(a, 'disks', bad); L.act(a); L.tick(2); }
+});

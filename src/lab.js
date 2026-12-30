@@ -25,6 +25,44 @@ const Lab = (() => {
   const POWER = { k: 'pw', n: 'Power', t: 'choice', d: 10, o: [[0, '1 mW'], [10, '10 mW'], [20, '100 mW'], [30, '1 W']] };
   const pick = (k, n, d, o) => ({ k, n, t: 'choice', d, o }), number = (k, n, d, min, max, u) => ({ k, n, t: 'number', d, min, max, u }), words = (k, n, d) => ({ k, n, t: 'text', d });
 
+  /* Four disks with rotating parity. A stripe is three data blocks and their XOR, three bytes each. A disk is the bytes
+     on it, or null when pulled. A blank one is simply short, and rebuilding makes it longer. Nothing else is remembered,
+     so what you read back is always worked out from what is on the disks. */
+  const RAID = (() => {
+    const N = 4, B = 3, D = B * (N - 1), MAX = 4000, parity = (s) => N - 1 - s % N, stripes = (a) => Math.ceil(a.len / D), others = (d) => [0, 1, 2, 3].filter((x) => x !== d);
+    const block = (a, d, s) => (a.disks[d] && a.disks[d].length >= (s + 1) * B ? a.disks[d].subarray(s * B, (s + 1) * B) : null);
+    const xor = (list) => (list.every(Boolean) ? list.reduce((o, b) => o.map((v, i) => v ^ b[i]), new Uint8Array(B)) : null);
+    const save = (a) => [a.type, a.len, ...a.disks.map((d) => (d ? hex(d) : 'x'))].join('/');
+    function load(s) {
+      const [type, len, ...d] = String(s).split('/'), a = { type: ['text', 'picture', 'tune'].includes(type) ? type : 'text', len: /^\d{1,4}$/.test(len) ? Math.min(MAX, +len) : 0 }, most = stripes(a) * B;
+      a.disks = others(-1).map((i) => { if (d[i] === 'x') return null; const b = unhex(/^[0-9a-f]*$/i.test(d[i] || '') ? d[i] || '' : ''); return b.slice(0, Math.min(most, Math.floor(b.length / B) * B)); }); return a;
+    }
+    function store(a, m) { // pulled disks stay out, so their share is not written
+      const src = m.bytes.subarray(0, MAX); a.type = m.type; a.len = src.length; const n = stripes(a), full = others(-1).map(() => new Uint8Array(n * B));
+      for (let s = 0; s < n; s++) { const p = parity(s); others(p).forEach((d, i) => { for (let k = 0; k < B; k++) full[p][s * B + k] ^= full[d][s * B + k] = src[s * D + i * B + k] || 0; }); }
+      a.disks = a.disks.map((d, i) => d && full[i]); return a;
+    }
+    function open(a) { // -> { bytes, worked: blocks worked out from the other disks, lost: blocks nobody can tell }
+      const out = new Uint8Array(stripes(a) * D); let worked = 0, lost = 0;
+      for (let s = 0; s < stripes(a); s++) others(parity(s)).forEach((d, i) => { const at = s * D + i * B; if (at >= a.len) return; let b = block(a, d, s); if (!b) { b = xor(others(d).map((x) => block(a, x, s))); if (b) worked++; else lost++; } if (b) out.set(b, at); });
+      return { bytes: out.slice(0, a.len), worked, lost };
+    }
+    const wrong = (a) => { let n = 0; for (let s = 0; s < stripes(a); s++) { const x = xor(others(-1).map((d) => block(a, d, s))); if (x && x.some(Boolean)) n++; } return n; }; // stripes that no longer add up
+    const short = (a) => a.disks.findIndex((d) => d && d.length < stripes(a) * B);
+    function rebuild(a) { const d = short(a); if (d < 0) return false; const s = a.disks[d].length / B, b = xor(others(d).map((x) => block(a, x, s))); if (!b) return false; a.disks[d] = Uint8Array.from([...a.disks[d], ...b]); return true; }
+    function flip(a, d, byte, bit) { if (!a.disks[d] || byte >= a.disks[d].length) return false; a.disks[d][byte] ^= 128 >> bit; return true; }
+    function say(a) {
+      const out = a.disks.filter((d) => !d).length, r = open(a), bad = wrong(a), w = short(a), can = w >= 0 && others(w).every((d) => block(a, d, a.disks[w].length / B));
+      if (!a.len) return out ? `Empty, and ${out} of 4 disks pulled` : 'Empty. Send it something to keep';
+      if (r.lost) return `${r.lost} of ${Math.ceil(a.len / B)} blocks are gone. One disk can be worked out, two can’t`;
+      if (can) return `Rebuilding disk ${w + 1}, ${Math.floor(a.disks[w].length / B / stripes(a) * 100)}%`;
+      if (out) return 'One disk missing. Its part is worked out from the other three';
+      return bad ? `${bad} stripe${bad > 1 ? 's don’t' : ' doesn’t'} add up. Something changed on a disk` : 'All four disks agree';
+    }
+    return { N, B, load, save, store, open, block, parity, stripes, rebuild, flip, wrong, short, say };
+  })();
+  const disks = (L, g, fn) => { const a = RAID.load(g.p.disks), ok = fn(a); if (ok === false) return false; g.p.disks = RAID.save(a); L.say(g, RAID.say(a)); L.emit(g, { type: a.type, bytes: RAID.open(a).bytes }); return true; };
+
   /* Every gadget. i / o: takes / sends messages. act: what tapping its button does. L is the lab, g the gadget:
      g.p are its settings (saved), g.s is what it is doing right now (not saved). */
   const KINDS = {
@@ -57,6 +95,9 @@ const Lab = (() => {
     both: { n: 'Both', g: 'Decide', d: 'Passes only when two inputs arrive together', o: 1, i: 1, p: [number('s', 'Within', 3, 1, 60, 's')], take(L, g, m, from) { const seen = g.s.seen = g.s.seen || new Map(); seen.set(from, L.time); if ([...seen].some(([f, t]) => f !== from && L.time - t <= g.p.s)) { seen.clear(); L.emit(g, m); } } },
     turns: { n: 'Take turns', g: 'Decide', d: 'Sends each message down the next wire', o: 1, i: 1, p: [], take(L, g, m) { const w = L.wires.filter((x) => x.a === g.id); if (w.length) L.emit(g, m, w[(g.s.n = ((g.s.n ?? -1) + 1)) % w.length]); } },
     luck: { n: 'Chance', g: 'Decide', d: 'Loses some messages at random', o: 1, i: 1, p: [number('pc', 'Lets through', 50, 0, 100, '%')], take(L, g, m) { if (L.rnd() * 100 < g.p.pc) L.emit(g, m); else L.say(g, 'Lost'); } },
+    /* --- keep --- */
+    array: { n: 'Disk array', g: 'Keep', d: 'Spreads a message over four disks, so one can fail', o: 1, i: 1, p: [{ k: 'disks', n: 'On the disks', t: 'disks', d: 'text/0////' }], act: ['Read', (L, g) => disks(L, g, () => {})], take: (L, g, m) => disks(L, g, (a) => { RAID.store(a, m); }),
+      tick(L, g, dt) { if (g.s.seen === g.p.disks) return; g.s.c = (g.s.c || 0) + dt; if (g.s.c < .4) return; g.s.c = 0; const a = RAID.load(g.p.disks); let moved = false; for (let i = Math.max(1, Math.ceil(RAID.stripes(a) / 20)); i > 0 && RAID.rebuild(a); i--) moved = true; if (moved) g.p.disks = RAID.save(a); else g.s.seen = g.p.disks; L.say(g, RAID.say(a)); } },
     /* --- radio --- */
     tx: { n: 'Radio sender', g: 'Radio', d: 'Puts messages on the air', i: 1, need: 'ether', p: [...RADIO, POWER, pick('mod', 'Speed', 'qpsk', [['bpsk', 'Careful'], ['qpsk', 'Normal'], ['qam16', 'Fast']])], radio: (g) => ({ ...tune(g.p), pw: g.p.pw, on: !!g.s.air }), take(L, g, m) { g.s.q = g.s.q || []; if (g.s.q.length < 8) g.s.q.push(m); else L.say(g, 'Too much to send'); }, tick: airtime },
     rx: { n: 'Radio receiver', g: 'Radio', d: 'Picks up a frequency, noise and all', o: 1, need: 'ether', p: [...RADIO] },
@@ -144,6 +185,8 @@ const Lab = (() => {
       wire(a, b) { const p = things.get(a), q = things.get(b); if (!p || !q || a === b || !KINDS[p.kind].o || !KINDS[q.kind].i || wires.some((w) => w.a === a && w.b === b)) return null; const w = { id: `${a}>${b}`, a, b, last: null }; wires.push(w); return w; },
       cut(id) { wires = wires.filter((w) => w.id !== id); flying = flying.filter((f) => f.wire.id !== id); },
       emit(g, m, only) { g.s.last = m; g.s.blink = L.time; for (const w of only ? [only] : wires.filter((x) => x.a === g.id)) { if (flying.length >= BUSY) { L.overload = true; return; } flying.push({ wire: w, m, k: 0 }); } },
+      pull(g, d) { return disks(L, g, (a) => { a.disks[d] = a.disks[d] ? null : new Uint8Array(0); }); }, // or fit a blank one
+      flipBit(g, d, byte, bit) { return disks(L, g, (a) => RAID.flip(a, d, byte, bit)); },
       act(g) { const a = KINDS[g.kind].act; if (a && L.has(KINDS[g.kind].need)) a[1](L, g); },
       tick(dt) {
         while (dt > 1e-9) {
@@ -169,6 +212,7 @@ const Lab = (() => {
     if (q.t === 'number') { v = Math.round(+v); return Number.isFinite(v) ? Math.max(q.min, Math.min(q.max, v)) : d; }
     if (q.t === 'choice') { const o = q.o.find((x) => String(x[0]) === String(v)); return o ? o[0] : q.d; }
     if (q.t === 'picture' || q.t === 'tune') { const n = q.t === 'picture' ? 144 : 32; return String(v).replace(/[^0-9a-f]/gi, '').slice(0, n).padEnd(n, '0'); }
+    if (q.t === 'disks') return RAID.save(RAID.load(v));
     return String(v ?? '').slice(0, q.long ? 4000 : 80);
   }
 
@@ -177,6 +221,7 @@ const Lab = (() => {
     { id: 'picture', name: 'Send a drawing by radio', note: 'Drag the receiver towards the microwave and watch the picture fall apart', things: [['draw', .08, .35], ['tx', .22, .35, { band: 2450 }], ['rx', .42, .35, { band: 2450 }], ['screen', .42, .75], ['oven', .9, .35]], wires: [[0, 1], [2, 3]] },
     { id: 'jam', name: 'Beat a jammer', note: 'One screen shows the damage, the other the repair', things: [['note', .08, .2], ['guard', .25, .2], ['tx', .42, .2], ['rx', .42, .5], ['guard', .6, .5, { back: 1 }], ['screen', .78, .5], ['screen', .42, .82], ['jam', .93, .2, { pw: 20 }]], wires: [[0, 1], [1, 2], [3, 4], [4, 5], [3, 6]] },
     { id: 'secret', name: 'Pass a secret', note: 'Change one key and the message turns to nonsense', things: [['note', .1, .4, { text: 'Meet me at rack 7' }], ['cipher', .3, .4], ['screen', .5, .2], ['cipher', .7, .4], ['screen', .9, .4]], wires: [[0, 1], [1, 2], [1, 3], [3, 4]] },
+    { id: 'disks', name: 'Keep a picture on four disks', note: 'Pull one and it still opens. Pull two and parts go missing', things: [['draw', .15, .4], ['array', .45, .4], ['screen', .78, .4]], wires: [[0, 1], [1, 2]] },
     { id: 'robot', name: 'Drive a robot by radio', note: 'It carries its own receiver', things: [['button', .1, .2, { text: 'left' }], ['button', .1, .5, { text: 'right' }], ['button', .1, .8, { text: 'stop go' }], ['tx', .3, .5, { pw: 20 }], ['robot', .65, .5], ['rx', .65, .5]], wires: [[0, 3], [1, 3], [2, 3], [5, 4]], ride: [[5, 4]] },
     { id: 'remix', name: 'Hear what a picture sounds like', note: 'The same bytes, played as notes', things: [['draw', .15, .4], ['cast', .4, .4], ['speaker', .65, .3], ['screen', .65, .65]], wires: [[0, 1], [1, 2], [0, 3]] },
     { id: 'heat', name: 'Sound an alarm when it gets hot', note: 'A sensor, a rule and a lamp', need: 'sensors', things: [['sensor', .12, .4], ['only', .34, .4, { op: '>', v: '30' }], ['limit', .54, .4], ['lamp', .76, .25], ['speaker', .76, .6]], wires: [[0, 1], [1, 2], [2, 3], [2, 4]] },
@@ -186,6 +231,6 @@ const Lab = (() => {
     const e = EXAMPLES.find((x) => x.id === id), r = L.room(); if (!e) return []; const g = e.things.map(([k, x, y, p]) => L.add(k, x * r.w, y * r.h, p));
     e.wires.forEach(([a, b]) => L.wire(g[a].id, g[b].id)); (e.ride || []).forEach(([a, b]) => { g[a].on = g[b].id; }); if (e.after) e.after(L, g); return g;
   }
-  return { create, KINDS, EXAMPLES, example, tune, read, text, hex, unhex, PIC };
+  return { create, KINDS, EXAMPLES, example, RAID, tune, read, text, hex, unhex, PIC };
 })();
 if (typeof module !== 'undefined') module.exports = Lab;
