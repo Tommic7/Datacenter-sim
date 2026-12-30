@@ -126,7 +126,7 @@ func test_everything_starting_at_once_says_so() -> void:
 func test_a_pulled_cable_is_named() -> void:
 	var g := room(2)
 	var id: String = servers(g)[0]
-	g.gear.unplug(cord(g, id + ":eth1"))
+	g.gear.unplug(cord(g, g.gear.refs(g.device(id), "net")[0]))
 	g.run_seconds(1)
 	ok(not story(g).any(), "nobody needed it")
 	lose(g, "The library", [id])
@@ -140,7 +140,7 @@ func test_two_faults_give_two_chains_and_the_worst_comes_first() -> void:
 	g.device(ids[0]).broken = true
 	g.touch("power")
 	g.run_seconds(1)
-	g.gear.unplug(cord(g, ids[1] + ":eth1"))
+	g.gear.unplug(cord(g, g.gear.refs(g.device(ids[1]), "net")[0]))
 	g.run_seconds(1)
 	lose(g, "The baker", [ids[1]])
 	same(story(g).chains().size(), 2, "chains")
@@ -166,7 +166,7 @@ func test_a_customer_nothing_explains() -> void:
 func test_undo_repairs_the_room_but_keeps_the_story() -> void:
 	var g := room()
 	var id: String = servers(g)[0]
-	g.gear.unplug(cord(g, id + ":eth1"))
+	g.gear.unplug(cord(g, g.gear.refs(g.device(id), "net")[0]))
 	g.run_seconds(1)
 	lose(g, "The dentist", [id])
 	var t := texts(g)
@@ -179,7 +179,7 @@ func test_undo_repairs_the_room_but_keeps_the_story() -> void:
 func test_undo_can_be_the_cause() -> void:
 	var g := room()
 	var id: String = servers(g)[0]
-	var c: String = cord(g, id + ":eth1")
+	var c: String = cord(g, g.gear.refs(g.device(id), "net")[0])
 	g.gear.unplug(c)
 	g.gear.cable_up(id)
 	g.run_seconds(5)

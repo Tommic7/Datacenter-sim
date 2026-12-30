@@ -210,7 +210,7 @@ func _network_why(d: Dictionary) -> Array:
 	if stopped: return stopped
 	if unlit: return unlit
 	return _pulls(func(p: Dictionary) -> bool:
-		return p.type != "power" and data.t - p.t < JUST and not game.gear.cable_at(p.a) and not game.gear.cable_at(p.b) and (seen.has(p.a.get_slice(":", 0)) or seen.has(p.b.get_slice(":", 0))))
+		return p.type != "power" and data.t - p.t < JUST and not game.gear.cable_at(p.a) and not game.gear.cable_at(p.b) and (seen.has(game.gear.owner(p.a).get("id")) or seen.has(game.gear.owner(p.b).get("id"))))
 
 # ---------- why one machine stopped ----------
 

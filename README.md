@@ -7,7 +7,7 @@ The name is not final. It is written in one place, `config/name` in `project.god
 - **Play it from the source:** open the folder in Godot 4.8 and press F5.
 - **Run the tests of the rules:** `tools/test.sh`, or `tools/test.sh gear` for a part of them. No window needed.
 - **Play the game by script and take pictures:** `tools/play.sh first_rack`. Pictures land in `shots/`.
-- **Make the Windows program:** `tools/build.sh`. It lands in `build/`.
+- **Make the Windows program:** `tools/build.sh`, or `tools/build.sh Linux`. It lands in `build/`.
 
 `tools/godot.sh` finds Godot, and fetches it in a cloud container that has none.
 
@@ -137,3 +137,49 @@ A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, 
 
 ### Saves
 Text without anything that can run. Everything is checked on opening: what does not fit is left out, and a damaged save is refused and kept. Check your own section in `loaded()`. `Store` keeps each save in its own slot.
+
+## Screens
+
+`App` is the running program: `App.game`, `App.selected`, `App.select(id)`, `App.go("room")`, `App.open_sheet("shop")`, `App.say("text", "Button", work)`, `App.did(result)` (tells the player why something failed) and **`App.show_thing(id)`**, which takes the player to anything and selects it. Everything on screen has an id: machine `d3`, port ref, cable `c7`, rack `r2`, air handler `a1`.
+
+`Player` holds what belongs to the person and not to one game, in its own file: look, day or night, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
+
+### Add something to a card
+```gdscript
+# ui/cards/temperature.gd: found by itself. Several files may add to one card, in order().
+extends CardPart
+func order() -> int: return 30
+func fill(into: VBoxContainer, id: String) -> void:
+	var d := game.device(id)
+	if d: into.add_child(Kit.fact("Air", "%d°C" % roundi(game.air.inlet(d))))
+```
+### Add a sheet
+```gdscript
+# ui/sheets/customers.gd: found by itself. in_dock() puts it in the dock; badge() gives it a number.
+extends Sheet
+func title() -> String: return "Customers"
+func icon() -> String: return "customers"      # a name from ui/icons.gd, or an SVG path
+func order() -> int: return 40
+func fill(into: VBoxContainer) -> void: into.add_child(Kit.words("Nobody yet."))
+```
+Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
+
+### Draw in a view
+```gdscript
+var rack: RackView = App.stage.views.rack
+var layer := rack.add_layer(func(p: Pen) -> void:
+	for d in rack.here(): p.rect(&"glass", rack.box_of(d), Color(Look.c.warn, 0.3), 3), 3)   # 3: above the machines
+layer.queue_redraw()   # when it must change. A third argument `true` redraws it all the time, for things that move
+```
+Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place_of(id)`, `view.pick(point, reach)`. Colours come only from `Look.c`, edges and text only from `Pen`.
+
+- **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
+- **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.
+- **How a machine looks:** `drawing/machines/<kind or sort>.gd`, worked out from the numbers in `k`.
+- **A look:** one entry in `Look.LOOKS`.
+- **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
+- **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Play it by script
+`plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.
+
