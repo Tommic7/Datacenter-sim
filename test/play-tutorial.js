@@ -8,8 +8,12 @@ async function play(b, name, size) {
   const shot = (n) => (out ? p.screenshot({ path: `${out}/${name}-${n}.png` }) : null), tap = (x, y) => (size.hasTouch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y));
   const drag = async (a, z) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, { steps: 6 }); await p.mouse.move(...z, { steps: 6 }); await p.mouse.up(); };
   await p.goto(url); await p.waitForTimeout(700); assert.ok(await p.isVisible('#pick'), 'a new player is asked how to play'); await shot('pick'); await p.click('#pick [data-act=tutorial]'); await p.waitForTimeout(600);
+  const settled = () => p.waitForFunction(() => { // the view glides to the next target, slowly on a busy computer
+    const e = document.querySelector('.coach-hit') || document.querySelector('.coach-ring:not([hidden])'), v = DC.view, q = e && e.getBoundingClientRect(), now = [COACH.i, v.x, v.y, v.s, q && q.x, q && q.y].map((n) => Math.round(n * 10)).join(), same = window.lastLook === now; window.lastLook = now;
+    return same && (!q || (q.x + q.width / 2 > 0 && q.x + q.width / 2 < innerWidth && q.y + q.height / 2 > 0 && q.y + q.height / 2 < innerHeight)); }, null, { polling: 200, timeout: 20000 });
   const seen = {};
   for (let n = 0; n < 45; n++) { // press whatever the tutorial points at
+    await settled();
     const s = await p.evaluate(() => {
       if (!COACH.on) return null; const h = document.querySelector('.coach-hit'), r = document.querySelector('.coach-ring'), e = h || (r.hidden ? null : r), q = e && e.getBoundingClientRect(), mid = (id) => { const z = DC.screenRect(id); return [z.x + z.w / 2, z.y + z.h / 2]; };
       const failed = document.querySelector('#coach b').textContent.startsWith('Feed A'), sw = DC.state.devices.find((d) => d.kind === 'switch'), B = DC.state.devices.find((d) => d.side === 'B'), from = failed && DC.inlets(sw)[0].from, onA = from && DC.owner(from).side === 'A';
