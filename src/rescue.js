@@ -1,7 +1,7 @@
 /* Five-minute rescues: small datacenters that are already broken, each with one goal. The breakage is played out by the
    same simulation as the rest of the game, so nothing about it is faked and any real repair counts. No drawing, so Node can test it.
    A new one is one entry in LIST: { id, n: name, d: one line, goal, back: line when solved, lesson, stop: ids of machines it cannot do without,
-     build() -> { ... } kept as `at`, done(at), say(at) one line on how it stands, hint(at), spot(at) what to point at: { id, top: only this many mm of it }, { button } on the card or { net: a machine on the map },
+     build() -> { ... } kept as `at`, done(at), say(at) one line on how it stands, hint(at), spot(at) what to point at: { id, top: only this many mm of it }, { button } on the card, { open: rack, button } on that rack's card, or { net: a machine on the map },
      fix(at) one attempt at the whole repair, tried again until it is done } */
 const RESCUE = (function (root) {
   'use strict';
@@ -44,15 +44,17 @@ const RESCUE = (function (root) {
       done: (at) => online(at.servers) && ['A', 'B'].every((s) => PLANT.tripIn(0, load(at, s), amps()) === Infinity),
       say(at) {
         const off = ['A', 'B'].filter((s) => DC.strip(at.rack, s).tripped), hot = ['A', 'B'].find((s) => load(at, s) > amps() * 1.1), cords = planned(at), much = ['A', 'B'].find((s) => cords[s] > amps() * 1.1);
-        return hot ? `Strip ${hot} carries ${Math.round(load(at, hot))} A. Its breaker is made for ${Math.round(amps())}, so it will open again soon.` : off.length && !much ? `The load is spread now. Reset breaker ${off[0]} on its strip.` : off.length ? `Breaker ${off.join(' and ')} opened. Find out why before you switch it back on.` : at.servers.every((id) => DC.powered(dev(id))) ? 'All four have power. Wait until they have started.' : 'Some render servers still have no power.';
+        return jam(at) ? 'Too many servers wait on one breaker. If they all start at once, it opens again.' : hot ? `Strip ${hot} carries ${Math.round(load(at, hot))} A. Its breaker is made for ${Math.round(amps())}, so it will open again soon.` : off.length && !much ? `The load is spread now. Reset breaker ${off[0]} on its strip.` : off.length ? `Breaker ${off.join(' and ')} opened. Find out why before you switch it back on.` : at.servers.every((id) => DC.powered(dev(id))) ? 'All four have power. Wait until they have started.' : 'Some render servers still have no power.';
       },
-      hint(at) { return bare(at) ? 'Tap its power inlet, then an orange outlet on strip B.' : planned(at).A > amps() * 1.1 ? 'All of them hang on strip A, and strip B is almost empty. Unplug this one from A.' : 'Now tap the switch at the top of strip A and reset its breaker. If it is still hot, wait a moment.'; },
+      hint(at) { return bare(at) ? 'Tap its power inlet, then an orange outlet on strip B.' : planned(at).A > amps() * 1.1 ? 'All of them hang on strip A, and strip B is almost empty. Unplug this one from A.' : jam(at) ? 'Starting takes a short surge of power. Let this rack start its servers one by one, then reset the breaker.' : 'Now tap the switch at the top of strip A and reset its breaker. If it is still hot, wait a moment.'; },
       spot(at) {
         const d = bare(at), hand = DC.scenes && DC.scenes.rack.armed; if (d) return hand && DC.owner(hand).id === d.id ? { id: free('B', d) } : { id: d.id + ':psu1' };
         if (planned(at).A > amps() * 1.1) { const x = at.servers.map(dev).reverse().find((q) => DC.inlets(q).some((k) => k.from && DC.owner(k.from).id === at.strip)), c = x && DC.cableAt(x.id + ':psu1'); return c && DC.selected === c.id ? { button: 'unplug' } : { id: x ? x.id + ':psu1' : at.strip }; }
-        return DC.selected === at.strip ? { button: 'reset' } : { id: at.strip, top: 90 };
+        if (jam(at)) return { open: at.rack, button: 'sequence' };
+        const shut = ['A', 'B'].map((s) => DC.strip(at.rack, s)).filter((s) => s.tripped).map((s) => s.id), to = shut.includes(DC.selected) || !shut.length ? DC.selected : shut[0]; return shut.length && DC.selected === to ? { button: 'reset' } : { id: to && shut.length ? to : at.strip, top: 90 };
       },
       fix(at) {
+        G.act({ do: 'sequence', target: at.rack, on: true }); // or all four start in the same instant and open it again
         for (const id of [at.sw, ...at.servers]) { const d = dev(id); if (DC.wants(d).length) DC.act.cableUp(id); if (!d.on) d.on = true; } // the second supply of each goes to strip B
         for (const s of ['A', 'B']) { const st = DC.strip(at.rack, s); if (st.tripped) DC.act.reset(st.id); }
       },
@@ -74,6 +76,8 @@ const RESCUE = (function (root) {
   ];
   const amps = () => DC.rules.breakerWatts / 230, load = (at, s) => { const R = G.st.racks[at.rack]; return R ? R.feeds[s].g[0].a : 0; };
   const bare = (at) => at.servers.map(dev).reverse().find((d) => !DC.inlets(d).some((i) => i.from)); // a server somebody just unplugged
+  /* more servers waiting behind an open breaker than can start in the same instant */
+  const jam = (at) => { const R = G.st.racks[at.rack], most = planned(at); return !!R && !R.seq && !bare(at) && Math.max(most.A, most.B) <= amps() * 1.1 && ['A', 'B'].some((s) => DC.strip(at.rack, s).tripped && at.servers.map(dev).filter((d) => d.on && !DC.powered(d) && DC.inlets(d).some((i) => i.from && DC.owner(i.from).side === s)).length > PLANT.together(amps())); };
   /* amps each strip would carry with everything on, from the cords as they are now */
   const planned = (at) => { const out = { A: 0, B: 0 }; for (const id of at.need) { const d = dev(id), k = DC.kind(d), from = DC.inlets(d).filter((i) => i.from).map((i) => DC.owner(i.from).side); for (const s of from) out[s] += (k.idle + (k.max - k.idle) * DC.busy(d)) / 230 / from.length; } return out; };
 

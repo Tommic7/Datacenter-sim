@@ -112,7 +112,7 @@
   }
 
   /* ---------- telling ---------- */
-  const TIPS = [[/^brk/, 'Load each strip to less than half of its breaker. Then one strip can carry everything when the other goes.'], [/^(gen|batt|grid)/, 'Batteries only buy time. Check the generators and their fuel before you need them.'], [/^ups/, 'A cord to each feed keeps a machine running when one battery unit fails.'], [/^part.*disk/, 'Swap a failed disk straight away. The next one takes the data with it.'], [/^part.*fan/, 'A rattling fan is a warning. Swap it before it stops.'], [/^part/, 'Keep spare parts in stock, and two working power supplies in every machine.'], [/^(cool|still|off|clog|warm|tile|wave)/, 'Keep one more air handler than you need, and a vent tile in front of every rack.'], [/^netnolight/, 'Clean a fibre before you plug it in. A speck of dust is wider than the glass that carries the light.'], [/^net/, 'Test a machine right after you change its settings.'], [/^pull/, 'Tidy and label cables, so nobody pulls the wrong one.']];
+  const TIPS = [[/started at once/, 'Let a rack start its machines one by one. The switch for it is on the rack’s card.'], [/^brk/, 'Load each strip to less than half of its breaker. Then one strip can carry everything when the other goes.'], [/^(gen|batt|grid)/, 'Batteries only buy time. Check the generators and their fuel before you need them.'], [/^ups/, 'A cord to each feed keeps a machine running when one battery unit fails.'], [/^part.*disk/, 'Swap a failed disk straight away. The next one takes the data with it.'], [/^part.*fan/, 'A rattling fan is a warning. Swap it before it stops.'], [/^part/, 'Keep spare parts in stock, and two working power supplies in every machine.'], [/^(cool|still|off|clog|warm|tile|wave)/, 'Keep one more air handler than you need, and a vent tile in front of every rack.'], [/^netnolight/, 'Clean a fibre before you plug it in. A speck of dust is wider than the glass that carries the light.'], [/^net/, 'Test a machine right after you change its settings.'], [/^pull/, 'Tidy and label cables, so nobody pulls the wrong one.']];
   function chains(o = M.cur || M.last) {
     if (!o) return []; const groups = new Map(), of = (x) => { const s = start(x); if (!groups.has(s.n)) groups.set(s.n, { downs: [], hurt: [] }); return groups.get(s.n); };
     for (const x of o.hurt) of(x).hurt.push(x); for (const x of o.downs) of(x).downs.push(x);
@@ -122,7 +122,7 @@
       const lines = []; for (const x of family([...g.hurt, ...g.downs])) { const same = lines.find((l) => l[0].m === x.m); if (same) same.push(x); else lines.push([x]); }
       while (lines.length > MOST) { const i = lines.findIndex((l, k) => k && l[0].m === 'half'); lines.splice(i > 0 ? i : lines.length - 2, 1); }
       const steps = lines.map((l, i) => ({ text: line(l).trim() + '.', after: i ? l[0].t - lines[i - 1][0].t : 0, at: l[0].at, key: l[0].key }));
-      const names = [...new Set(g.hurt.map((x) => x.who))], tip = [steps.find((x) => /^brk/.test(x.key)), ...steps].filter(Boolean).map((x) => TIPS.find(([re]) => re.test(x.key))).find(Boolean);
+      const names = [...new Set(g.hurt.map((x) => x.who))], tip = [steps.find((x) => /^brk/.test(x.key)), ...steps].filter(Boolean).map((x) => TIPS.find(([re]) => re.test(`${x.key} ${x.text}`))).find(Boolean);
       return { steps, hurt: names, left: names.filter((w) => o.left.includes(w)), seconds: (o.end == null ? M.t : o.end) - o.t, over: o.end != null, tip: tip ? tip[1] : '' };
     });
   }
@@ -130,7 +130,7 @@
   /* ---------- listening ---------- */
   const HEAR = {
     'grid-lost': () => { drop(/^(grid|gen|batt|still)/); grid(); }, 'generator-stuck': (e) => gen(e.target), 'generator-empty': (e) => gen(e.target, 'ran out of fuel'), 'battery-empty': (e) => batt(e.target), 'ups-failed': (e) => ups(e.target),
-    'breaker-tripped': (e) => { const [r, s] = e.target.split('/'); overload(r, s); }, 'breaker-opened': (e) => { const [r, s] = e.target.split('/'); breaker(r, s, [], ' by hand').own = true; },
+    'breaker-tripped': (e) => { const [r, s] = e.target.split('/'); if (e.surge) breaker(r, s, [], '. Too many machines started at once'); else overload(r, s); }, 'breaker-opened': (e) => { const [r, s] = e.target.split('/'); breaker(r, s, [], ' by hand').own = true; },
     'part-dead': (e) => part(e.target, e.kind, e.slot, 'failed'), 'part-pulled': (e) => { const k = `part${e.target}/${e.kind}/${e.slot}`, was = M.marks[k]; if (!was || was.own || !M.cur) part(e.target, e.kind, e.slot, 'was taken out'); }, // taking out a dead part is the repair, not the cause
     repaired: (e) => { if (e.kind) delete M.marks[`part${e.target}/${e.kind}/${e.slot}`]; },
     'cooler-failed': (e) => node('cool' + e.target, 'cool', cooler(e.target), 'broke down', { on: 'cooler', id: e.target }, [], { group: 'air handlers' }), 'filter-clogged': (e) => node('clog' + e.target, 'clog', `The filter of ${cooler(e.target).toLowerCase()}`, 'clogged up', { on: 'cooler', id: e.target }), heatwave: () => node('wave', 'wave', 'A heatwave', 'made cooling harder', { on: 'room' }),

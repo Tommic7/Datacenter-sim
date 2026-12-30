@@ -47,6 +47,17 @@ for (const m of RESCUE.LIST) {
 }
 test('the breaker rescue is not solved by a reset alone', () => { const g = RESCUE.build('breaker'); assert.match(told()[0], /plugged into strip A/); ok(DC.act.reset(g.at.strip)); let won = false; for (let i = 0; i < 40; i++) { run(1); won = won || g.done(g.at); } assert.equal(won, false); assert.ok(DC.device(g.at.strip).tripped, 'it opened again'); });
 test('moving two plugs also solves it', () => { const g = RESCUE.build('breaker'); for (const id of g.at.servers.slice(2)) { const c = DC.cableAt(id + ':psu1'); ok(DC.act.unplug(c.id)); ok(DC.act.connect(id + ':psu1', `${DC.strip(g.at.rack, 'B').id}:o${2 + g.at.servers.indexOf(id)}`)); } ok(DC.act.reset(g.at.strip)); run(30); assert.ok(g.done(g.at)); });
+test('servers waiting on both strips: the hints lead past the start-up surge', () => {
+  const g = RESCUE.build('breaker'), { at } = g, B = DC.strip(at.rack, 'B').id; for (const id of at.servers) ok(DC.act.cableUp(id)); for (let i = 0; i < 60 && !DC.device(B).tripped; i++) run(1); run(30);
+  if (!DC.device(B).tripped) { DC.act.reset(at.strip); PLANT.faults.get('breaker').start(G.st, G.room(), `${at.rack}/B/0`, 1); run(2); } assert.ok(!at.servers.some((id) => DC.powered(DC.device(id))), 'all four are dark');
+  DC.selected = null; assert.match(g.hint(at), /one by one/); assert.deepEqual(g.spot(at), { open: at.rack, button: 'sequence' }); ok(G.act({ do: 'sequence', target: at.rack, on: true }));
+  for (let i = 0; i < 40 && !g.done(at); i++) { const s = g.spot(at); assert.ok(!s.open); if (s.id) DC.selected = s.id; else { assert.equal(s.button, 'reset'); DC.act.reset(DC.selected); } run(2); } DC.selected = null; assert.ok(g.done(at), g.say(at)); run(60); assert.ok(g.done(at));
+});
+test('a breaker opened by too many machines starting together says so', () => {
+  const { r } = base({ breakerWatts: 2300 }); const list = [0, 1, 2, 3].map((i) => DC.place.device('compute', { rack: r.id, slot: 10 + i })); for (const d of list) { ok(DC.act.connect(`${d.id}:psu1`, `${DC.strip(r.id, 'A').id}:o${5 + i(d)}`)); } function i(d) { return list.indexOf(d); }
+  run(1); rent('The bakery', 8); const sv = DC.state.devices.find((d) => d.kind === 'compute' && DC.online(d)); ok(DC.act.unplug(DC.cableAt(sv.id + ':psu2').id)); DC.story.look(); for (const d of list) d.on = true; run(2);
+  assert.ok(told().includes('Breaker A in Rack A opened. Too many machines started at once.')); assert.match(story.chains()[0].tip, /one by one/);
+});
 test('a new fibre solves the clinic, and automatic addresses solve the library', () => {
   let g = RESCUE.build('fibre'); ok(DC.act.unplug(g.at.cable)); run(1); assert.ok(g.say(g.at)); ok(DC.act.cableUp(g.at.sw)); run(1); assert.ok(g.done(g.at)); g = RESCUE.build('address'); ok(DC.net.setHost(g.at.server, { mode: 'dhcp' })); run(1); assert.ok(g.done(g.at));
 });

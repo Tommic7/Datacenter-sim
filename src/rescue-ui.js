@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const DC = window.DC, view = DC.view, { el, button } = DC, KEY = 'coldaisle.rescues';
-  let game = null, building = false, clock = 0, helped = false, asked = 0, aim = '', again = 0;
+  let game = null, building = false, clock = 0, helped = false, asked = 0, aim = '', again = 0, gone = 0;
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
   const keep = (id, s) => { const all = read(), was = all[id]; all[id] = s == null ? was || 0 : was ? Math.min(was, s) : s; try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* private window */ } }; // 0: solved with help
   const time = (s) => { s = Math.max(1, Math.round(s)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`; };
@@ -13,10 +13,10 @@
   function lead() { // bring what the hint is about into view
     const s = spot(); DC.openSheet(null); if (!s) { DC.select(null); DC.go('rack', { rack: DC.state.racks[0].id }); if (rack().face !== 'rear') rack().turn('rear'); return DC.fit(); }
     if (s.net) { return DC.net.show({ iface: s.net }); }
-    if (!s.id) return; DC.go('rack', { rack: DC.state.racks[0].id, stay: true }); if (rack().face !== 'rear') rack().turn('rear'); DC.select(null); const q = area(s); if (q) DC.fit(small() ? { x: q.x + q.w / 2 - 130, y: q.y + q.h / 2 - 70, w: 260, h: 140 } : { x: q.x + q.w / 2 - 330, y: q.y + q.h / 2 - 180, w: 660, h: 360 });
+    if (s.open) return DC.select(s.open); if (!s.id) return; DC.go('rack', { rack: DC.state.racks[0].id, stay: true }); if (rack().face !== 'rear') rack().turn('rear'); DC.select(null); const q = area(s); if (q) DC.fit(small() ? { x: q.x + q.w / 2 - 130, y: q.y + q.h / 2 - 70, w: 260, h: 140 } : { x: q.x + q.w / 2 - 330, y: q.y + q.h / 2 - 180, w: 660, h: 360 });
   }
   const area = (s) => { const q = rack().rect(s.id); return q && s.top ? { ...q, h: s.top } : q; }, onScreen = (q) => q && { x: (q.x - view.x) * view.s, y: (q.y - view.y) * view.s, w: q.w * view.s, h: q.h * view.s };
-  const button4 = (s) => (s && s.button === 'clean' ? '#card [data-act=clean]' : s && s.button ? '#card footer .main' : null);
+  const button4 = (s) => (s && (s.button === 'clean' || s.open) ? `#card [data-act=${s.button}]` : s && s.button ? '#card footer .main' : null);
   const quiet = () => document.querySelector('#say').classList.remove('on');
   const lost = 'A machine this rescue needs is gone. Press Undo, or let it be set up again.';
 
@@ -36,7 +36,8 @@
   DC.on('restore', () => { if (!game || building) return; if (DC.slot !== 'rescue') { game = null; COACH.stop(); } else if (!DC.device(game.at.need[0])) { const { id } = game; setTimeout(() => { if (game) play(id); }); } }); // another mode was opened, or "Start a new game" was pressed
   DC.on('frame', (dt) => {
     if (!game || COACH.i !== 0) return; clock += dt; if (again && (again -= dt) <= 0) { again = 1; if (RESCUE.whole(game)) game.fix(game.at); } // a hot breaker needs a few tries
-    const s = spot(), k = s && s.id ? s.id : ''; if (k && k !== aim && !view.held) { const first = !aim; aim = k; if (!first) lead(); } else if (!s) aim = '';
+    const s = spot(), k = s ? s.id || s.open || '' : ''; gone = s && s.open && !DC.selected ? gone + dt : 0; if (gone > 4) { gone = 0; lead(); } // a rack's card can't be tapped open from here
+    if (k && k !== aim && !view.held) { const first = !aim; aim = k; if (!first) lead(); } else if (!s) aim = '';
   });
   DC.on('ready', () => { const hint = DC.hint; DC.hint = () => (game ? null : hint()); }); // the strip has the word
 

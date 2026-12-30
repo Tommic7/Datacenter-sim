@@ -26,7 +26,7 @@
 
   DC.on('outage-over', () => { offer = 60; visiting = false; }); DC.on('outage', () => { offer = 0; visiting = false; which = 0; }); DC.on('restore', () => { if (!DC.story.any) offer = 0; });
   DC.on('frame', (dt) => { if (offer > 0 && document.querySelector('#sheet').hidden) offer -= dt; });
-  DC.on('ready', () => { const hint = DC.hint; DC.hint = () => { const h = hint(); if (COACH.on || offer <= 0 || !DC.story.any || (h && !visiting && DC.story.on)) return h; return visiting ? { text: 'Looking at what went wrong.', label: 'Back to the list', run: () => DC.openSheet('story') } : { text: 'Everything is back online.', label: 'What went wrong?', run: DC.tellStory }; }; });
+  DC.on('ready', () => { const hint = DC.hint; DC.hint = () => { const h = hint(); if (COACH.on || offer <= 0 || !DC.story.any || (h && !visiting && (DC.story.on || DC.net.cfg.fault || DC.net.now().storm.on))) return h; /* a new fault goes before an old story */ return visiting ? { text: 'Looking at what went wrong.', label: 'Back to the list', run: () => DC.openSheet('story') } : { text: 'Everything is back online.', label: 'What went wrong?', run: DC.tellStory }; }; });
   /* and it can be read again later, or while it is still going on */
   DC.addSheetPart('customers', () => { const c = !COACH.on && DC.story.chains()[0]; return c ? el('div', { class: 'foot' }, el('h3', {}, c.over ? 'The last outage' : 'An outage'), el('p', {}, c.steps[0].text), button('What went wrong', DC.tellStory, { id: 'story' })) : null; });
 })();

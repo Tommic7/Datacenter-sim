@@ -23,6 +23,12 @@ async function play(b, name, o) {
   for (let i = 0; i < 2; i++) { await ring(); if (!i) await shot('breaker-plug'); assert.ok(await p.evaluate(() => { const c = DC.cable(DC.selected); return c && /psu/.test(c.a + c.b); }), `${name}: tapping the ring picks the cord`); await tap('#card footer .main'); await ring(); if (!i) await shot('breaker-outlet'); await ring(); }
   await ring(); await shot('breaker-reset'); await tap('#card footer .main'); await p.evaluate(() => { DC.state.speed = 8; }); await end('breaker');
 
+  /* the studio again, with every server waiting on both strips: the hint leads to the rack's own card first */
+  await open('breaker'); await p.evaluate(() => { const { at } = DC.rescue.game; for (const id of at.servers) DC.act.cableUp(id); DC.state.speed = 8; }); await rest(3000); await p.evaluate(() => { const { at } = DC.rescue.game; if (!DC.strip(at.rack, 'B').tripped) { DC.act.reset(at.strip); PLANT.faults.get('breaker').start(DC.plant.st, DC.plant.room(), at.rack + '/B/0', 1); } DC.state.speed = 1; }); await rest(1500);
+  await tap('[data-act=coach-help]'); await shot('breaker-surge'); await fits('rack card'); assert.match(await p.textContent('#coach'), /one by one/); await tap('#card [data-act=sequence]'); await rest(900);
+  for (let i = 0; i < 2 && await p.evaluate(() => ['A', 'B'].some((s) => DC.strip(DC.rescue.game.at.rack, s).tripped)); i++) { await ring(); await tap('#card footer .main'); await rest(900); }
+  await p.evaluate(() => { DC.state.speed = 8; }); await p.waitForFunction(() => COACH.i === 1, null, { timeout: 40000 }); await tap('[data-act=coach-next]');
+
   /* the library: find the machine on the map and correct its address */
   await open('address'); await tap('[data-act=coach-help]'); await rest(900); await shot('address-map'); await fits('address card'); if (!(await p.isVisible('[data-f$=ip]'))) await tap('#card summary:has-text("Address")'); await shot('address-form'); await p.fill('[data-f$=ip]', '10.0.10.21'); await tap('[data-act=save-address]'); await end('address');
 
