@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const DC = window.DC, view = DC.view, U = DC.U, phone = () => view.phone, scene = () => DC.scenes.rack;
-  const RULES = { ...MODE.rulesOf('real'), delivery: 2, startCash: 24000, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 3680, speed: 15, outages: 0, faultRate: 0, maxFaults: 0, breakers: false, technician: 0 };
+  const RULES = { ...MODE.rulesOf('real'), delivery: 2, startCash: 24000, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 3680, boot: 15, outages: 0, faultRate: 0, maxFaults: 0, breakers: false, technician: 0 };
   let running = false;
 
   /* with plant.js in the game a feed fails through its battery unit, because the plant decides which feeds are up */
