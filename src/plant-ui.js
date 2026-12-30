@@ -13,13 +13,13 @@
   const options = (more) => ({ font: look.font, quiet: true, get still() { return look.still; }, st: G.st, room: rm, palette: colours(), ...more });
   function hosted(name, get, more) {
     let w = 0, h = 0, made = null;
-    const lay = () => { const s = get(), i = view.inset, left = more.left ? more.left() : 0, nw = Math.max(260, view.w - i.l - i.r - 28 - left), nh = Math.max(240, view.h - i.t - i.b - 28); if (s && (nw !== w || nh !== h || made !== s)) { w = nw; h = nh; made = s; s.layout(w, h); } return { x: -left, y: 0, w: (w || 260) + left, h: h || 240 }; };
-    DC.addScene(name, { zoom: { min: 1, max: 3 }, home: lay, limits: () => { const b = lay(); return view.s > 1.03 ? b : { x: b.x + b.w / 2, y: b.h / 2, w: 0, h: 0 }; }, draw(c) { const s = get(); if (s) s.draw(c); }, frame(dt) { const s = get(); if (s) { if (made !== s) lay(); s.update(dt); } }, tap(p) { const s = get(); if (s) { s.down(p.x, p.y); s.up(p.x, p.y); DC.refreshTools(); } }, ...more });
+    const lay = () => { const s = get(), i = view.inset, left = more.left ? more.left() : 0, nw = Math.max(260, view.w - i.l - i.r - 28 - left), nh = Math.max(more.tall || 240, view.h - i.t - i.b - 28); if (s && (nw !== w || nh !== h || made !== s)) { w = nw; h = nh; made = s; s.layout(w, h); } return { x: -left, y: 0, w: (w || 260) + left, h: h || 240 }; };
+    DC.addScene(name, { zoom: { min: more.tall ? .7 : 1, max: 3 }, home: lay, limits: () => { const b = lay(); return view.s > 1.03 ? b : { x: b.x + b.w / 2, y: b.h / 2, w: 0, h: 0 }; }, draw(c) { const s = get(); if (s) s.draw(c); }, frame(dt) { const s = get(); if (s) { if (made !== s) lay(); s.update(dt); } }, tap(p) { const s = get(); if (s) { s.down(p.x, p.y); s.up(p.x, p.y); DC.refreshTools(); } }, ...more });
   }
   const after = (a, r) => { if (!r.ok) DC.say(PLANT.WHY[r.why]); G.sync(); };
 
   let power = null; const newPower = () => { power = POWER.create(options({ did: after })); };
-  hosted('power', () => power, { label: 'Power', icon: 'M13 3 5 14h6l-1 7 8-11h-6z', rect: (id) => (power ? power.rect(id) : null), badge: () => G.alerts().filter((a) => a.level < 3 && ['grid', 'generator', 'feed', 'breaker'].includes(a.on)).length, hover: () => 'pointer' });
+  hosted('power', () => power, { label: 'Power', tall: 350 /* shorter than this it is drawn smaller instead */, icon: 'M13 3 5 14h6l-1 7 8-11h-6z', rect: (id) => (power ? power.rect(id) : null), badge: () => G.alerts().filter((a) => a.level < 3 && ['grid', 'generator', 'feed', 'breaker'].includes(a.on)).length, hover: () => 'pointer' });
 
   let server = null, opened = null;
   DC.openLid = (id, pick) => {

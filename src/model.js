@@ -18,6 +18,7 @@
   DC.inRack = (rackId) => S().devices.filter((d) => d.rack === rackId && !DC.kind(d).vertical);
   DC.loose = () => S().devices.filter((d) => !d.rack && !d.floor);
   DC.strip = (rackId, side) => S().devices.find((d) => d.rack === rackId && d.kind === 'strip' && d.side === side);
+  DC.unlit = (c) => (c && c.type === 'fibre' && c.dirt >= 0.5 ? `Hardly any light gets through the fibre between ${(DC.owner(c.a) || {}).name} and ${(DC.owner(c.b) || {}).name}.` : ''); // dirt 0 to 1 on a fibre's ends; what is wrong, or ''
   DC.portName = (ref) => { const d = DC.owner(ref), p = DC.port(ref); return d && p ? `${d.name}, ${p.label}` : 'nothing'; };
 
   /* ---------- space in a rack; slot 0 is the top ---------- */
@@ -159,6 +160,7 @@
       DC.mark(); pay(price, DC.CABLE[type].name); const c = { id: DC.id('c'), type, a, b }; S().cables.push(c); DC.changed('cable'); DC.emit('connected', c); return yes({ cable: c });
     },
     unplug(id) { const c = DC.cable(id); if (!c) return no('That cable is already gone.'); DC.mark(); S().cables = S().cables.filter((x) => x !== c); DC.changed('cable'); DC.emit('unplugged', c); return yes(); },
+    clean(id) { const c = DC.cable(id); if (!c || c.type !== 'fibre') return no('Only fibre ends need cleaning.'); if (!c.dirt) return no('Both ends are spotless.'); DC.mark(); delete c.dirt; DC.changed('cable'); return yes(); },
     tidy(rackId, on = true) { DC.mark(); for (const c of S().cables) { const o = DC.owner(c.a), q = DC.owner(c.b); if (o.rack === rackId || q.rack === rackId) c.tidy = on; } DC.changed('cable'); return yes(); },
     power(id, on) {
       const d = DC.device(id); if (on && !DC.powered(d)) return no(DC.inlets(d).some((i) => i.from) ? 'Its power strip is off.' : 'It has no power cord yet.');

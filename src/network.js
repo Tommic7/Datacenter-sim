@@ -107,7 +107,7 @@
     }
     for (const c of cfg.clients) { nodes.push({ id: c.id, kind: 'client', name: c.name, up: true }); ifaces.push({ id: c.id, node: c.id, name: c.name, dhcp: true, ports: [], air: air.get(c.id) }); }
     for (const n of nodes) { const d = !n.up && DC.device(n.id); if (d) n.down = () => { const t = DC.needs(d); return t === 'Ready to switch on' ? 'Switch it on.' : t === 'Starting up' ? 'It is still starting up. Give it a moment.' : t ? t + '.' : ''; }; }
-    const known = new Set(nodes.map((n) => n.id)); for (const c of S.cables) if (c.type !== 'power' && known.has(c.a.split(':')[0]) && known.has(c.b.split(':')[0])) links.push({ id: c.id, a: c.a, b: c.b, out: c.out, bad: c.bad, mbps: c.type === 'fibre' ? 10000 : 1000 });
+    const known = new Set(nodes.map((n) => n.id)); for (const c of S.cables) if (c.type !== 'power' && known.has(c.a.split(':')[0]) && known.has(c.b.split(':')[0])) links.push({ id: c.id, a: c.a, b: c.b, out: c.out, bad: c.bad, dark: DC.unlit(c), mbps: c.type === 'fibre' ? 10000 : 1000 });
     return { nodes, links, ifaces, router: charge && charge.id, cfg: { nets: nets(), port: cfg.port, host: cfg.host, guard: cfg.guard }, label: (r) => (DC.port(r) || {}).label };
   }
   const now = () => { const k = DC.revision + ' ' + version; if (!built || k !== builtAt) { builtAt = k; results.clear(); reachAt.clear(); built = L.NET.build(world()); } return built; };
@@ -133,10 +133,11 @@
     if (!DC.running(d)) return false; const k = DC.kind(d); if (d.kind === 'carrier') return true; now();
     if (!reachAt.has(d.id)) reachAt.set(d.id, isAp(d) ? swUp(far(d, 'eth1')) : k.passes ? swUp(d) : !!(ping(d.id) || {}).ok); return reachAt.get(d.id);
   };
-  const SHORT = { swoff: 'Its switch is not running', apwire: 'Its access point has no cable', trunk: 'Its switch port is set for switches only', uplink: 'The cable to the router leaves its network out', path: 'Its switch has no way out yet', norouter: 'There is no router', off: 'The router is not running', noaddr: 'Needs an address', nolease: 'Nobody gave it an address', badip: 'Its address cannot be used', dup: 'Another machine has the same address', nogw: 'Needs a gateway address', gwoutside: 'Its gateway is wrong', gwwrong: 'Its gateway is wrong', mask: 'Its network size is wrong', vlan: 'Its switch port is in the wrong network', nowan: 'The router has no line to the carrier', noroute: 'Its switch port is in a network nobody serves', unplugged: 'Its network cable is loose', storm: 'A ring of cables is flooding the network' };
+  const SHORT = { nolight: 'A fibre on its way out gets no light', swoff: 'Its switch is not running', apwire: 'Its access point has no cable', trunk: 'Its switch port is set for switches only', uplink: 'The cable to the router leaves its network out', path: 'Its switch has no way out yet', norouter: 'There is no router', off: 'The router is not running', noaddr: 'Needs an address', nolease: 'Nobody gave it an address', badip: 'Its address cannot be used', dup: 'Another machine has the same address', nogw: 'Needs a gateway address', gwoutside: 'Its gateway is wrong', gwwrong: 'Its gateway is wrong', mask: 'Its network size is wrong', vlan: 'Its switch port is in the wrong network', nowan: 'The router has no line to the carrier', noroute: 'Its switch port is in a network nobody serves', unplugged: 'Its network cable is loose', storm: 'A ring of cables is flooding the network' };
   DC.needs = (d) => {
     if (isAp(d)) { const s = far(d, 'eth1'); if (!s) return DC.state.devices.some((x) => x.rack && DC.kind(x).poe) ? 'Needs a cable to a PoE switch' : 'Needs a PoE switch in the rack to power it'; if (!DC.kind(s).poe) return 'That switch gives no power. Use a PoE switch'; if (!d.on) return 'Ready to switch on'; if (!DC.running(d)) return 'Its switch has no power'; return DC.online(d) ? '' : 'Its switch has no way out yet'; }
     if (DC.running(d) && now().storm.nodes.has(d.id)) return SHORT.storm; const was = needs(d); if (!was.startsWith('Needs a network cable') && !was.startsWith('Needs a fibre')) return was;
+    if (DC.kind(d).passes && DC.cablesOf(d.id).some(DC.unlit)) return 'One of its fibres gets no light';
     if (d.kind === 'router') return now().router && now().router.id !== d.id ? 'Works, but another box is routing' : 'Needs a fibre to the carrier panel';
     if (DC.kind(d).passes) return charge && charge.kind === 'router' ? `Needs a cable to ${charge.name}` : was;
     const r = ping(d.id); return (r && !r.ok && SHORT[r.why.code]) || was;
@@ -202,6 +203,7 @@
     for (const l of DC.state.cables.filter((c) => c.type !== 'power' && !DC.kind(DC.owner(c.a)).fixed && !DC.kind(DC.owner(c.b)).fixed)) { ideas.push({ kind: 'cable', id: l.id, was: copy(l), to: null, tell: 'Somebody pulled a cable' }); const refs = [l.a, l.b].filter((r) => DC.kind(DC.owner(r)).passes); if (refs.length === 2 && !managed()) ideas.push({ kind: 'port', id: refs[0], was: was(cfg.port, refs[0]), to: 20, tell: 'The cable between two boxes stopped carrying every network' }); const ap = [l.a, l.b].find((r) => isAp(DC.owner(r))); if (ap) ideas.push({ kind: 'port', id: DC.other(l, ap), was: was(cfg.port, DC.other(l, ap)), to: 'trunk', tell: 'An access point’s switch port was set for switches only' }); }
     const boxes = DC.state.devices.filter((d) => d.rack && ['switch', 'poe', 'router'].includes(d.kind) && DC.running(d)); // a second cable between two boxes that already have one
     for (const a of boxes) for (const b of linked(a)) if (a.id < b.id && boxes.includes(b)) { const p = freeOf(a, (q) => q.type === 'rj45'), q = freeOf(b, (x) => x.type === 'rj45'); if (p && q) ideas.push({ kind: 'loop', id: p, was: { guard: cfg.guard }, to: { guard: false, a: p, b: q }, tell: 'Somebody ran a second cable between two boxes while loop protection was off' }); }
+    for (const c of DC.state.cables) if (c.type === 'fibre' && !c.dirt) ideas.push({ kind: 'dirt', id: c.id, was: 0, to: 1, tell: 'Dust got onto the end of a fibre' });
     for (const v of nets()) ideas.push({ kind: 'net', id: v.id, was: copy(v), to: { ...v, dhcp: false }, tell: 'Automatic addresses were switched off' });
     for (const d of DC.state.devices.filter((x) => isAp(x) && DC.running(x))) ideas.push({ kind: 'ap', id: d.id, was: apSet(d.id), to: { ...apSet(d.id), pw: 0 }, tell: 'An access point’s power was turned right down' });
     DC.mark(); const back = DC.unmark, kinds = [...new Set(ideas.map((i) => i.kind))].sort(() => rnd() - 0.5);
@@ -211,6 +213,7 @@
   function apply(f, v) {
     const s = { host: cfg.host, port: cfg.port, ap: cfg.ap }[f.kind]; if (s) { if (v == null) delete s[f.id]; else s[f.id] = copy(v); }
     else if (f.kind === 'loop') { cfg.guard = v.guard; const c = DC.cableAt(f.to.a); if (v.a) { if (!c && !DC.cableAt(v.b)) DC.state.cables.push({ id: DC.id('c'), type: 'copper', a: v.a, b: v.b }); } else if (c && [c.a, c.b].includes(f.to.b)) DC.state.cables = DC.state.cables.filter((x) => x !== c); DC.changed('cable'); }
+    else if (f.kind === 'dirt') { const c = DC.cable(f.id); if (c) { if (v) c.dirt = v; else delete c.dirt; DC.changed('cable'); } }
     else if (f.kind === 'net') Object.assign(cfg.nets.find((n) => n.id === f.id) || {}, v);
     else if (v) { if (!DC.cableAt(v.a) && !DC.cableAt(v.b)) { DC.state.cables.push(copy(v)); DC.changed('cable'); } } else { const c = DC.cable(f.id); if (c) { DC.state.cables = DC.state.cables.filter((x) => x !== c); DC.changed('cable'); DC.emit('unplugged', c); } }
     bump();

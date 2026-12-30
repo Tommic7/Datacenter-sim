@@ -1,0 +1,9 @@
+/* What went wrong, and the list of rescues */
+.chain{list-style:none;padding:0;position:relative}
+.chain button{position:relative;display:block;width:100%;min-height:58px;padding:7px 10px 9px 34px;border-radius:12px;text-align:left;font-weight:600;line-height:1.3}
+.chain button:hover{background:var(--sunk)}.chain small{line-height:1.35}
+.chain button::before{content:"";position:absolute;left:10px;top:13px;width:12px;height:12px;border-radius:6px;background:var(--panel);box-shadow:inset 0 0 0 2.5px var(--soft);z-index:1}
+.chain li:first-child button::before{background:var(--warn);box-shadow:none}
+.chain li:not(:last-child) button::after{content:"";position:absolute;left:15px;top:27px;bottom:-11px;width:2px;background:var(--line)}
+.tip b{color:var(--ink)}
+.call{display:flex;align-items:center;justify-content:space-between;gap:16px}.deals .call div{display:block;margin:0}.call .btn{flex:none}

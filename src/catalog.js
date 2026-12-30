@@ -49,7 +49,7 @@
   });
   DC.addKind('blank', { name: 'Blanking panel', about: 'Covers an empty space so hot air cannot loop back to the front.', u: 1, price: 18, kg: 0.6 });
   DC.addKind('strip', { // the vertical power strips that come with every rack
-    name: 'Power strip', about: 'Ten outlets on one 16 A breaker.', u: 0, shop: false, fixed: true, vertical: true, w: 46, h: 860,
+    name: 'Power strip', about: 'Ten outlets behind one breaker.', u: 0, shop: false, fixed: true, vertical: true, w: 46, h: 860,
     ports: Array.from({ length: 10 }, (_, i) => ({ id: 'o' + (i + 1), type: 'c13', x: 9.5, y: 92 + i * 74, label: `outlet ${i + 1}` })),
   });
 
