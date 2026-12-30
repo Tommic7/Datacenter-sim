@@ -33,7 +33,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 
 #hint{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--panel);border-radius:22px;padding:4px 6px 4px 18px;min-height:44px;max-width:calc(100vw - 24px)}
 #hint span{padding:6px 12px 6px 0}#hint button{height:36px;padding:0 14px;border-radius:18px;background:var(--panel);color:var(--ink);font-weight:600;white-space:nowrap}
-#say{position:fixed;left:50%;bottom:92px;transform:translate(-50%,12px);background:var(--ink);color:var(--panel);border-radius:14px;padding:11px 18px;max-width:min(460px,calc(100vw - 24px));opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:6;text-align:center}
+#say{position:fixed;left:50%;top:70px;transform:translate(-50%,-10px);background:var(--ink);color:var(--panel);border-radius:14px;padding:11px 18px;max-width:min(460px,calc(100vw - 24px));opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:6;text-align:center}
 #say.on{opacity:1;transform:translate(-50%,0)}
 
 #card{position:fixed;right:18px;top:76px;width:328px;max-height:calc(100vh - 180px);display:flex;flex-direction:column;background:var(--panel);border-radius:16px;box-shadow:var(--lift)}
@@ -77,6 +77,6 @@ ul{list-style:none;padding:0}
  #card{left:0;right:0;top:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:auto;max-height:46vh;border-radius:18px 18px 0 0}
  #card header{padding:8px 8px 0 18px}#card .body{padding:0 18px 10px;gap:8px}#card footer{padding:4px 18px 12px}
  #sheet{left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));transform:none;width:auto;max-height:calc(100dvh - 130px);border-radius:20px 20px 0 0}#sheet .body{padding:4px 18px 20px}
- .goods{grid-template-columns:1fr}#say{bottom:126px;width:max-content}
+ .goods{grid-template-columns:1fr}#say{top:126px;width:max-content}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

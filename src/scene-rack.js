@@ -9,7 +9,7 @@
     label: 'Rack',
     enter(o) { if (o.rack && o.rack !== rackId) { rackId = o.rack; reset(); } if (!rackId || !DC.rack(rackId)) { rackId = (DC.state.racks[0] || {}).id; reset(); } if (o.face) scene.turn(o.face, true); },
     leave() { armed = null; },
-    home() { return view.phone ? { x: -SIDE - 14, y: -72, w: W + SIDE * 2 + 28, h: H() + 170 } : { x: -SIDE - 40, y: -80, w: W + SIDE * 2 + 700, h: H() + 190 }; },
+    home() { return view.phone ? { x: -SIDE - 14, y: -72, w: W + SIDE * 2 + 28, h: H() + 170 } : { x: -SIDE - 40, y: -80, w: W + SIDE * 2 + (DC.loose().length ? 700 : 80), h: H() + 190 }; },
     limits() { return { x: -SIDE, y: -40, w: FLOORX + 560, h: H() + 120 }; },
     zoom: { min: 0.7, max: 16 },
   };
@@ -19,7 +19,8 @@
 
   /* ---------- the pile of gear beside the rack ---------- */
   function reset() { ropes = {}; falling = []; pile = null; armed = null; }
-  function syncPile() {
+  let count = 0; function syncPile() {
+    if (count !== DC.loose().length && !view.held) { count = DC.loose().length; if (view.framed && !view.framed.box) DC.fit(); } // make room for gear on the floor, or take it back
     if (!pile || pile.floor !== floor()) { pile = new DC.Pile(floor(), FLOORX - 40, FLOORX + 760); }
     const loose = DC.loose(), ids = new Set(loose.map((d) => d.id));
     for (const b of [...pile.boxes]) if (!ids.has(b.id)) pile.remove(b.id);

@@ -5,7 +5,7 @@
 
   /* ---------- palette: petrol ink on pale tile, with the colours of real cable jackets ---------- */
   const DAY = { ground: '#dfe7e6', floor: '#eef3f1', line: '#c3d0ce', ink: '#14343c', soft: '#5b767b', wall: '#27505a', steel: '#8fa3a6', steelDark: '#3b555c', frame: '#24454e', deep: '#0f2a31', face: '#c9d3d3', panel: '#ffffff' };
-  const NIGHT = { ground: '#0e2127', floor: '#15303a', line: '#234550', ink: '#e3efed', soft: '#93afb1', wall: '#5e858c', steel: '#6d868b', steelDark: '#28434b', frame: '#0b1b20', deep: '#061317', face: '#8da2a5', panel: '#1b3a44' };
+  const NIGHT = { ground: '#0e2127', floor: '#15303a', line: '#234550', ink: '#e3efed', soft: '#93afb1', wall: '#5e858c', steel: '#6d868b', steelDark: '#355761', frame: '#2b4e59', deep: '#0a1d23', face: '#8da2a5', panel: '#1b3a44' };
   const BOTH = { violet: '#a5307d', feedA: '#157f93', feedB: '#d2650f', copper: '#4d7fc0', carrier: '#e0a928', live: '#35d08a', warn: '#ff9b2f', off: '#51666b', brass: '#d9b45c', hole: '#0a171b' };
   const pal = DC.pal = {};
   DC.night = () => (DC.settings.night == null ? matchMedia('(prefers-color-scheme: dark)').matches : DC.settings.night);
@@ -97,7 +97,8 @@
 
   function resize() { const r = canvas.getBoundingClientRect(); if (!r.width) return; view.dpr = Math.min(3, window.devicePixelRatio || 1); view.w = r.width; view.h = r.height; view.phone = window.innerWidth < 760; canvas.width = Math.round(r.width * view.dpr); canvas.height = Math.round(r.height * view.dpr); DC.emit('resize'); if (view.name && view.framed) DC.fit(view.framed.box, true, view.framed.pad); }
   /* the interface tells the camera which edges it covers */
-  DC.setInset = (i) => { const o = view.inset; if (['t', 'r', 'b', 'l'].every((k) => Math.abs(o[k] - i[k]) < 2)) return; view.inset = i; if (view.name && view.framed) DC.fit(view.framed.box, false, view.framed.pad); };
+  DC.setInset = (i) => { const o = view.inset; if (view.held) return; /* never move the floor under a hand */
+    if (['t', 'r', 'b', 'l'].every((k) => Math.abs(o[k] - i[k]) < 2)) return; view.inset = i; if (view.name && view.framed) DC.fit(view.framed.box, false, view.framed.pad); };
 
   let last = 0;
   function loop(now) {
