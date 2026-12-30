@@ -68,7 +68,7 @@ const Lab = (() => {
     ask: { n: 'Fetch a file', g: 'Network', d: 'Asks another machine for a file by name', i: 1, o: 1, need: 'traffic', p: [{ k: 'from', n: 'Asks', t: 'machine', d: '' }, { k: 'to', n: 'Has the file', t: 'machine', d: '' }, words('name', 'File name', 'message')], act: ['Fetch', (L, g) => KINDS.ask.take(L, g)], take(L, g) { if (!g.p.from || !g.p.to) return L.say(g, 'Choose two machines first'); if ((g.s.jobs = g.s.jobs || []).length < 20) g.s.jobs.push(L.traffic.ask(g.p.from, g.p.to, g.p.name)); }, tick: jobs },
     save: { n: 'Save on machine', g: 'Network', d: 'Stores a message as a file', i: 1, need: 'traffic', p: [{ k: 'at', n: 'Machine', t: 'machine', d: '' }, words('name', 'File name', 'message')], take(L, g, m) { if (!g.p.at) return L.say(g, 'Choose a machine first'); L.traffic.put(g.p.at, { name: g.p.name || 'message', type: m.type, bytes: m.bytes }); L.say(g, `Saved ${m.bytes.length} bytes`); } },
     inbox: { n: 'File arrived', g: 'Network', d: 'Passes on every file a machine receives', o: 1, need: 'traffic', p: [{ k: 'at', n: 'Machine', t: 'machine', d: '' }], tick(L, g) { const l = g.p.at ? L.traffic.has(g.p.at) : [], first = g.s.at !== g.p.at; if (first) { g.s.at = g.p.at; g.s.old = new WeakSet(); } for (const f of l) if (!g.s.old.has(f)) { g.s.old.add(f); if (!first) L.emit(g, { type: KIND_OK.has(f.type) ? f.type : 'text', bytes: f.bytes }); } } },
-    tap: { n: 'Packet tap', g: 'Network', d: 'Copies packets as they pass a machine or switch', o: 1, need: 'traffic', p: [{ k: 'at', n: 'Listens at', t: 'machine', d: '' }], tick(L, g) { const now = new Set(); for (const p of L.traffic.packets) { if (!p.path[p.leg] || p.path[p.leg].node !== g.p.at) continue; const k = `${p.job.id}/${p.seq}/${p.leg}`; now.add(k); if (!(g.s.now && g.s.now.has(k))) L.emit(g, { type: KIND_OK.has(p.job.type) ? p.job.type : 'text', bytes: p.job.data.slice(p.seq * p.job.size, (p.seq + 1) * p.job.size) }); } g.s.now = now; } },
+    tap: { n: 'Packet tap', g: 'Network', d: 'Copies packets as they pass a machine or switch', o: 1, need: 'traffic', p: [{ k: 'at', n: 'Listens at', t: 'point', d: '' }], tick(L, g) { const now = new Set(); for (const p of L.traffic.packets) { if (!p.path[p.leg] || p.path[p.leg].node !== g.p.at) continue; const k = `${p.job.id}/${p.seq}/${p.leg}`; now.add(k); if (!(g.s.now && g.s.now.has(k))) L.emit(g, { type: KIND_OK.has(p.job.type) ? p.job.type : 'text', bytes: p.job.data.slice(p.seq * p.job.size, (p.seq + 1) * p.job.size) }); } g.s.now = now; } },
     /* --- show and do --- */
     screen: { n: 'Screen', g: 'Show and do', d: 'Shows whatever arrives', i: 1, o: 1, p: [], take(L, g, m) { g.s.show = m; L.emit(g, m); } },
     lamp: { n: 'Lamp', g: 'Show and do', d: 'Lights up for each message', i: 1, p: [pick('mode', 'A message', 'flash', [['flash', 'Flashes it'], ['flip', 'Switches it']])], take(L, g) { if (g.p.mode === 'flip') g.s.lit = !g.s.lit; else { g.s.lit = true; g.s.off = 1; } }, tick(L, g, dt) { if (g.s.off > 0 && (g.s.off -= dt) <= 0 && g.p.mode === 'flash') g.s.lit = false; } },
@@ -110,7 +110,7 @@ const Lab = (() => {
 
   const TRAVEL = .5;            // seconds a message takes along a wire, long enough to watch
   const BUSY = 250;             // messages moving at once before new ones are dropped, so a loop can't freeze the page
-  /* host: { room() -> { w, h }, walls() -> Ether walls, machines() -> [{ id, name, x, y }], sensors() -> [{ id, name, unit, read() }],
+  /* host: { room() -> { w, h }, walls() -> Ether walls, sharedWalls: the game puts built() on the Ether and walls() has them already, points() -> machines plus switches, machines() -> [{ id, name, x, y }], sensors() -> [{ id, name, unit, read() }],
      actions() -> [{ id, name, run(text) }] }. ether and traffic are the game's shared ones; either may be missing, or come later with plug(). */
   function create({ host = {}, ether = null, traffic = null, rnd = Math.random, on = () => {} } = {}) {
     const things = new Map(); let uid = 1, wires = [], flying = [];
@@ -119,26 +119,28 @@ const Lab = (() => {
       get wires() { return wires; }, get flying() { return flying; }, all: () => [...things.values()], get: (id) => things.get(id),
       has: (need) => !need || (need === 'ether' ? !!L.ether : need === 'traffic' ? !!L.traffic : typeof host[need] === 'function'),
       kinds: () => Object.entries(KINDS).filter(([, k]) => L.has(k.need)).map(([id, k]) => ({ id, name: k.n, group: k.g, note: k.d })),
-      room: () => (host.room ? host.room() : { w: 20, h: 12 }), walls: () => [...(host.walls ? host.walls() : []), ...L.all().filter((g) => g.kind === 'wall').map(L.wallOf)],
+      room: () => (host.room ? host.room() : { w: 20, h: 12 }), built: () => L.all().filter((g) => g.kind === 'wall').map(L.wallOf), walls: () => [...(host.walls ? host.walls() : []), ...(host.sharedWalls ? [] : L.built())],
+      rewall() { if (L.ether && !host.sharedWalls) L.ether.walls = L.walls(); },
       wallOf: (g) => { const n = g.p.len / 2; return g.p.dir === 'h' ? [g.x - n, g.y, g.x + n, g.y, g.p.mat] : [g.x, g.y - n, g.x, g.y + n, g.p.mat]; },
       sense(id) { const s = host.sensors && host.sensors().find((x) => x.id === id); if (!s) return null; const v = s.read(); return v == null ? null : typeof v === 'number' ? tidy(Math.round(v * 10) / 10) : String(v); },
       say(g, t) { g.s.say = t; g.s.sayAt = L.time; },
       flick(g) { g.p.on = g.p.on ? 0 : 1; L.sync(g); },
       /* keeps the shared Ether in step with a gadget */
-      sync(g) { if (!L.ether) return; const k = KINDS[g.kind]; if (k.radio) L.ether.add({ id: 'lab-' + g.id, x: g.x, y: g.y, ...k.radio(g) }); if (g.kind === 'wall') L.ether.walls = L.walls(); },
+      sync(g) { if (!L.ether) return; const k = KINDS[g.kind]; if (k.radio) L.ether.add({ id: 'lab-' + g.id, x: g.x, y: g.y, ...k.radio(g) }); if (g.kind === 'wall') L.rewall(); },
       /* The game's Ether or Traffic may arrive late or be replaced. */
-      plug({ ether, traffic }) { if (traffic !== undefined) L.traffic = traffic; if (!ether || ether === L.ether) return; if (L.ether) for (const g of L.all()) L.ether.remove('lab-' + g.id); L.ether = ether; ether.walls = L.walls(); L.all().forEach(L.sync); },
+      plug({ ether, traffic }) { if (traffic !== undefined) L.traffic = traffic; if (!ether || ether === L.ether) return; if (L.ether) for (const g of L.all()) L.ether.remove('lab-' + g.id); L.ether = ether; L.rewall(); L.all().forEach(L.sync); },
+      options: (t) => { const l = { machine: host.machines, point: host.points || host.machines, sensor: host.sensors, action: host.actions }[t]; return l ? l() : []; },
       blocked(ax, ay, bx, by) { const r = L.room(); if (bx < 0 || by < 0 || bx > r.w || by > r.h) return true; const side = (px, py, qx, qy, x, y) => Math.sign((qx - px) * (y - py) - (qy - py) * (x - px)); return L.walls().some(([x1, y1, x2, y2]) => side(ax, ay, bx, by, x1, y1) !== side(ax, ay, bx, by, x2, y2) && side(x1, y1, x2, y2, ax, ay) !== side(x1, y1, x2, y2, bx, by)); },
       add(kind, x, y, props = {}, id) {
         const k = KINDS[kind]; if (!k) return null; const g = { id: id || 'g' + uid++, kind, x, y, a: 0, on: null, p: {}, s: {} };
-        for (const q of k.p) { let d = q.d; if (d === '' && q.t !== 'text') { const l = q.t === 'machine' ? host.machines : q.t === 'sensor' ? host.sensors : host.actions, o = l ? l() : []; d = o.length ? o[q.k === 'to' && o.length > 1 ? 1 : 0].id : ''; } g.p[q.k] = clean(q, props[q.k] ?? d, d); }
+        for (const q of k.p) { let d = q.d; if (d === '' && q.t !== 'text') { const o = L.options(q.t); d = o.length ? o[q.k === 'to' && o.length > 1 ? 1 : 0].id : ''; } g.p[q.k] = clean(q, props[q.k] ?? d, d); }
         things.set(g.id, g); L.sync(g); return g;
       },
       set(g, key, v) { const q = KINDS[g.kind].p.find((x) => x.k === key); if (!q) return; g.p[key] = clean(q, v, g.p[key]); L.sync(g); },
       move(g, x, y) { const r = L.room(), nx = Math.max(0, Math.min(r.w, x)), ny = Math.max(0, Math.min(r.h, y)); for (const o of L.all()) if (o.on === g.id) { o.x += nx - g.x; o.y += ny - g.y; L.sync(o); } g.x = nx; g.y = ny; L.sync(g); },
       /* called when the player lets go: onto a robot means riding on it */
       settle(g) { const r = g.kind !== 'robot' && g.kind !== 'wall' && L.all().find((x) => x.kind === 'robot' && Math.hypot(x.x - g.x, x.y - g.y) < 1); g.on = r ? r.id : null; return r || null; },
-      remove(id) { const g = things.get(id); if (!g) return; if (L.ether) L.ether.remove('lab-' + id); things.delete(id); wires = wires.filter((w) => w.a !== id && w.b !== id); flying = flying.filter((f) => wires.includes(f.wire)); for (const o of things.values()) if (o.on === id) o.on = null; if (L.ether && g.kind === 'wall') L.ether.walls = L.walls(); },
+      remove(id) { const g = things.get(id); if (!g) return; if (L.ether) L.ether.remove('lab-' + id); things.delete(id); wires = wires.filter((w) => w.a !== id && w.b !== id); flying = flying.filter((f) => wires.includes(f.wire)); for (const o of things.values()) if (o.on === id) o.on = null; if (g.kind === 'wall') L.rewall(); },
       wire(a, b) { const p = things.get(a), q = things.get(b); if (!p || !q || a === b || !KINDS[p.kind].o || !KINDS[q.kind].i || wires.some((w) => w.a === a && w.b === b)) return null; const w = { id: `${a}>${b}`, a, b, last: null }; wires.push(w); return w; },
       cut(id) { wires = wires.filter((w) => w.id !== id); flying = flying.filter((f) => f.wire.id !== id); },
       emit(g, m, only) { g.s.last = m; g.s.blink = L.time; for (const w of only ? [only] : wires.filter((x) => x.a === g.id)) { if (flying.length >= BUSY) { L.overload = true; return; } flying.push({ wire: w, m, k: 0 }); } },
@@ -159,7 +161,7 @@ const Lab = (() => {
         for (const g of things.values()) if (g.on && !(things.get(g.on) && things.get(g.on).kind === 'robot')) g.on = null;
         for (const w of (o && Array.isArray(o.wires) ? o.wires : []).slice(0, 2000)) if (Array.isArray(w)) L.wire(w[0], w[1]);
       },
-      clear() { for (const id of [...things.keys()]) L.remove(id); wires = []; flying = []; if (L.ether) L.ether.walls = L.walls(); },
+      clear() { for (const id of [...things.keys()]) L.remove(id); wires = []; flying = []; L.rewall(); },
     };
     return L;
   }
