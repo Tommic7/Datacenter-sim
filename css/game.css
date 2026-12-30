@@ -79,4 +79,5 @@ ul{list-style:none;padding:0}
  #sheet{left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));transform:none;width:auto;max-height:calc(100dvh - 130px);border-radius:20px 20px 0 0}#sheet .body{padding:4px 18px 20px}
  .goods{grid-template-columns:1fr}#say{top:126px;width:max-content}
 }
+@media (max-width:379px){#top{padding-left:10px;gap:5px}#money{padding:4px 9px}#cash{font-size:16px}#date{font-size:12px}#speed button{min-width:32px;padding:0 4px!important}#menu button{width:34px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
