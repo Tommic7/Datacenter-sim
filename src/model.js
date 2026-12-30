@@ -227,7 +227,7 @@
 
   DC.on('tick', ({ hours }) => {
     const s = S(); s.hours += hours; deliver(hours);
-    for (const [id, w] of Object.entries(DC.loads())) if (w > DC.rules.breakerWatts) { DC.device(id).tripped = true; DC.changed('power'); DC.emit('tripped', DC.device(id)); }
+    if (DC.rules.instantTrip) for (const [id, w] of Object.entries(DC.loads())) if (w > DC.rules.breakerWatts) { DC.device(id).tripped = true; DC.changed('power'); DC.emit('tripped', DC.device(id)); }
     if (DC.rules.money) { const m = DC.monthly(), i = m.income * hours / MONTH, e = m.energy * hours / MONTH; s.cash += i - e; s.ledger.income += i; s.ledger.energy += e; }
     if (!DC.rules.customers) return;
     const ok = DC.serve();

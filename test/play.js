@@ -9,6 +9,8 @@ const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index
   const shot = async (p, n) => out && p.screenshot({ path: `${out}/${n}.png` });
   const drag = async (p, a, z) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, { steps: 8 }); await p.mouse.move(...z, { steps: 8 }); await p.waitForTimeout(60); await p.mouse.up(); await p.waitForTimeout(500); };
 
+  const up = (p, id) => p.waitForFunction((q) => DC.online(DC.device(q)), id, { timeout: 30000 }); // machines take a moment to boot
+
   { // desktop, everything by hand
     const p = await open({ viewport: { width: 1360, height: 800 } }), d = await ids(p);
     const slot = (s) => p.evaluate((n) => { const r = DC.screenRect(DC.state.racks[0].id), v = DC.view; return [(DC.W / 2 - v.x) * v.s, ((n + 0.5) * DC.U - v.y) * v.s]; }, s);
@@ -19,7 +21,7 @@ const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index
     assert.equal(await p.evaluate(() => DC.state.cables.length), 5, 'five cables dragged'); await shot(p, 'desk-cabled');
     const a = await mid(p, `${d.compute}:eth1`); await drag(p, a, [a[0] + 60, a[1] + 130]); assert.equal(await p.evaluate(() => DC.state.cables.length), 4, 'a pulled plug comes out'); await p.keyboard.press('Control+z'); assert.equal(await p.evaluate(() => DC.state.cables.length), 5, 'undo puts it back');
     for (const k of ['switch', 'compute']) { await p.evaluate((q) => DC.focus(q), d[k]); await p.waitForTimeout(700); await p.click('[data-act=power]'); }
-    assert.ok(await p.evaluate((q) => DC.online(DC.device(q)), d.compute), 'online'); await p.click('[data-dock=customers]'); await p.click('[data-act=accept]'); await shot(p, 'desk-customer');
+    await up(p, d.compute); assert.ok(await p.evaluate((q) => DC.online(DC.device(q)), d.compute), 'online'); await p.click('[data-dock=customers]'); await p.click('[data-act=accept]'); await shot(p, 'desk-customer');
     const cash = await p.evaluate(() => DC.state.cash); await p.waitForTimeout(1500); assert.ok(await p.evaluate(() => DC.state.cash) > cash, 'money comes in');
     await p.click('[data-dock=shop]'); await p.click('[data-act=rack-24]'); await p.waitForTimeout(700); await shot(p, 'desk-place'); await p.click('[data-act=confirm]'); assert.equal(await p.evaluate(() => DC.state.racks.length), 2, 'second rack placed');
     await p.click('[data-act=open]'); await p.click('[data-dock=shop]'); await p.click('[data-act=order-storage]'); await p.keyboard.press('Escape'); await p.waitForTimeout(8000); await p.evaluate(() => { const s = DC.loose()[0]; DC.focus(s.id); }); await p.waitForTimeout(400); await p.click('[data-act=mount]'); await p.waitForTimeout(500); await p.click('[data-act=cable]'); await p.waitForTimeout(900); await shot(p, 'desk-second');
@@ -33,7 +35,7 @@ const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index
     const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
     const swipe = async (a, z) => { await touch('touchStart', [a]); for (let i = 1; i <= 12; i++) { await touch('touchMove', [[a[0] + (z[0] - a[0]) * i / 12, a[1] + (z[1] - a[1]) * i / 12]]); await p.waitForTimeout(16); } await touch('touchEnd', []); await p.waitForTimeout(500); };
     await swipe(await mid(p, `${d.compute}:eth1`), await mid(p, `${d.switch}:p5`)); assert.equal(await p.evaluate((q) => (DC.cableAt(q) || {}).b, `${d.compute}:eth1`), `${d.switch}:p5`, 'cable dragged by finger'); await shot(p, 'phone-cable');
-    await p.tap('[data-act=cable]'); await p.waitForTimeout(300); await p.tap('[data-act=power]'); assert.ok(await p.evaluate((q) => DC.online(DC.device(q)), d.compute), 'online on the phone');
+    await p.tap('[data-act=cable]'); await p.waitForTimeout(300); await p.tap('[data-act=power]'); await up(p, d.compute); assert.ok(await p.evaluate((q) => DC.online(DC.device(q)), d.compute), 'online on the phone');
     const s0 = await p.evaluate(() => DC.view.s); await touch('touchStart', [[150, 250], [240, 250]]); for (let i = 1; i < 10; i++) await touch('touchMove', [[150 + i * 5, 250], [240 - i * 3, 250]]); await touch('touchEnd', []); assert.ok(await p.evaluate(() => DC.view.s) < s0, 'pinch zooms out');
     await p.tap('[data-dock=customers]'); await p.waitForTimeout(300); await shot(p, 'phone-customers'); await p.tap('[data-act=accept]'); await p.waitForTimeout(200);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(wide <= 390, 'nothing sticks out sideways');

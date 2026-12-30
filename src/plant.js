@@ -418,3 +418,4 @@ const PLANT = (() => {
     TUNE, KINDS, NAME, WHY, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
 })();
 if (typeof module !== 'undefined') module.exports = PLANT;
+if (typeof window !== 'undefined') window.PLANT = PLANT;

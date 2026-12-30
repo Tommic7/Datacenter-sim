@@ -10,7 +10,7 @@
    Real servers colour the parts you may touch: orange comes out while running, blue needs the power off first. */
 const SERVICE = (() => {
   const W = 440, H = 720, KINDS = PLANT.KINDS, TAU = Math.PI * 2; // chassis in mm: rear at y = 0, front at y = H
-  const COLORS = { floor: '#e6eaea', steel: '#c9d0d2', edge: '#7f8b90', board: '#24554c', trace: '#33695f', slot: '#17332f', part: '#3a454a', partHi: '#58666c', chip: '#aeb8bb', ink: '#1c282c', soft: '#5d6b70', panel: '#f5f7f7', hot: '#dd6b35', cold: '#2f70b7', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', airCold: '#7fb4d8', airWarm: '#ead9a8', airHot: '#e88b5a' };
+  const COLORS = { A: '#157f93', B: '#d2650f', floor: '#e6eaea', steel: '#c9d0d2', edge: '#7f8b90', board: '#24554c', trace: '#33695f', slot: '#17332f', part: '#3a454a', partHi: '#58666c', chip: '#aeb8bb', ink: '#1c282c', soft: '#5d6b70', panel: '#f5f7f7', hot: '#dd6b35', cold: '#2f70b7', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', airCold: '#7fb4d8', airWarm: '#ead9a8', airHot: '#e88b5a' };
   const SIZE = { disk: [46, 158], fan: [62, 56], psu: [78, 188], dimm: [13, 150] }, AXIS = { disk: [0, 1], fan: [0, 0], psu: [0, -1], dimm: [0, 0] };
   const LABEL = { disk: 'Disks', fan: 'Fans', psu: 'Power', dimm: 'Memory' };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -67,7 +67,7 @@ const SERVICE = (() => {
     const act = (a) => { const r = PLANT.act(st, room, a); tell(a, r); return r; }, tell = (a, r) => { api.note = r.ok ? '' : PLANT.WHY[r.why]; noteT = 2.6; did(a, r); };
     const grab = (kind, part, x, y, from) => ({ kind, part, x, y, px: x, py: y, vx: 0, vy: 0, a: 0, va: 0, from, s: 'ok' });
     const api = {
-      recolor: (p) => { Object.assign(C, p); },
+      recolor: (p) => { Object.assign(C, p); }, colour: (n) => C[n],
       /* would a drag from here move something? */
       grabs(x, y) { const on = slotAt(x, y); return !!on && u().parts[on.kind][on.slot].s !== 'empty' || KINDS.some((n) => inside(cells[n], x, y)) || shown().some((p) => inside(rect('tray', p.id), x, y)); },
       pick: null, note: '', layout, rect, update, draw, spin: (i) => spin[i] || 0, get held() { return held; },
@@ -144,7 +144,7 @@ const SERVICE = (() => {
       const U = u(), G = gear(); ctx.fillStyle = C.floor; ctx.fillRect(0, 0, w, h); if (!U || !G) return;
       ctx.save(); if (turned) { ctx.translate(ox + H * k, oy); ctx.rotate(Math.PI / 2); } else ctx.translate(ox, oy); ctx.scale(k, k);
       // cords behind the machine, coloured while they carry power
-      U.parts.psu.forEach((p, i, all) => { const s = place('psu', i, all.length), c = G.cords[i]; if (!c) return; const R = Object.values(room.racks).find((r) => r.gear.includes(G)), F = PLANT.rack(st, R.id), on = st.feeds[c.side].on && F && F.feeds[c.side].on && F.feeds[c.side].g[c.group].on; ctx.strokeStyle = on ? C.ink : C.edge; ctx.globalAlpha = on ? 1 : .5; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(s.x - 6, 6); ctx.bezierCurveTo(s.x - 6, -14, s.x - 6, -20, s.x - 6, -34); ctx.stroke(); ctx.globalAlpha = 1; });
+      U.parts.psu.forEach((p, i, all) => { const s = place('psu', i, all.length), c = G.cords[i]; if (!c) return; const R = Object.values(room.racks).find((r) => r.gear.includes(G)), F = PLANT.rack(st, R.id), on = st.feeds[c.side].on && F && F.feeds[c.side].on && F.feeds[c.side].g[c.group].on; ctx.strokeStyle = on ? C[c.side] : C.edge; ctx.globalAlpha = on ? 1 : .5; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(s.x - 6, 6); ctx.bezierCurveTo(s.x - 6, -14, s.x - 6, -20, s.x - 6, -34); ctx.stroke(); ctx.globalAlpha = 1; });
       paint(ctx, 'steel', 0, 0, W, H, { radius: 8, raise: 4 }); ctx.strokeStyle = C.edge; ctx.lineWidth = 2; round(ctx, 0, 0, W, H, 8); ctx.stroke();
       paint(ctx, 'board', 10, 214, W - 20, 232, { radius: 4 }); paint(ctx, 'board', 10, 14, 220, 192, { radius: 4 });
       ctx.strokeStyle = C.trace; ctx.lineWidth = 2; for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(24 + i * 9, 22); ctx.lineTo(24 + i * 9, 96 + i * 7); ctx.lineTo(118, 190 - i * 2); ctx.stroke(); }

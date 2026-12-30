@@ -27,7 +27,7 @@
 
   /* ---------- dock and tools ---------- */
   function drawDock() {
-    const d = $('#dock'); if (!d) return; d.replaceChildren(...dockOrder.filter((n) => DC.scenes[n] || sheets[n]).concat(Object.keys(DC.scenes).filter((n) => !dockOrder.includes(n))).map((n) => { const sc = DC.scenes[n], sh = sheets[n], on = sh ? open === n : !open && view.name === n, badge = (sh || sc).badge && (sh || sc).badge(); return el('button', { 'aria-pressed': String(on), 'data-dock': n, onclick: () => { if (sh) DC.openSheet(on ? null : n); else { const same = view.name === n; DC.openSheet(null); DC.select(null); DC.go(n); if (same) DC.fit(); } } }, icon(sc && sc.icon ? sc.icon : n), el('span', {}, (sh || sc).label), badge ? el('b', {}, String(badge)) : null); }));
+    const d = $('#dock'); if (!d) return; d.replaceChildren(...dockOrder.filter((n) => DC.scenes[n] || sheets[n]).concat(Object.keys(DC.scenes).filter((n) => !dockOrder.includes(n) && DC.scenes[n].dock !== false)).map((n) => { const sc = DC.scenes[n], sh = sheets[n], on = sh ? open === n : !open && (view.name === n || (DC.scenes[view.name] || {}).parent === n), badge = (sh || sc).badge && (sh || sc).badge(); return el('button', { 'aria-pressed': String(on), 'data-dock': n, onclick: () => { if (sh) DC.openSheet(on ? null : n); else { const same = view.name === n; DC.openSheet(null); DC.select(null); DC.go(n); if (same) DC.fit(); } } }, icon(sc && sc.icon ? sc.icon : n), el('span', {}, (sh || sc).label), badge ? el('b', {}, String(badge)) : null); }));
   }
   function drawTools() {
     const t = $('#tools'); if (!t) return; const list = tools.filter((x) => !x.scenes || x.scenes.includes(view.name));
