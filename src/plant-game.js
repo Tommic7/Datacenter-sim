@@ -33,7 +33,7 @@
         const up = r.facing === 'up', all = DC.inRack(r.id), used = all.reduce((n, d) => n + DC.kind(d).u, 0), f = front(r);
         const breath = racks.reduce((n, o) => { if (o === r) return n; const b = { x: o.x, w: DC.RACK.w, y: o.facing === 'down' ? o.y - 0.6 : o.y + DC.RACK.d, h: 0.6 }; return n + overlap(f, b) / (DC.RACK.w * 0.6) * 0.2; }, 0); // the back of another rack blows into this front
         const lit = all.filter((d) => DC.kind(d).max && d.on), gapsBelow = lit.length ? r.units - used : 0;
-        return { id: r.id, name: r.name, x: r.x + DC.RACK.w / 2, y: r.y + (up ? 0 : DC.RACK.d), units: r.units, openU: Math.max(0, gapsBelow * 0.5), groups: 1, tiles: Math.round(share[i] * 1e6) / 1e6, breath: Math.min(0.4, breath), // half: brushes and side panels stop some of it
+        return { id: r.id, name: r.name, x: r.x + DC.RACK.w / 2, y: r.y + (up ? 0 : DC.RACK.d), units: r.units, openU: Math.max(0, gapsBelow * 0.5), groups: 1, amps: DC.rules.breakerWatts / PLANT.VOLTS, tiles: Math.round(share[i] * 1e6) / 1e6, breath: Math.min(0.4, breath), // half: brushes and side panels stop some of it
           gear: all.filter((d) => DC.inlets(d).length).map((d) => ({ id: d.id, name: d.name, u: r.units - d.slot, h: DC.kind(d).u, watts: DC.kind(d).idle + (DC.kind(d).max - DC.kind(d).idle) * DC.busy(d), raid: G.parts(d).raid, parts: G.parts(d), cords: DC.inlets(d).map((i) => { const o = i.from && DC.owner(i.from); return o && o.kind === 'strip' ? { side: o.side, group: 0 } : null; }) })) };
       }),
     };

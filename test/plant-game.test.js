@@ -29,3 +29,4 @@ test('sandbox gets named targets and bound faults', () => {
 });
 test('spare parts cost money and take time', () => { start(); const cash = DC.state.cash, n = G.st.spares.disk; assert.ok(DC.act.orderPart('disk').ok); assert.ok(DC.state.cash < cash); assert.equal(G.st.spares.disk, n); run(DC.rules.delivery + 1); assert.equal(G.st.spares.disk, n + 1); DC.state.cash = 0; assert.equal(DC.act.orderPart('psu').ok, false); });
 test('the most urgent alert points at something the game can show', () => { const { sv } = start(); run(20); PLANT.faults.get('disk').start(G.st, G.room(), sv.id, 1, 2); const a = G.alerts()[0]; assert.equal(a.target, sv.id); assert.equal(a.name, sv.name); });
+test('the breaker size comes from the rules', () => { start({ breakerWatts: 2300 }); assert.equal(G.room().racks[0].amps, 10); });

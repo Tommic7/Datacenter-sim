@@ -208,3 +208,10 @@ test('a rack without a vent tile in front runs warmer, and so does one behind an
 });
 test('a power supply without a cord does nothing', () => { const room = makeRoom(1, { cords: [null, { side: 'B', group: 0 }] }), st = start(room); ok.equal(P.rack(st, 'r1').feeds.A.kw, 0); ok.equal(P.unit(st, 's0').state, 'on'); ok.deepEqual(P.forecast(st, room, 'r1').single, ['s0']); });
 test('a strip with one breaker is named after its feed', () => { const room = makeRoom(2); room.racks[0].groups = 1; for (const g of room.racks[0].gear) g.cords.forEach((c) => { c.group = 0; }); const st = start(room); ok.deepEqual(P.targets(st, room, 'breaker'), ['r1/A/0', 'r1/B/0']); fault('breaker').start(st, room, 'r1/A/0'); ok.equal(P.alerts(st, room)[0].title, 'Breaker A is off'); });
+test('a rack can have smaller breakers', () => { const trips = (amps) => { const room = makeRoom(6, { cords: [{ side: 'A', group: 0 }] }); room.racks[0].amps = amps; const st = start(room, 100); return [st.racks.r1.feeds.A.g[0].on, P.forecast(st, room, 'r1').ok]; }; ok.equal(trips(16)[0], true); ok.equal(trips(10)[0], false); });
+test('fix mends a whole machine or air handler at once, as far as the spares go', () => {
+  const room = makeRoom(2), st = start(room); for (const k of ['disk', 'disk', 'dimm', 'fan']) fault(k).start(st, room, 's0'); run(st, room, 1); ok.equal(P.unit(st, 's0').array, 'lost');
+  ok.ok(P.act(st, room, { do: 'fix', target: 's0' }).ok); run(st, room, 200); ok.equal(P.unit(st, 's0').state, 'on'); ok.deepEqual(P.alerts(st, room), []); ok.equal(st.spares.disk, 2); ok.equal(P.act(st, room, { do: 'fix', target: 's0' }).why, 'fine');
+  st.spares.disk = 0; fault('disk').start(st, room, 's1'); ok.equal(P.act(st, room, { do: 'fix', target: 's1' }).why, 'no-spare');
+  fault('cooler-fan').start(st, room, 'c1'); fault('filter').start(st, room, 'c1'); ok.ok(P.act(st, room, { do: 'fix', target: 'c1' }).ok); run(st, room, 30); ok.ok(st.coolers.c1.flow > 7000);
+});

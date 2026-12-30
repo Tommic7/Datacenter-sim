@@ -10,7 +10,7 @@
    room is a read-only description the game passes in:
    { setpoint, feedKw, coolers: [{ id, x, y }],            x and y in metres
      racks: [{ id, x, y, units, openU, contained,          openU: gaps without a blanking panel
-       groups, tiles, breath,                              breakers per strip (6); vent tiles in front (any); share of a neighbour's exhaust (0)
+       groups, amps, tiles, breath,                        breakers per strip (6), their size (16); vent tiles in front (any); share of a neighbour's exhaust (0)
        gear: [{ id, u, h, watts, cords: [{ side: 'A', group: 0 }], raid, parts: { disk, fan, psu, dimm } }] }] }
    Cord n belongs to power supply n; null is a supply without a cord. Numbers marked GUESS are chosen for play, not taken from life. */
 const PLANT = (() => {
@@ -44,13 +44,13 @@ const PLANT = (() => {
     return out;
   }
   /* What the surviving feed would carry if the other one went away. */
-  function failover(loads) {
+  function failover(loads, rated = BRANCH) {
     let branch = 0, phase = 0, where = null, lost = 0;
     for (const down of ['A', 'B']) {
       const s = down === 'A' ? 'B' : 'A', f = flow(loads, (side) => side === down); lost = Math.max(lost, f.dark.length);
       f[s].g.forEach((a, g) => { if (a > branch) { branch = a; where = { side: s, group: g }; } }); phase = Math.max(phase, ...f[s].p);
     }
-    return { branch, phase, where, lost, ok: branch <= BRANCH && phase <= PHASE && !lost };
+    return { branch, phase, where, lost, ok: branch <= rated && phase <= PHASE && !lost };
   }
 
   /* Air. A machine needs a set volume of cold air per watt. When the floor supplies less, or gaps let the
@@ -197,7 +197,7 @@ const PLANT = (() => {
       const f = flow(loads, dead); st.kw += R.kw;
       for (const s of SIDES) {
         const F = R.feeds[s]; F.kw = f[s].kw;
-        F.g.forEach((b, i) => { b.a = f[s].g[i]; const x = breaker(b.h, b.a, BRANCH, dt); b.h = Math.min(x.h, HOLD); if (x.trip && b.on && T.breakers) trip(st, r.id, s, i); });
+        F.g.forEach((b, i) => { b.a = f[s].g[i]; const x = breaker(b.h, b.a, r.amps || BRANCH, dt); b.h = Math.min(x.h, HOLD); if (x.trip && b.on && T.breakers) trip(st, r.id, s, i); });
         F.p.forEach((b, i) => { b.a = f[s].p[i]; const x = breaker(b.h, b.a, PHASE, dt); b.h = Math.min(x.h, HOLD); if (x.trip && F.on && T.breakers) trip(st, r.id, s, 'main'); });
       }
     }
@@ -306,6 +306,12 @@ const PLANT = (() => {
       const u = st.units[a.target]; if (!u) return no('missing'); if (!u.lost) return no('not-lost'); if (u.parts.disk.some((p) => p.s === 'empty' || p.s === 'dead')) return no('disks');
       startRestore(u); arrayOf(u); return yes();
     },
+    /* One press, for easy mode: everything wrong with a machine or an air handler, using spares. */
+    fix(st, room, a) {
+      const C = st.coolers[a.target], u = st.units[a.target]; if (C) { if (!C.fan && !C.comp && C.clog < .1) return no('fine'); C.fan = C.comp = false; C.clog = 0; C.off = false; say(st, 'repaired', a.target, { kind: 'cooler' }); return yes(); } if (!u) return no('missing');
+      let left = 0, done = 0; for (const k of KINDS) u.parts[k].forEach((p, slot) => { if (works(p) && p.s !== 'warn' || p.s === 'new') return; if (!st.free) { if (!(st.spares[k] > 0)) { left++; return; } st.spares[k]--; } p.s = k === 'disk' ? 'new' : 'ok'; p.w = p.t = 0; done++; say(st, 'repaired', a.target, { kind: k, slot }); });
+      if (u.lost && !u.parts.disk.some((p) => p.s === 'empty' || p.s === 'dead')) { startRestore(u); done++; } arrayOf(u); return done ? yes({ left }) : no(left ? 'no-spare' : 'fine');
+    },
     'reset-breaker'(st, room, a) {
       const [r, s, g] = String(a.target).split('/'), F = st.racks[r] && st.racks[r].feeds[s], b = F && (g === 'main' ? F : F.g[g]); if (!b) return no('missing'); if (b.on) return no('on');
       if ((g === 'main' ? Math.max(...F.p.map((x) => x.h)) : b.h) > LATCH) return no('hot'); b.on = true; say(st, 'breaker-reset', a.target); return yes();
@@ -389,7 +395,7 @@ const PLANT = (() => {
       const R = st.racks[r.id], name = (s, i) => (r.groups === 1 ? s : s + (i + 1)); if (!R) continue;
       for (const s of SIDES) { const F = R.feeds[s]; if (!F.on) add(1, `${r.id}/${s}/main`, `${r.id}/${s}/main`, `Main breaker ${s} is off`, 'Move some load away, let it cool, then reset it.', { rack: r.id }); F.g.forEach((b, i) => { if (!b.on) add(2, `${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is off`, r.groups === 1 ? 'Take some load off this strip, let it cool, then reset it.' : 'Move a plug to another outlet group, let it cool, then reset it.', { rack: r.id }); }); }
       if (st.early) {
-        if (st.trips) for (const s of SIDES) R.feeds[s].g.forEach((b, i) => { const left = tripIn(b.h, b.a, BRANCH); if (b.on && left < 120) add(2, `near-${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is about to open`, r.groups === 1 ? 'Take some load off this strip.' : 'Move a plug to another outlet group.', { rack: r.id, seconds: left }); });
+        if (st.trips) for (const s of SIDES) R.feeds[s].g.forEach((b, i) => { const left = tripIn(b.h, b.a, r.amps || BRANCH); if (b.on && left < 120) add(2, `near-${r.id}/${s}/${i}`, `${r.id}/${s}/${i}`, `Breaker ${name(s, i)} is about to open`, r.groups === 1 ? 'Take some load off this strip.' : 'Move a plug to another outlet group.', { rack: r.id, seconds: left }); });
         if (R.top > 30) add(2, 'warm-' + r.id, r.id, 'The top of this rack is getting warm', 'Fill the gaps and check the air handlers.', { rack: r.id });
       }
       for (const g of r.gear) {
@@ -411,7 +417,7 @@ const PLANT = (() => {
   function forecast(st, room, rackId) {
     const r = room.racks.find((x) => x.id === rackId); if (!r) return null; const loads = [], single = [];
     for (const g of r.gear) { const u = unitFor(st, g); if (!u.on) continue; const cords = live(u, g); loads.push({ kw: g.watts / 1000 * fans(u.temp), cords }); if (new Set(cords.map((c) => c.side)).size < 2) single.push(g.id); }
-    const f = failover(loads); return { ...f, single, seconds: Math.min(tripIn(0, f.branch, BRANCH), tripIn(0, f.phase, PHASE)) };
+    const f = failover(loads, r.amps); return { ...f, single, seconds: Math.min(tripIn(0, f.branch, r.amps || BRANCH), tripIn(0, f.phase, PHASE)) };
   }
 
   return { VOLTS, BRANCH, PHASE, SPEED, BATTERY, TILE, COOL_AIR, COOL_KW, amps, breaker, tripIn, flow, failover, need, air, ease, fans, health, outage, supplied, nines,

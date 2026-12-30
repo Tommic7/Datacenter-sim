@@ -54,7 +54,7 @@
   const turn = {};
   G.coolers.forEach((c0, n) => DC.addFixture({ id: c0.id, name: `Air handler ${n + 1}`, about: 'Takes in warm air at the top, cools it and pushes it under the raised floor. It comes up again through the vent tiles.', x: c0.x, y: c0.y, w: G.size.w, h: G.size.h, solid: true,
     facts() { const C = G.st.coolers[c0.id]; return C && [['State', C.off ? 'switched off' : C.fan ? 'fan stopped' : C.comp ? 'blowing warm air' : C.run ? 'running' : 'starting', C.off || C.fan || C.comp], ['Airflow', `${(Math.round(C.flow / 100) * 100).toLocaleString('en-GB')} m³ an hour`], ['Filter', `${Math.round(C.clog * 100)}% clogged`, C.clog >= 0.5]]; },
-    buttons() { return G.st.coolers[c0.id] ? power.about('cooler/' + c0.id).acts.map((a, i) => DC.button(a.label, () => { const r = G.act(a.act); if (!r.ok) DC.say(r.why); }, { main: !i, id: a.act.do })) : []; },
+    buttons() { const C = G.st.coolers[c0.id]; if (C && DC.rules.oneStep && (C.fan || C.comp || C.clog >= 0.1)) return [DC.button('Fix it', () => fix(c0.id), { main: true, id: 'fix' })]; return C ? power.about('cooler/' + c0.id).acts.map((a, i) => DC.button(a.label, () => { const r = G.act(a.act); if (!r.ok) DC.say(r.why); }, { main: !i, id: a.act.do })) : []; },
     draw(c) {
       const C = G.st.coolers[c0.id] || { run: 0, flow: 0, clog: 0 }, { x, y, w, h } = this, cx = x + w / 2, bad = C.off || C.fan || C.comp; P.shadow(c, x, y, w, h, { height: 0.1, radius: 0.04 }); P.rect(c, 'enamel', x, y, w, h, { radius: 0.035, tint: pal.face, raise: 0.02 });
       P.rect(c, 'hole', x + 0.09, y + 0.1, w - 0.18, 0.4, { radius: 0.03, tint: pal.steelDark, raise: -0.01 }); c.fillStyle = pal.steel; for (let i = 0; i < 11; i++) c.fillRect(x + 0.115 + i * 0.045, y + 0.12, 0.016, 0.36); if (C.clog > 0.1) { c.fillStyle = `rgba(168,138,92,${C.clog * 0.85})`; c.fillRect(x + 0.09, y + 0.1, w - 0.18, 0.4); }
@@ -106,15 +106,17 @@
     const p = card(id); if (!p || !id) return p; const r = DC.rack(id), d = DC.device(id), S = r && G.st.racks[id];
     if (S && p.facts) {
       const rr = rm.racks.find((x) => x.id === id), f = rr && PLANT.forecast(G.st, rm, id); p.facts.push(['Air at the front', `${Math.round(S.bottom)}°C low, ${Math.round(S.top)}°C high`, S.top > 30]); if (rr && !rr.tiles) p.facts.push(['Vent tiles in front', 'none', true]); if (rr && rr.breath > 0.05) p.facts.push(['Exhaust from another rack', 'blows into the front', true]);
-      if (f && S.kw > 0) p.facts.push(['If one feed fails', f.single.length ? `${f.single.length === 1 ? (DC.device(f.single[0]) || {}).name : f.single.length + ' machines'} would stop` : Number.isFinite(f.seconds) ? `breaker ${f.where.side} opens in ${Math.max(1, Math.round(f.seconds))} seconds` : 'nothing stops', !!f.single.length || Number.isFinite(f.seconds)]);
+      if (f && S.kw > 0 && !DC.withoutFeed) p.facts.push(['If one feed fails', f.single.length ? `${f.single.length === 1 ? (DC.device(f.single[0]) || {}).name : f.single.length + ' machines'} would stop` : Number.isFinite(f.seconds) ? `breaker ${f.where.side} opens in ${Math.max(1, Math.round(f.seconds))} seconds` : 'nothing stops', !!f.single.length || Number.isFinite(f.seconds)]);
     }
     const u = d && PLANT.unit(G.st, id); if (u && d.rack && DC.kind(d).max) {
       const all = alarms().filter((a) => a.target === id && a.title !== 'No power'); if (u.kw > 0) p.facts.push(['Air going in', `${Math.round(u.temp)}°C`, u.temp > 32]);
-      if (all.length) { p.text = null; p.node = DC.el('div', {}, DC.el('ul', { class: 'ports' }, all.slice(0, 4).map((a) => DC.el('li', {}, DC.el('i', { style: `background:${a.level === 1 ? '#c93a35' : pal.warn}` }), DC.el('span', {}, a.title, DC.el('small', {}, a.fix))))), p.node); }
-      p.buttons.splice(Math.min(1, p.buttons.length), 0, DC.button('Open the lid', () => DC.openLid(id, first(all)), { main: !!all.length, id: 'lid' }));
+      if (DC.rules.oneStep && all.some((a) => a.kind || a.title === 'Data lost')) p.buttons.unshift(DC.button('Fix it', () => fix(id), { main: true, id: 'fix' }));
+      p.buttons.splice(Math.min(1, p.buttons.length), 0, DC.button('Open the lid', () => DC.openLid(id, first(all)), { main: !!all.length && !DC.rules.oneStep, id: 'lid' }));
     }
     return p;
   };
+  const fix = (id) => { const r = G.act({ do: 'fix', target: id }); DC.say(!r.ok ? r.why : r.left ? `${r.left} part${r.left > 1 ? 's' : ''} still to do. Order spares first.` : 'Fixed.'); if (r.why === PLANT.WHY['no-spare'] || r.left) DC.openSheet('parts'); };
+  DC.addPanelPart((id) => { const all = alarms().filter((a) => a.on === 'machine' && a.target === id && a.title !== 'No power').slice(0, 4); return all.length ? DC.el('ul', { class: 'ports' }, all.map((a) => DC.el('li', {}, DC.el('i', { style: `background:${a.level === 1 ? '#c93a35' : pal.warn}` }), DC.el('span', {}, a.title, DC.el('small', {}, DC.rules.oneStep && a.kind ? null : a.fix))))) : null; });
   const first = (all) => { const a = all.find((x) => x.kind); return a ? { kind: a.kind, slot: a.slot } : null; };
 
   // ------------------------------------------------------------ the one-line hint and short messages
