@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const DC = root.DC, R = DC.ROOM;
-  const L = typeof NET !== 'undefined' ? { NET, AIR, Ether, Traffic, toText, toBytes } : { ...require('./net.js'), ...require('./radio.js'), ...require('./traffic.js') };
+  const L = typeof NET !== 'undefined' ? { NET, WIFI, Ether, Traffic, toText, toBytes } : { ...require('./net.js'), ...require('./radio.js'), ...require('./traffic.js') };
   const copy = (x) => JSON.parse(JSON.stringify(x));
 
   /* ---------- things to own ---------- */
@@ -65,7 +65,7 @@
   const isAp = (d) => !!d && d.kind === 'ap';
   const apSet = (id) => ({ band: 5, ch: 36, pw: 17, ...cfg.ap[id] });
   const SPOTS = [[5.95, 4.6], [9.9, 1.2], [5.7, 8.6], [10.2, 8.6], [1.8, 8.6], [2.2, 6.3], [11.3, 6.3], [1.5, 1.5]];
-  const settle = () => { for (const d of DC.state.devices) if (isAp(d) && !d.floor) { const p = SPOTS.find(([x, y]) => !DC.state.devices.some((q) => q.floor && Math.hypot(q.floor.x - x, q.floor.y - y) < 0.8)) || [3 + Math.random() * 6, 6.3]; d.floor = { x: p[0], y: p[1] }; d.rack = null; d.on = true; cfg.ap[d.id] = { band: 5, ch: L.AIR.BAND[5].ch[(DC.state.devices.filter(isAp).length - 1) % 4], pw: 17, ...cfg.ap[d.id] }; } };
+  const settle = () => { for (const d of DC.state.devices) if (isAp(d) && !d.floor) { const p = SPOTS.find(([x, y]) => !DC.state.devices.some((q) => q.floor && Math.hypot(q.floor.x - x, q.floor.y - y) < 0.8)) || [3 + Math.random() * 6, 6.3]; d.floor = { x: p[0], y: p[1] }; d.rack = null; d.on = true; cfg.ap[d.id] = { band: 5, ch: L.WIFI.BAND[5].ch[(DC.state.devices.filter(isAp).length - 1) % 4], pw: 17, ...cfg.ap[d.id] }; } };
   const far = (d, port) => { const ref = `${d.id}:${port}`, c = DC.cableAt(ref); return c ? DC.owner(DC.other(c, ref)) : null; };
   const running = DC.running, needs = DC.needs, draw = DC.draw, findPort = DC.findPort, cableUp = DC.act.cableUp;
   const poeLoad = (sw) => DC.cablesOf(sw.id).filter((c) => isAp(DC.owner(c.a)) || isAp(DC.owner(c.b))).length;
@@ -85,7 +85,7 @@
   }
   const hears = () => { // which access point each Wi-Fi device joins
     const aps = DC.state.devices.filter((d) => isAp(d) && DC.running(d)).map((d) => ({ id: d.id, ...d.floor, ...apSet(d.id) })), out = new Map();
-    for (const c of cfg.clients) out.set(c.id, L.AIR.join(c, aps, ether.walls, ether)); return out;
+    for (const c of cfg.clients) out.set(c.id, L.WIFI.join(c, aps, ether.walls, ether)); return out;
   };
   const keyOf = (m) => [...m].map(([id, a]) => (a ? `${id}${a.ap}${Math.round(a.rssi)}/${Math.round(a.rate)}/${Math.round(a.snr)}` : id)).join();
   const managed = () => !!charge && charge.kind === 'carrier';
@@ -106,6 +106,7 @@
       }
     }
     for (const c of cfg.clients) { nodes.push({ id: c.id, kind: 'client', name: c.name, up: true }); ifaces.push({ id: c.id, node: c.id, name: c.name, dhcp: true, ports: [], air: air.get(c.id) }); }
+    for (const n of nodes) { const d = !n.up && DC.device(n.id); if (d) n.down = () => { const t = DC.needs(d); return t === 'Ready to switch on' ? 'Switch it on.' : t === 'Starting up' ? 'It is still starting up. Give it a moment.' : t ? t + '.' : ''; }; }
     const known = new Set(nodes.map((n) => n.id)); for (const c of S.cables) if (c.type !== 'power' && known.has(c.a.split(':')[0]) && known.has(c.b.split(':')[0])) links.push({ id: c.id, a: c.a, b: c.b, out: c.out, bad: c.bad, mbps: c.type === 'fibre' ? 10000 : 1000 });
     return { nodes, links, ifaces, router: charge && charge.id, cfg: { nets: nets(), port: cfg.port, host: cfg.host } };
   }
@@ -132,7 +133,7 @@
     if (!DC.running(d)) return false; const k = DC.kind(d); if (d.kind === 'carrier') return true; now();
     if (!reachAt.has(d.id)) reachAt.set(d.id, isAp(d) ? swUp(far(d, 'eth1')) : k.passes ? swUp(d) : !!(ping(d.id) || {}).ok); return reachAt.get(d.id);
   };
-  const SHORT = { swoff: 'Its switch has no power', apwire: 'Its access point has no cable', trunk: 'Its switch port is set for switches only', uplink: 'The cable to the router leaves its network out', path: 'Its switch has no way out yet', norouter: 'There is no router', off: 'The router has no power', noaddr: 'Needs an address', nolease: 'Nobody gave it an address', badip: 'Its address cannot be used', dup: 'Another machine has the same address', nogw: 'Needs a gateway address', gwoutside: 'Its gateway is wrong', gwwrong: 'Its gateway is wrong', mask: 'Its network size is wrong', vlan: 'Its switch port is in the wrong network', nowan: 'The router has no line to the carrier', noroute: 'Its switch port is in a network nobody serves', unplugged: 'Its network cable is loose' };
+  const SHORT = { swoff: 'Its switch is not running', apwire: 'Its access point has no cable', trunk: 'Its switch port is set for switches only', uplink: 'The cable to the router leaves its network out', path: 'Its switch has no way out yet', norouter: 'There is no router', off: 'The router is not running', noaddr: 'Needs an address', nolease: 'Nobody gave it an address', badip: 'Its address cannot be used', dup: 'Another machine has the same address', nogw: 'Needs a gateway address', gwoutside: 'Its gateway is wrong', gwwrong: 'Its gateway is wrong', mask: 'Its network size is wrong', vlan: 'Its switch port is in the wrong network', nowan: 'The router has no line to the carrier', noroute: 'Its switch port is in a network nobody serves', unplugged: 'Its network cable is loose' };
   DC.needs = (d) => {
     if (isAp(d)) { const s = far(d, 'eth1'); if (!s) return DC.state.devices.some((x) => x.rack && DC.kind(x).poe) ? 'Needs a cable to a PoE switch' : 'Needs a PoE switch in the rack to power it'; if (!DC.kind(s).poe) return 'That switch gives no power. Use a PoE switch'; if (!d.on) return 'Ready to switch on'; if (!DC.running(d)) return 'Its switch has no power'; return DC.online(d) ? '' : 'Its switch has no way out yet'; }
     const was = needs(d); if (!was.startsWith('Needs a network cable') && !was.startsWith('Needs a fibre')) return was;
@@ -175,7 +176,7 @@
   };
   const addNet = (name) => { const id = Math.max(...cfg.nets.map((n) => n.id)) + 10; if (id > 90) return no('Nine networks is plenty.'); return set('net', () => cfg.nets.push({ id, name: name || 'Network ' + id, ip: `10.0.${id}.1`, prefix: 24, dhcp: true })); };
   const dropNet = (id) => (cfg.nets.length < 2 || id === 10 ? no('The Servers network has to stay.') : set('net', () => { cfg.nets = cfg.nets.filter((n) => n.id !== id); for (const r in cfg.port) if (cfg.port[r] === id) delete cfg.port[r]; }));
-  const setAp = (id, p) => set('ap', () => { const a = { ...apSet(id), ...p }; if (!L.AIR.BAND[a.band].ch.includes(a.ch)) a.ch = L.AIR.BAND[a.band].ch[0]; cfg.ap[id] = a; });
+  const setAp = (id, p) => set('ap', () => { const a = { ...apSet(id), ...p }; if (!L.WIFI.BAND[a.band].ch.includes(a.ch)) a.ch = L.WIFI.BAND[a.band].ch[0]; cfg.ap[id] = a; });
   /* a free, sensible fixed address for a device, to start the form with */
   const suggest = (id) => { const n = now(), a = n.addr.get(id) || {}; if (a.from === 'static') return { ip: a.ip, prefix: a.prefix, gw: a.gw }; const i = n.iface(id), v = i && n.net(n.vlanOf(i)) || nets()[0]; if (a.from === 'dhcp') return { ip: a.ip, prefix: a.prefix, gw: a.gw }; const used = new Set([...n.addr.values()].map((x) => x.ip)), base = N.netOf(N.parse(v.ip), v.prefix); for (let o = 11; o < 250; o++) { const ip = N.fmt(base + o); if (!used.has(ip) && ip !== v.ip) return { ip, prefix: v.prefix, gw: v.ip }; } return { ip: '', prefix: v.prefix, gw: v.ip }; };
 
@@ -214,7 +215,7 @@
   function checkFault() { const f = cfg.fault; if (!f || !f.hurt.every((id) => !now().iface(id) || (ping(id) || {}).ok)) return; cfg.fault = null; DC.changed('fault'); DC.emit('mended', f); }
 
   DC.net = {
-    NET: N, AIR: L.AIR, plan: PLAN, now, ping, place, move, metres, setHost, setPort, setNet, addNet, dropNet, setAp, suggest, breakIt, mend, bump, far, swUp,
+    NET: N, WIFI: L.WIFI, plan: PLAN, now, ping, place, move, metres, setHost, setPort, setNet, addNet, dropNet, setAp, suggest, breakIt, mend, bump, far, swUp,
     ap: apSet, isAp, aps: () => DC.state.devices.filter((d) => isAp(d) && d.floor), air: (id) => { now(); return air.get(id) || null; }, managed: () => { now(); return managed(); }, nets: () => { now(); return nets(); }, get cfg() { return cfg; },
     charge: () => { now(); return charge; }, text: L.toText,
   };

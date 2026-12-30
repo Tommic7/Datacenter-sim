@@ -2,7 +2,7 @@
    Rules live in network.js, cards and forms in net-ui.js. */
 (function () {
   'use strict';
-  const DC = window.DC, N = DC.net, P = DC.paint, pal = DC.pal, view = DC.view, PLAN = N.plan, AIR = N.AIR;
+  const DC = window.DC, N = DC.net, P = DC.paint, pal = DC.pal, view = DC.view, PLAN = N.plan, WIFI = N.WIFI;
 
   /* ---------- how the new gear looks ---------- */
   const U = DC.U, W = DC.W, art = DC.art;
@@ -122,7 +122,7 @@
   const health = (id, n) => { const x = n.node.get(id); if (id === 'internet') return n.wan() ? 1 : 0; if (x.kind === 'host' || x.kind === 'client') return (N.ping(id) || {}).ok ? 1 : 0; const d = DC.device(id); return x.up ? (DC.online(d) ? 1 : 0.5) : 0; };
   const clip = (c, s, w) => { if (c.measureText(s).width <= w) return s; while (s.length > 2 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
   function drawNode(c, q, n) {
-    const x = n.node.get(q.id), d = DC.device(q.id), net = q.id === 'internet'; if (!x && !net) return; P.shadow(c, 0, 0, BW, BH, { height: 5, radius: 11 }); P.rect(c, 'plastic', 0, 0, BW, BH, { radius: 11, tint: pal.panel });
+    const x = n.node.get(q.id), d = DC.device(q.id), net = q.id === 'internet'; if (!x && !net) return; P.shadow(c, 0, 0, BW, BH, { height: 5, radius: 11 }); c.fillStyle = pal.panel; c.beginPath(); c.roundRect(0, 0, BW, BH, 11); c.fill();
     if (DC.selected === q.id) { c.strokeStyle = pal.violet; c.lineWidth = 3; c.beginPath(); c.roundRect(-1, -1, BW + 2, BH + 2, 12); c.stroke(); }
     const h = health(q.id, n), good = h === 1; let name = net ? 'Internet' : x.name, sub = '', left = 14;
     if (net) { c.strokeStyle = pal.carrier; c.lineWidth = 2; const gx = BW - 26, gy = BH / 2; c.beginPath(); c.arc(gx, gy, 13, 0, 7); c.moveTo(gx - 13, gy); c.lineTo(gx + 13, gy); c.stroke(); c.beginPath(); c.ellipse(gx, gy, 5.5, 13, 0, 0, 7); c.stroke(); sub = good ? 'Line is up' : 'Nothing connected'; }
@@ -144,7 +144,7 @@
   };
   function transmitters() {
     const walls = DC.radioWalls(), wk = walls.length + JSON.stringify(walls.slice(-40)), list = [];
-    for (const d of N.aps()) { if (!DC.running(d)) continue; const a = { ...d.floor, ...N.ap(d.id) }; list.push({ id: d.id, set: a.band + '/' + a.ch, col: WAVE[a.band], wifi: 1, f: field(d.id, `${a.x.toFixed(2)},${a.y.toFixed(2)},${a.pw},${a.band}${wk}`, (x, y) => AIR.rssi(a, x, y, walls), a.x, a.y, a.band === 5 ? 0.42 : 0.78) }); }
+    for (const d of N.aps()) { if (!DC.running(d)) continue; const a = { ...d.floor, ...N.ap(d.id) }; list.push({ id: d.id, set: a.band + '/' + a.ch, col: WAVE[a.band], wifi: 1, f: field(d.id, `${a.x.toFixed(2)},${a.y.toFixed(2)},${a.pw},${a.band}${wk}`, (x, y) => WIFI.rssi(a, x, y, walls), a.x, a.y, a.band === 5 ? 0.42 : 0.78) }); }
     let n = 0; for (const e of DC.ether.list.values()) if (e.on && n++ < 4) list.push({ id: e.id, set: e.id, col: WAVE.x, f: field(e.id, `${e.x.toFixed(2)},${e.y.toFixed(2)},${e.pw},${e.mhz}${wk}`, (x, y) => DC.ether.level(e, x, y), e.x, e.y, Math.max(0.3, Math.min(1.2, 1500 / e.mhz))) });
     for (const id of fields.keys()) if (!list.some((t) => t.id === id)) fields.delete(id); return list;
   }
@@ -156,7 +156,7 @@
     }
     sc.putImageData(img, 0, 0);
   }
-  const STEP = [[-55, [31, 122, 140]], [-67, [84, 170, 160]], [-75, [224, 190, 92]], [AIR.JOIN, [226, 140, 72]]];
+  const STEP = [[-55, [31, 122, 140]], [-67, [84, 170, 160]], [-75, [224, 190, 92]], [WIFI.JOIN, [226, 140, 72]]];
   function paintCover() {
     const list = transmitters().filter((t) => t.wifi), D = img.data; let good = 0; for (let i = 0, o = 0; i < GW * GH; i++, o += 4) { let p = -200; for (const t of list) if (t.f.dbm[i] > p) p = t.f.dbm[i]; if (p > -67) good++; const s = STEP.find(([l]) => p > l); if (s) { D[o] = s[1][0]; D[o + 1] = s[1][1]; D[o + 2] = s[1][2]; D[o + 3] = 175; } else D[o + 3] = 0; } share = good / (GW * GH); sc.putImageData(img, 0, 0);
   }
@@ -171,7 +171,7 @@
     const TH = { conc: [0.2, pal.wall], brick: [0.2, DC.night() ? '#a8674f' : '#a4583d'], dry: [0.12, pal.steel], glass: [0.07, '#5bb0c9'], rack: [0, ''] }; c.lineCap = 'butt';
     for (const [x0, y0, x1, y1, k] of DC.radioWalls()) { const [w, col] = TH[k] || TH.dry; if (!w) continue; const h = y0 === y1, e = w / 2 * (x1 + y1 > x0 + y0 ? 1 : -1); c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x0 - (h ? e : 0), y0 - (h ? 0 : e)); c.lineTo(x1 + (h ? e : 0), y1 + (h ? 0 : e)); c.stroke(); }
     c.lineWidth = 0.02; c.strokeStyle = pal.soft; for (const [x, y, w, dir] of PLAN.doors) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + dir * w); c.arc(x, y, w, dir * Math.PI / 2, 0, dir > 0); c.stroke(); }
-    for (const [name, x, y, w] of PLAN.rooms) if (name) DC.text(c, name, x + 0.22, y + 0.34, Math.max(0.24, 11 / view.s), { weight: 600, fill: pal.ink });
+    if (view.s > 17) for (const [name, x, y] of PLAN.rooms) if (name) DC.text(c, name, x + 0.22, y + 0.34, Math.max(0.24, 11 / view.s), { weight: 600, fill: pal.ink });
     for (const d of N.aps()) { const s = N.far(d, 'eth1'), b = s && N.place(s.id); if (!b) continue; const a = d.floor; c.strokeStyle = pal.ink; c.globalAlpha = DC.selected === d.id ? 0.9 : 0.3; c.lineWidth = 0.03; c.setLineDash([0.09, 0.07]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(a.x, b.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
     for (const r of DC.state.racks) { const b = DC.rackBox(r); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.04, tint: pal.frame, raise: 0.02 }); DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2, 0.17, { align: 'center', weight: 600, fill: '#eaf4f2' }); }
     const sel = N.cfg.clients.find((q) => q.id === DC.selected), air = sel && N.air(sel.id); if (air) drawBeam(c, sel, { ...N.place(air.ap), ...N.ap(air.ap) });
@@ -185,7 +185,7 @@
   const bars = (c, x, y, a) => { const n = strength(a); for (let i = 0; i < 4; i++) { c.fillStyle = i < n ? pal.ink : pal.steel; c.globalAlpha = i < n ? 1 : 0.6; c.fillRect(x + i * 0.065, y - 0.05 - i * 0.045, 0.045, 0.05 + i * 0.045); } c.globalAlpha = 1; if (!n) { c.strokeStyle = pal.feedB; c.lineWidth = 0.035; c.beginPath(); c.moveTo(x, y - 0.19); c.lineTo(x + 0.24, y); c.stroke(); } };
   function drawBeam(c, q, ap) { // the straight line to the access point, with what each wall takes away
     c.strokeStyle = pal.violet; c.lineWidth = 0.045; c.beginPath(); c.moveTo(ap.x, ap.y); c.lineTo(q.x, q.y); c.stroke(); let n = 0;
-    for (const w of AIR.through(ap, q.x, q.y, DC.radioWalls())) { const [x0, y0, x1, y1, k] = w, rx = q.x - ap.x, ry = q.y - ap.y, t = x0 === x1 ? (x0 - ap.x) / rx : (y0 - ap.y) / ry, x = ap.x + rx * t, y = ap.y + ry * t; const s = `−${AIR.WALL[k][ap.band]} dB`, z = Math.max(0.17, 12 / view.s); c.font = `700 ${z}px "Familjen Grotesk", Arial, sans-serif`; const wd = c.measureText(s).width + z * 0.8, up = (n++ % 2 ? 1 : -1) * z * 0.3; c.fillStyle = pal.violet; c.beginPath(); c.roundRect(x - wd / 2, y + up - z * 0.75, wd, z * 1.5, z * 0.5); c.fill(); DC.text(c, s, x, y + up + z * 0.06, z, { align: 'center', weight: 700, fill: '#fff' }); }
+    for (const w of WIFI.through(ap, q.x, q.y, DC.radioWalls())) { const [x0, y0, x1, y1, k] = w, rx = q.x - ap.x, ry = q.y - ap.y, t = x0 === x1 ? (x0 - ap.x) / rx : (y0 - ap.y) / ry, x = ap.x + rx * t, y = ap.y + ry * t; const s = `−${WIFI.WALL[k][ap.band]} dB`, z = Math.max(0.17, 12 / view.s); c.font = `700 ${z}px "Familjen Grotesk", Arial, sans-serif`; const wd = c.measureText(s).width + z * 0.8, up = (n++ % 2 ? 1 : -1) * z * 0.3; c.fillStyle = pal.violet; c.beginPath(); c.roundRect(x - wd / 2, y + up - z * 0.75, wd, z * 1.5, z * 0.5); c.fill(); DC.text(c, s, x, y + up + z * 0.06, z, { align: 'center', weight: 700, fill: '#fff' }); }
   }
 
   /* ================= the scene ================= */

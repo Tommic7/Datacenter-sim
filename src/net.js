@@ -18,7 +18,8 @@ const NET = (() => {
   };
 
   /* ---------- world ----------
-     nodes  { id, kind: switch|router|host|ap|patch, name, up, vlan: the network its ports start in, wan: a router that is itself the outside line }
+     nodes  { id, kind: switch|router|host|ap|patch, name, up, vlan: the network its ports start in, wan: a router that is itself the outside line,
+              down: () => what to do about it when it is not running }
      links  { id, a: 'node:port', b, out, bad }
      ifaces { id, node, name, ports: [refs] } and, for Wi-Fi devices, air: { ap, snr, rate } or null
      cfg    { nets: [{ id, name, ip, prefix, dhcp }], port: { ref: vlan|'trunk' }, host: { iface: { mode, ip, prefix, gw } } } */
@@ -84,8 +85,9 @@ const NET = (() => {
 
     /* ---------- why something fails ---------- */
     const nm = (i) => i.name, why = (code, text, fix, at) => ({ code, text, fix, at });
+    const off = (n, code) => { const tip = n.down && n.down(); return tip ? why(code, `${n.name} isn’t running.`, tip, { node: n.id }) : why(code, `${n.name} has no power.`, 'Check its power cords in the rack.', { node: n.id }); };
     function wiring(i) { // problems between a device and its first switch
-      const n = node.get(i.node); if (n && !n.up) return why('off', `${nm(i)} has no power.`, 'Check its power cords in the rack.', { node: i.node });
+      const n = node.get(i.node); if (n && !n.up) return off(n, 'off');
       if ('air' in i) {
         if (!i.air) return why('nosignal', `${nm(i)} can’t hear any access point well enough to join.`, 'Move an access point closer, raise its power, or add another one.', { iface: i.id });
         const ap = node.get(i.air.ap), r = (portsOf.get(ap.id) || [])[0]; if (!r) return why('apwire', `${nm(i)} is on ${ap.name}, but ${ap.name} isn’t plugged into a switch.`, `Run a cable from ${ap.name} to a copper switch port.`, { node: ap.id });
@@ -94,7 +96,7 @@ const NET = (() => {
       }
       const rs = (i.ports || []).filter((r) => at.get(r)); if (!rs.length) return why('nocable', `${nm(i)} has no network cable.`, 'Run a cable from its network port to a switch.', { node: i.node });
       if (rs.every((r) => at.get(r).out)) return why('unplugged', `The network cable on ${nm(i)} is unplugged.`, 'Seat the connector again.', { link: at.get(rs[0]).id });
-      const ok = rs.filter((r) => live(at.get(r))); if (!ok.length) { const s = nOf(peer(rs[0])); return why('swoff', `${s.name}, the switch ${nm(i)} plugs into, has no power.`, 'Check its power cords in the rack.', { node: s.id }); }
+      const ok = rs.filter((r) => live(at.get(r))); if (!ok.length) { const s = nOf(peer(rs[0])); return off(s, 'swoff'); }
       if (!ok.some((r) => typeof mode(peer(r)) === 'number' || mode(peer(r)) === 'plain')) return why('trunk', `The switch port for ${nm(i)} is set to carry all networks. That is for cables between switches.`, 'Put the port in one network.', { port: peer(ok[0]) });
       return null;
     }
@@ -105,7 +107,7 @@ const NET = (() => {
       for (const s of sw) for (const r of portsOf.get(s.id) || []) { const q = nOf(peer(r)); if (!bridge(q)) continue; if (live(at.get(r)) && [r, peer(r)].some((x) => mode(x) !== 'trunk')) return why('uplink', `The cable between ${s.name} and ${q.name} doesn’t carry the ${netName(v)} network.`, 'Set both ends of that cable to carry all networks.', { port: mode(r) !== 'trunk' ? r : peer(r) }); if (at.get(r).out) return why('unplugged', `The cable between ${s.name} and ${q.name} is unplugged.`, 'Seat the connector again.', { link: at.get(r).id }); }
       const s = sw[0]; return why('path', `${s ? s.name : nm(i)} has no cable to ${router ? router.name : 'the router'}.`, `Run a cable from ${s ? s.name : 'it'} to ${router ? router.name : 'the router'}.`, { node: s ? s.id : i.node });
     }
-    const noRouter = () => !router ? why('norouter', 'There is no router in the rack, so separate networks can’t reach each other.', 'Mount a router and connect it to the switches.', {}) : why('off', `${router.name} has no power.`, 'Check its power cords in the rack.', { node: router.id });
+    const noRouter = () => !router ? why('norouter', 'There is no router in the rack, so separate networks can’t reach each other.', 'Mount a router and connect it to the switches.', {}) : off(router, 'off');
 
     /* One direction, one packet. */
     function send(from, dstIp, target) {
