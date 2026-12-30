@@ -22,6 +22,9 @@ const radio = (d, o = {}) => { const L = make(), n = L.add('note', 1, 1, { text:
 test('radio carries text cleanly up close', () => { const x = radio(3); eq.equal(x.out, 'the quick brown fox jumps over the lazy dog'); eq.equal(x.r.s.heard.flips, 0); });
 test('a jammer garbles or silences it, and walls weaken it', () => { const x = radio(6, { also: (L) => L.add('jam', 8, 1, { band: 2450, pw: 0 }) }); eq.notEqual(x.out, 'the quick brown fox jumps over the lazy dog'); eq.ok(x.r.s.heard.jammed); const w = radio(6, { also: (L) => L.add('wall', 4, 1, { mat: 'conc' }) }); eq.ok(w.r.s.heard.rssi < radio(6).r.s.heard.rssi - 10); });
 test('a receiver on another channel hears nothing', () => { eq.equal(radio(2, { rx: { ch: 3 } }).out, null); });
+test('every Wi-Fi channel can be jammed from the Lab', () => {
+  for (const [band, lab, list] of [[2, 2450, [1, 6, 11]], [5, 5500, [36, 52, 100, 149]]]) for (const n of list) { const mhz = band === 2 ? 2407 + 5 * n : 5030 + 5 * n, width = band === 2 ? 20 : 80, hit = [1, 2, 3, 4, 5, 6, 7, 8].filter((ch) => { const L = make(); L.add('jam', 1, 1, { band: lab, ch }); return L.ether.power(2, 1, { mhz, width }) > 0; }); eq.ok(hit.length, 'channel ' + n); }
+});
 test('two senders at once collide', () => { const x = radio(5, { also: (L) => { const n = L.add('button', 7, 1), t = L.add('tx', 7, 1, { band: 2450, pw: 0 }); L.wire(n.id, t.id); L.act(n); } }); eq.ok(x.r.s.heard.jammed); });
 test('the sender is only on the air while it sends', () => { const x = radio(3); eq.equal([...x.L.ether.list.values()].filter((e) => e.on).length, 0); });
 

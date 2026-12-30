@@ -19,8 +19,8 @@ const Lab = (() => {
   const PIC = 24;               // drawings are 24 dots wide, one bit each, so three bytes a row
   const SMILE = (() => { const b = new Uint8Array(72), dot = (x, y) => { b[y * 3 + (x >> 3)] |= 128 >> (x & 7); }; for (let a = 0; a < 200; a++) dot(Math.round(11.5 + 9.9 * Math.cos(a / 31.8)), Math.round(11.5 + 9.9 * Math.sin(a / 31.8))); for (let a = 0; a < 60; a++) dot(Math.round(11.5 + 6 * Math.cos(.3 + a / 24)), Math.round(12 + 6 * Math.sin(.3 + a / 24))); for (const x of [8, 15]) for (const y of [8, 9]) { dot(x, y); } return hex(b); })();
 
-  const BANDS = { 433: { n: '433 MHz', mhz: 433.5, w: .025 }, 868: { n: '868 MHz', mhz: 868.3, w: .125 }, 2450: { n: '2.4 GHz', mhz: 2412, w: 2 }, 5500: { n: '5 GHz', mhz: 5190, w: 20 } };
-  const tune = (p) => { const b = BANDS[p.band]; return { mhz: b.mhz + (p.ch - 1) * b.w, width: b.w }; };
+  const BANDS = { 433: { n: '433 MHz', mhz: 433.5, w: .025 }, 868: { n: '868 MHz', mhz: 868.3, w: .125 }, 2450: { n: '2.4 GHz', mhz: 2412, w: 2, step: 8 }, 5500: { n: '5 GHz', mhz: 5190, w: 20, step: 85 } }; // the eight channels reach across every Wi-Fi channel
+  const tune = (p) => { const b = BANDS[p.band]; return { mhz: b.mhz + (p.ch - 1) * (b.step || b.w), width: b.w }; };
   const RADIO = [{ k: 'band', n: 'Frequency', t: 'choice', d: 433, o: Object.entries(BANDS).map(([v, b]) => [+v, b.n]) }, { k: 'ch', n: 'Channel', t: 'number', d: 1, min: 1, max: 8 }];
   const POWER = { k: 'pw', n: 'Power', t: 'choice', d: 10, o: [[0, '1 mW'], [10, '10 mW'], [20, '100 mW'], [30, '1 W']] };
   const pick = (k, n, d, o) => ({ k, n, t: 'choice', d, o }), number = (k, n, d, min, max, u) => ({ k, n, t: 'number', d, min, max, u }), words = (k, n, d) => ({ k, n, t: 'text', d });
