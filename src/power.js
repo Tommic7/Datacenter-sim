@@ -32,6 +32,7 @@ const POWER = (() => {
     }
     const nodes = () => ['grid', 'gen/0', 'gen/1', 'feed/A', 'feed/B', 'racks', ...room.coolers.map((c) => 'cooler/' + c.id)];
     const rect = (id) => {
+      if (id.startsWith('button/')) return buttons().find((b) => 'button/' + b.label === id) || null;
       if ((id === 'next' || id === 'prev') && pages() < 2) return null; if (!id.startsWith('breaker/')) return R[id] || null;
       const [, rack, s] = id.split('/'), i = onPage().findIndex((r) => r.id === rack); if (i < 0) return null; const cw = Math.min(104, (panel.w - 20) / fitN()), rh = (panel.h - 68) / 2; return { x: panel.x + 20 + i * cw, y: panel.y + 62 + (s === 'B' ? rh + 6 : 0), w: cw - 4, h: rh };
     };

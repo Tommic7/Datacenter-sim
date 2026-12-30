@@ -1,4 +1,4 @@
-/* Solves the three rescues by hand on a desktop and phones, reads "What went wrong", and checks the player's own game is untouched.
+/* Solves all rescues by hand on a desktop and phones, reads "What went wrong", and checks the player's own game is untouched.
    Needs Playwright: node test/play-rescue.js [folder for screenshots] [only sizes starting with this] */
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
 const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html'), phone = (width, height) => ({ viewport: { width, height }, hasTouch: true, isMobile: true });
@@ -11,6 +11,7 @@ async function play(b, name, o) {
   const port = (ref) => p.evaluate((q) => { const r = DC.screenRect(q); return [r.x + r.w / 2, r.y + r.h / 2]; }, ref), fits = async (at) => { const over = await p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('#coach,#sheet:not([hidden]),#card:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return Math.max(-r.left, r.right - innerWidth, -r.top, r.bottom - innerHeight); })]); assert.ok(Math.max(...over) <= 1, `${name}, ${at}: something hangs off the screen, ${over}`); };
   const open = async (id) => { if (await p.isHidden(`[data-act=rescue-${id}]`)) { await tap('#dock [data-dock=customers]'); await shot('customers'); await tap('[data-act=rescues]'); } await shot('list'); await fits('list'); await tap(`[data-act=rescue-${id}]`); await rest(500); await shot(id + '-start'); await fits(id); assert.ok(await p.evaluate(() => DC.story.on), 'the outage is running'); };
   const end = async (id) => { await p.waitForFunction(() => COACH.i === 1, null, { timeout: 40000 }); await rest(500); await shot(id + '-story'); await fits(id + ' end'); assert.ok(await p.isVisible('.chain'), 'the card opens at the end'); const t = await p.$$eval('.chain button', (l) => l.map((e) => e.textContent)); assert.ok(t.length >= 2 && t.length <= 5); await tap('.chain [data-step="0"]'); await rest(); await shot(id + '-shown'); if (await p.isVisible('#coach')) await tap('[data-act=coach-next]'); assert.ok(await p.isVisible('[data-act=rescue-' + id + ']')); assert.match(await p.textContent('.call:has([data-act=rescue-' + id + '])'), /best time/); };
+  const spot = async () => { await rest(500); const r = await p.evaluate(() => { const q = document.querySelector('.coach-ring:not([hidden])').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }); await press(...r); }; await p.evaluate(() => { window.told = []; DC.on('rescued', (e) => window.told.push(e.id + ' ' + DC.slot)); });
   const before = await p.evaluate(() => JSON.stringify([DC.state.devices, DC.state.cables, Math.round(DC.state.cash / 100)])); assert.equal(await p.locator('#pick .opt').count(), 0);
 
   /* the clinic: follow the hint to the fibre and clean it */
@@ -32,6 +33,23 @@ async function play(b, name, o) {
   /* the library: find the machine on the map and correct its address */
   await open('address'); await tap('[data-act=coach-help]'); await rest(900); await shot('address-map'); await fits('address card'); if (!(await p.isVisible('[data-f$=ip]'))) await tap('#card summary:has-text("Address")'); await shot('address-form'); await p.fill('[data-f$=ip]', '10.0.10.21'); await tap('[data-act=save-address]'); await end('address');
 
+  /* the hotel: refuel by hand, meet the surge, start one by one */
+  await open('blackout'); await tap('[data-act=coach-help]'); await rest(700); await shot('blackout-power'); await fits('power'); await spot(); await rest(); await shot('blackout-fuel'); await spot(); await p.waitForFunction(() => DC.plant.st.bus, null, { timeout: 20000 }); await rest(1500); await shot('blackout-surge'); await fits('surge');
+  await tap('#card [data-act=sequence]'); await rest(500); await tap('#card [data-act=reset-rack]'); await end('blackout');
+
+  /* the observatory: a vent in front of the hot rack */
+  await open('heat'); await tap('[data-act=coach-help]'); await rest(700); await shot('heat-hint'); await fits('room'); await ring(); await shot('heat-tile'); await fits('tile card'); await tap('#card footer .main'); await p.evaluate(() => { DC.state.speed = 8; }); await end('heat');
+
+  /* the photos: too hasty first, then in the right order */
+  await open('disk'); await tap('[data-act=coach-help]'); await rest(700); await ring(); await shot('disk-card'); await tap('#card [data-act=lid]'); await rest(700); await shot('disk-lid'); const swap = async () => { await spot(); await tap('[data-tool=swap]'); };
+  await swap(); await swap(); await rest(500); await shot('disk-wait'); await fits('disk wait'); assert.match(await p.textContent('#coach'), /Leave disk 10 alone/); await p.evaluate(() => { const target = DC.rescue.game.at.server; DC.plant.act({ do: 'pull', target, kind: 'disk', slot: 9 }); }); await rest(500); await shot('disk-lost'); assert.match(await p.textContent('#coach'), /photos are gone/); await tap('[data-act=coach-help]'); await rest(700); assert.equal(await p.evaluate(() => DC.rescue.game.over(DC.rescue.game.at)), '');
+  await tap('[data-act=coach-help]'); await rest(700); await ring(); await tap('#card [data-act=lid]'); await rest(700); await swap(); await swap(); await p.waitForFunction(() => /Now disk 10/.test(document.querySelector('#coach').textContent), null, { timeout: 40000 }); await swap(); await p.evaluate(() => { DC.state.speed = 8; }); await p.waitForFunction(() => COACH.i === 1, null, { timeout: 40000 }); await rest(); await shot('disk-story'); await fits('disk end'); await tap('[data-act=coach-next]');
+
+  /* the notary: two ports to another network, and one address that was typed in by hand */
+  await open('neighbours'); await tap('[data-act=coach-help]'); await rest(900); await shot('neighbours-map'); await fits('switch card');
+  for (let i = 0; i < 2; i++) { const s = await p.evaluate(() => DC.rescue.game.spot(DC.rescue.game.at).el); await p.selectOption(s, { label: 'Private' }); await rest(1200); await shot('neighbours-' + i); } assert.match(await p.textContent('#coach'), /old network/); if (!(await p.isVisible('#card .seg button'))) await tap('#card summary:has-text("Address")'); await shot('neighbours-address'); await tap('#card .seg button:has-text("Automatic")'); await p.waitForFunction(() => COACH.i === 1, null, { timeout: 10000 }); await rest(); await shot('neighbours-story'); await fits('neighbours end'); await tap('[data-act=coach-next]'); await shot('list-done');
+  assert.deepEqual(await p.evaluate(() => RESCUE.solved()), ['fibre', 'breaker', 'address', 'blackout', 'heat', 'disk', 'neighbours']); assert.deepEqual(await p.evaluate(() => window.told), ['fibre', 'breaker', 'breaker', 'address', 'blackout', 'heat', 'disk', 'neighbours'].map((id) => id + ' easy'));
+
   /* leaving halfway, and the player's own game */
   await tap('[data-act=rescue-fibre]'); await rest(500); await tap('[data-act=coach-help]'); await rest(500); await tap('[data-act=coach-help]'); await p.waitForFunction(() => COACH.i === 1, null, { timeout: 30000 }); assert.doesNotMatch(await p.textContent('#coach b'), / in /); await tap('[data-act=coach-next]'); await tap('[data-act=rescue-breaker]'); await rest(500); await tap('[data-act=coach-skip]');
   assert.equal(await p.evaluate(() => JSON.stringify([DC.state.devices, DC.state.cables, Math.round(DC.state.cash / 100)])), before, 'the player’s own datacenter is as it was'); assert.equal(await p.evaluate(() => DC.slot), 'easy');
@@ -42,6 +60,6 @@ async function play(b, name, o) {
   /* switching mode during a rescue does not leave the strip behind */
   await p.evaluate(() => { DC.openSheet(null); DC.rescue.play('fibre'); }); await rest(); await p.evaluate(() => MODE.set('real')); await rest(); assert.equal(await p.evaluate(() => COACH.on || DC.rescue.on), false); assert.equal(await p.evaluate(() => DC.slot + DC.state.cables.length), 'real0');
   await p.evaluate(() => DC.rescue.play('address')); await rest(); await p.evaluate(() => DC.newGame()); await rest(900); assert.equal(await p.evaluate(() => DC.rescue.on && !!DC.device(DC.rescue.game.at.server)), true, 'starting over sets the rescue up again'); await p.reload(); await rest(700); assert.equal(await p.evaluate(() => DC.slot + DC.state.cables.length), 'real0', 'a reload goes home');
-  assert.deepEqual(errors, []); console.log(`${name}: all three rescues and the card work.`);
+  assert.deepEqual(errors, []); console.log(`${name}: all rescues and the card work.`);
 }
 (async () => { const b = await chromium.launch(), only = process.argv[3], res = await Promise.allSettled(Object.entries(SIZES).filter(([n]) => !only || n.startsWith(only)).map(([n, o]) => play(b, n, o))); await b.close(); const bad = res.filter((r) => r.status === 'rejected'); for (const r of bad) console.error(r.reason.stack.split('\n').slice(0, 6).join('\n')); process.exit(bad.length ? 1 : 0); })();

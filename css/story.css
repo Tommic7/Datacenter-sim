@@ -7,3 +7,4 @@
 .chain li:not(:last-child) button::after{content:"";position:absolute;left:15px;top:27px;bottom:-11px;width:2px;background:var(--line)}
 .tip b{color:var(--ink)}
 .call{display:flex;align-items:center;justify-content:space-between;gap:16px}.deals .call div{display:block;margin:0}.call .btn{flex:none}
+.like{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;border-top:1px solid var(--line)}.like .btn{flex:none}

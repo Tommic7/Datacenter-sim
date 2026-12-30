@@ -20,6 +20,7 @@
     const all = DC.story.chains(), c = all[which] || all[0]; if (!c) return b.append(el('p', {}, 'Nothing has gone wrong yet.'));
     b.append(el('p', {}, `${cap(who(c.hurt))} offline ${c.over ? `for ${span(c.seconds)}` : 'and still ' + (c.hurt.length === 1 || !c.hurt.length ? 'is' : 'are')}.${c.left.length ? ` ${c.left.join(' and ')} left because of it.` : ''}`),
       el('ol', { class: 'chain' }, c.steps.map((s, i) => el('li', {}, el('button', { onclick: () => show(s.at), 'data-step': i }, el('small', {}, after(s.after, i)), s.text)))), c.tip ? el('p', { class: 'tip' }, el('b', {}, 'Next time. '), c.tip) : null);
+    const like = !DC.rescue.on && DC.rules.customers && RESCUE.like(c); if (like && !RESCUE.solved().includes(like.id)) b.append(el('p', { class: 'like' }, `${like.n} has the same trouble. `, button('Practise there', () => DC.rescue.play(like.id), { id: 'practise' })));
     if (all.length > 1) b.append(el('div', {}, button('Something else broke too', () => { which = (all.indexOf(c) + 1) % all.length; DC.redrawSheet(); }, { id: 'other-story' })));
   } });
   DC.tellStory = () => { which = 0; visiting = false; offer = 0; DC.openSheet('story'); };
