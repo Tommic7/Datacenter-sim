@@ -26,6 +26,6 @@ const COACH = (function () {
   function stop(finished) { if (hit) hit.classList.remove('coach-hit'); hit = null; bar.remove(); ring.remove(); steps = null; document.body.classList.remove('coaching'); if (end) end(finished); }
   const inset = DC.setInset; DC.setInset = (o) => inset(steps ? { ...o, t: Math.max(o.t, bar.getBoundingClientRect().bottom + 8) } : o); // keep the drawing clear of the strip
   const hint = DC.hint; DC.hint = () => (steps ? null : hint());
-  const panel = () => { const p = DC.panelFor; DC.panelFor = (id) => (steps && val(steps[i].clear) && DC.view.phone ? null : p(id)); }; DC.on('ready', panel); // on a phone the card would cover the ports
+  const panel = () => { const p = DC.panelFor; DC.panelFor = (id) => (steps && val(steps[i].clear) && (DC.view.phone || DC.sideways()) ? null : p(id)); }; DC.on('ready', panel); // on a phone the card would cover the ports
   return { start, stop: () => steps && stop(false), get on() { return !!steps; }, get i() { return i; }, get count() { return steps ? steps.length : 0; } };
 })();
