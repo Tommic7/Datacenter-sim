@@ -2,7 +2,8 @@
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
 const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
 const play = async (b, name, o) => {
-  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.addInitScript(() => { if (!localStorage['coldaisle.mode']) localStorage['coldaisle.mode'] = 'real'; }); await p.goto(url); await p.waitForTimeout(600);
+  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(url); await p.evaluate(() => { localStorage['coldaisle.mode'] = 'real'; }); await p.reload(); // skip the question about modes. Not an init script: on an emulated phone that empties the storage on reload
+  await p.waitForTimeout(600);
   const rest = (n = 350) => p.waitForTimeout(n), shot = async (n) => out && p.screenshot({ path: `${out}/${name}-${n}.png` }), dev = (kind, n = 0) => p.evaluate(([k, i]) => DC.state.devices.filter((d) => d.kind === k)[i].id, [kind, n]);
   const mid = (id) => p.evaluate((q) => { const r = DC.screenRect(q); return [r.x + r.w / 2, r.y + r.h / 2]; }, id), tap = async (id) => { const a = await mid(id); if (o.hasTouch) await p.touchscreen.tap(...a); else await p.mouse.click(...a); await rest(500); };
   const cable = (id) => p.evaluate((i) => DC.act.cableUp(i), id); // some modes have no button for this
