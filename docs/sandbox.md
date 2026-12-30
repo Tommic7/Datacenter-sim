@@ -25,7 +25,7 @@ same timing and compares.
 A gadget knows how to take a message and how to send one. Every message is `{ type: 'text' | 'picture' | 'tune', bytes }`, so
 anything can feed anything and no combination is scripted. Radio goes through `DC.ether`, and a weak or jammed signal damages the
 bytes by itself. Network gadgets appear when `DC.traffic` exists. The Lab also reads `DC.radioWalls()`, `DC.netDevices()` and
-`DC.roomTemp()` when they are there.
+`DC.roomTemp()` when they are there. Walls built in the Lab are registered with `DC.addRadioWalls`, so they weaken the Wi-Fi too.
 
 To add a gadget, add one entry to `KINDS` in `lab.js` and one icon in `labview.js`. The tests try every pair of gadgets.
 

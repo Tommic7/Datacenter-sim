@@ -142,7 +142,7 @@ const LabView = (() => {
     if (q.t === 'text') { let fresh = true; const t = h(q.long ? 'textarea' : 'input', { 'aria-label': q.n, rows: q.long && 3, type: q.long ? null : 'text', maxlength: q.long ? 4000 : 80, onfocus() { fresh = true; }, oninput(e) { if (fresh) { fresh = false; set(e.target.value); } else lab.set(g, q.k, e.target.value); } }); t.value = g.p[q.k]; return group(h, q.n, t); }
     if (q.t === 'picture') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)), c = paintable(h, 24, 24, 240, 'Drawing. Drag to paint', (i, j) => b[j * 3 + (i >> 3)] & (128 >> (i & 7)), (i, j, on) => { const m = 128 >> (i & 7); if (on) b[j * 3 + (i >> 3)] |= m; else b[j * 3 + (i >> 3)] &= ~m; }, save); return group(h, q.n, [c, h('button', { type: 'button', class: 'lab-link', onclick() { b.fill(0); c.redraw(); save(); } }, 'Clear')]); }
     if (q.t === 'tune') { const b = Lab.unhex(g.p[q.k]), save = () => set(Lab.hex(b)); return group(h, q.n, [paintable(h, 16, 10, 288, 'Notes. Drag to paint', (i, j) => b[i] === 10 - j, (i, j, on) => { b[i] = on ? 10 - j : 0; }, save), h('button', { type: 'button', class: 'lab-link', onclick: () => play(b) }, 'Listen')]); }
-    const l = { machine: lab.host.machines, sensor: lab.host.sensors, action: lab.host.actions }[q.t]; return group(h, q.n, pickFrom(l ? l() : []));
+    return group(h, q.n, pickFrom(lab.options(q.t)));
   }
   /* What the details card shows for the selected gadget or wire. edit(fn) wraps a change for undo, up() refreshes the
      parts that move, so typing in the card is never interrupted. */

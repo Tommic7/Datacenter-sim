@@ -36,10 +36,12 @@
   /* ---------- the Lab ---------- */
   DC.ether = DC.ether || new Ether();
   const wantsOn = (t, was) => (/\boff\b/i.test(t) ? false : /\bon\b/i.test(t) ? true : !was);
+  const netted = () => (DC.netDevices ? DC.netDevices() : []).map((n) => { const d = DC.device(n.id); return d && d.rack ? { ...n, name: named([d])[0].name } : n; });
   const lab = DC.lab = Lab.create({
     ether: DC.ether, traffic: DC.traffic || null, on(e, g, m) { if (e === 'sound' && on) LabView.play(m.bytes); },
     host: {
-      room: () => ({ w: DC.ROOM.w, h: DC.ROOM.h }), walls: () => (DC.radioWalls ? DC.radioWalls() : []), machines: () => (DC.netDevices ? DC.netDevices() : []),
+      room: () => ({ w: DC.ROOM.w, h: DC.ROOM.h }), walls: () => (DC.radioWalls ? DC.radioWalls() : []), sharedWalls: !!DC.addRadioWalls, machines: netted,
+      points: () => [...netted(), ...(DC.net ? [...DC.net.now().node.values()].filter((n) => n.kind === 'switch' || n.kind === 'router').map((n) => ({ id: n.id, name: n.name })) : [])],
       sensors: () => [
         { id: 'watts', name: 'Power being used, in watts', read: () => Math.round(DC.totalWatts()) }, { id: 'online', name: 'Machines online', read: () => machines().filter((d) => DC.online(d)).length },
         DC.roomTemp && { id: 'temp', name: 'Room temperature', read: () => DC.roomTemp() }, { id: 'events', name: 'Events happening', read: () => ev.active.length }, { id: 'hour', name: 'Hour of the day', read: () => Math.floor(S().hours % 24) },
@@ -51,6 +53,7 @@
       ],
     },
   });
+  if (DC.addRadioWalls) DC.addRadioWalls(lab.built); // the network puts them on the air with its own walls
   lab.running = () => S().speed > 0;
   DC.persist('lab', { save: () => lab.snapshot(), load(o) { lab.restore(o); } });
   DC.persist('sandbox', { save: () => rules, load(o) { const q = o && typeof o === 'object' ? o : {}, n = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d); rules = { money: !!q.money, customers: !!q.customers, breakers: q.breakers !== false, delivery: n(q.delivery, 0, 72, 0), work: n(q.work, 0, 100, FREE.work), hours: n(q.hours, .1, 24, 1) }; } });
@@ -97,7 +100,7 @@
   /* Layouts to start from. Each is built once with the game's own actions, then opened like a saved one. */
   const hall = (racks, each) => () => { for (let i = 0; i < racks; i++) { const r = DC.place.rack(1.8 + (i % 4) * .8, i < 4 ? 1.8 : 3.6, i < 4 ? 'down' : 'up', 24); if (!i) DC.place.device('carrier', { rack: r.id, slot: 0, name: 'Carrier panel', on: true }); stock(r.id, each); } S().vents = { '4,5': 1, '5,5': 1, '6,5': 1 }; };
   const START = [{ name: 'One rack, running', note: 'A switch and four servers', build: hall(1, 4) }, { name: 'Three busy racks', note: 'Eight servers each', build: hall(3, 8) }, { name: 'An empty room', note: 'Only the carrier’s rack', build: hall(1, 0) }];
-  function build(t) { const was = DC.serialise(), ext = was.ext; asOne(() => { DC.state = DC.fresh(); t.build(); }); DC.unmark(); const made = DC.serialise(); DC.restore(was); return { ...made, hours: was.hours, ext: { ...ext, lab: undefined } }; }
+  function build(t) { const was = DC.serialise(), ext = was.ext; asOne(() => { DC.state = DC.fresh(); t.build(); }); DC.unmark(); const made = DC.serialise(); DC.restore(was); return { ...made, hours: was.hours, ext: { ...ext, lab: undefined, net: undefined } }; }
 
   /* Layout codes come from other people, so nothing in one is taken on trust. */
   function vet(o) {
@@ -110,7 +113,15 @@
     const port = (v) => { const [i, p, x] = String(v).split(':'), d = s.devices.find((q) => q.id === i); if (x != null || !d || used.has(v)) bad(); used.add(v); return DC.catalog[d.kind].ports.find((q) => q.id === p) || bad(); };
     s.cables = o.cables.map((c) => { const type = DC.cableFor(port(c.a).type, port(c.b).type) || bad(); return { id: once(ref(c.id, 'c')), type, a: c.a, b: c.b, ...(c.tidy ? { tidy: true } : {}) }; });
     for (const k in o.vents || {}) if (/^\d{1,2},\d{1,2}$/.test(k)) s.vents[k] = 1;
-    s.next = Math.max(num(o.next || 1), ...[...ids].map((i) => +i.slice(1) + 1)); return { ...s, ext: { ...DC.serialise().ext, lab: (o.ext || {}).lab, sandbox: (o.ext || {}).sandbox } };
+    s.next = Math.max(num(o.next || 1), ...[...ids].map((i) => +i.slice(1) + 1)); return { ...s, ext: { ...DC.serialise().ext, net: vetNet((o.ext || {}).net, ids), lab: (o.ext || {}).lab, sandbox: (o.ext || {}).sandbox } };
+  }
+  /* Network settings, kept only where they make sense. Files that machines hold stay private to the game they were in. */
+  function vetNet(o, ids) {
+    if (!o || typeof o !== 'object') return undefined; const obj = (v) => (v && typeof v === 'object' ? v : {}), ip = (v) => (/^(\d{1,3}\.){3}\d{1,3}$/.test(v) && v.split('.').every((n) => n < 256) ? v : ''), int = (v, a, b, d) => (Number.isInteger(v) && v >= a && v <= b ? v : d);
+    const mine = (k) => ids.has(k.split(/[:.]/)[0]) || /^w\d{1,3}$/.test(k), pick = (v, fn) => Object.fromEntries(Object.entries(obj(v)).filter(([k, x]) => mine(k) && x != null).map(([k, x]) => [k, fn(x)]));
+    const seen = new Set(), nets = (Array.isArray(o.nets) ? o.nets : []).slice(0, 9).map(obj).filter((n) => int(n.id, 1, 90, 0) && ip(n.ip) && !seen.has(n.id) && seen.add(n.id)).map((n) => ({ id: n.id, name: String(n.name).slice(0, 30), ip: n.ip, prefix: int(n.prefix, 8, 30, 24), dhcp: !!n.dhcp })); if (!seen.has(10)) return undefined;
+    const clients = (Array.isArray(o.clients) ? o.clients : []).slice(0, 40).map(obj).filter((c) => /^w\d{1,3}$/.test(c.id) && ['laptop', 'phone', 'tablet', 'sensor'].includes(c.kind) && Number.isFinite(c.x) && Number.isFinite(c.y) && !seen.has(c.id) && seen.add(c.id)).map((c) => ({ id: c.id, kind: c.kind, name: String(c.name).slice(0, 30), x: c.x, y: c.y, ...(c.only2 ? { only2: true } : {}) }));
+    return { nets, clients, port: pick(o.port, (v) => (v === 'trunk' ? v : seen.has(v) ? v : 10)), host: pick(o.host, (v) => (obj(v).mode === 'static' && ip(v.ip) ? { mode: 'static', ip: v.ip, prefix: int(v.prefix, 1, 32, 24), gw: ip(v.gw) } : { mode: 'dhcp' })), ap: pick(o.ap, (v) => { const band = obj(v).band === 2 ? 2 : 5, ok = band === 2 ? [1, 6, 11] : [36, 52, 100, 149]; return { band, ch: ok.includes(v.ch) ? v.ch : ok[0], pw: int(v.pw, 0, 30, 17) }; }) };
   }
   /* Opens a layout. Undo brings the old one back. */
   function openLayout(name, data) {
