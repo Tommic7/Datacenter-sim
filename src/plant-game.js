@@ -6,6 +6,7 @@
   const COOLERS = [{ id: 'c1', x: 0, y: 0.3 }, { id: 'c2', x: 6.5, y: 0.3 }], SIZE = { w: 0.7, h: 1.4 }; // on the floor, in metres
   const PARTS = { compute: { disk: 8, fan: 6, dimm: 8, psu: 2, raid: 'raid5' }, storage: { disk: 12, fan: 4, dimm: 4, psu: 2, raid: 'raid6' }, gpu: { disk: 2, fan: 6, dimm: 8, psu: 2, raid: 'raid1' }, switch: { disk: 0, fan: 2, dimm: 0, psu: 1 } };
   const PRICE = { disk: 180, fan: 35, psu: 210, dimm: 140 };
+  const PLANT_PRICE = { generator: 6500, battery: [0, 0, 1800, 4200] }; // GUESS: a generator, and batteries of size 2 and 3 for one feed. A sold generator brings back half
 
   DC.addKind('gpu', {
     name: 'GPU server', about: 'Four graphics processors for heavy maths. Fast and well paid, but it draws as much power as four normal servers.',
@@ -17,7 +18,7 @@
   });
 
   let st = PLANT.create(1), undoing = false, last = '';
-  const G = DC.plant = { get st() { return st; }, room, alerts, act, coolers: COOLERS, size: SIZE, price: PRICE, parts: (d) => PARTS[d.kind] || DC.kind(d).parts || { disk: DC.kind(d).drives || 0, fan: 2, dimm: 0, psu: DC.inlets(d).length } };
+  const G = DC.plant = { get st() { return st; }, room, alerts, act, cost, plantPrice: PLANT_PRICE, coolers: COOLERS, size: SIZE, price: PRICE, parts: (d) => PARTS[d.kind] || DC.kind(d).parts || { disk: DC.kind(d).drives || 0, fan: 2, dimm: 0, psu: DC.inlets(d).length } };
 
   // ---------- what the room looks like to the plant
   const front = (r) => (r.facing === 'down' ? { x: r.x, y: r.y + DC.RACK.d, w: DC.RACK.w, h: 0.9 } : { x: r.x, y: r.y - 0.9, w: DC.RACK.w, h: 0.9 });
@@ -52,8 +53,9 @@
     for (const s of ['A', 'B']) S().feeds[s].up = st.feeds[s].on;
     for (const d of S().devices) if (d.kind === 'strip') { const R = st.racks[d.rack], off = !!R && !R.feeds[d.side].g[0].on; if (off !== !!d.tripped) d.tripped = off; }
   }
-  DC.persist('plant', { save: () => st, load(d) { if (undoing) return; st = d && d.v === 1 ? d : PLANT.create((Date.now() & 0xffff) + 1); last = ''; for (const id in st.units) if (!DC.device(id)) PLANT.forget(st, id); for (const id in st.racks) if (!DC.rack(id)) PLANT.forget(st, id); } });
-  DC.undo = () => { undoing = true; try { return base.undo(); } finally { undoing = false; mirror(); } }; // taking back a move does not mend a broken disk
+  DC.persist('plant', { save: () => st, load(d) { if (undoing) return; st = d && d.v === 1 ? d : PLANT.create((Date.now() & 0xffff) + 1, S().racks.length ? 'full' : DC.rules.startPlant); // an old save without a plant has racks already 
+    last = ''; for (const id in st.units) if (!DC.device(id)) PLANT.forget(st, id); for (const id in st.racks) if (!DC.rack(id)) PLANT.forget(st, id); } });
+  DC.undo = () => { const spent = S().ledger.plant || 0; undoing = true; try { return base.undo(); } finally { undoing = false; const l = S().ledger; S().cash -= spent - (l.plant || 0); l.bought += spent - (l.plant || 0); l.plant = spent; mirror(); } }; // taking back a move does not mend a broken disk
 
   // ---------- the game's questions
   const unit = (d) => (d ? st.units[d.id] : null), good = (p) => !p || p.s === 'ok' || p.s === 'warn';
@@ -71,13 +73,20 @@
     return base.needs(d);
   };
 
+  /* puts back the full power room, whatever the mode started with */
+  DC.place.powerRoom = () => { const f = PLANT.create(1); st.gens = f.gens; st.feeds = f.feeds; mirror(); DC.changed('plant'); };
+
   // ---------- actions
   G.sync = () => { mirror(); DC.changed('plant'); for (const e of st.q.splice(0)) DC.emit('plant', e); };
-  function act(a) { const r = PLANT.act(st, room(), a); if (r.ok) G.sync(); return r.ok ? r : { ok: false, why: PLANT.WHY[r.why] }; }
+  /* what an action costs; below zero is money back */
+  function cost(a) { const f = a.do === 'buy-battery' && st.feeds[a.target]; return a.do === 'buy-generator' ? PLANT_PRICE.generator : a.do === 'sell-generator' ? -PLANT_PRICE.generator / 2 : f ? PLANT_PRICE.battery[f.size + 1] || 0 : 0; }
+  const poor = (price) => `That costs ${DC.euro(price)}, and you have ${DC.euro(S().cash)}.`;
+  const pay = (price) => { if (!DC.rules.money || !price) return; const l = S().ledger; S().cash -= price; l.bought += price; l.plant = (l.plant || 0) + price; }; // the plant is outside undo, so what it cost is too
+  function act(a) { const price = cost(a); if (DC.rules.money && price > 0 && S().cash < price) return { ok: false, why: poor(price) }; const r = PLANT.act(st, room(), a); if (r.ok) { pay(price); G.sync(); } return r.ok ? r : { ok: false, why: PLANT.WHY[r.why] }; }
   DC.act.reset = (id) => { const d = DC.device(id); return act({ do: 'reset-breaker', target: `${d.rack}/${d.side}/0` }); };
   DC.act.orderPart = (kind, count = 1) => {
     const price = PRICE[kind] * count, s = S(); if (!price) return { ok: false, why: 'That is not for sale.' };
-    if (DC.rules.money) { if (s.cash < price) return { ok: false, why: `That costs ${DC.euro(price)}, and you have ${DC.euro(s.cash)}.` }; s.cash -= price; s.ledger.bought += price; }
+    if (DC.rules.money) { if (s.cash < price) return { ok: false, why: poor(price) }; pay(price); }
     return act({ do: 'order', kind, count, wait: DC.rules.delivery / DC.rules.hoursPerSecond });
   };
 

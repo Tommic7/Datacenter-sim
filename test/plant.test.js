@@ -243,3 +243,26 @@ test('starting one by one also rescues a rack that already tripped', () => {
   for (const s of ['A', 'B']) ok.ok(P.act(st, room, { do: 'reset-breaker', target: `r1/${s}/0` }).ok); run(st, room, 40); ok.ok(allOn(st, room)); ok.deepEqual(P.alerts(st, room), []);
 });
 test('no surge trips when a mode turns breakers off', () => { const room = strip(10), st = start(room); blackout(st, room); run(st, room, 30, { ...QUIET, breakers: false }); ok.ok(allOn(st, room)); });
+
+// ---- a room that starts without backup power
+const bare = (n, secs = 30) => { const room = strip(n), st = P.create(7, 'bare'); run(st, room, secs); return { room, st }; };
+const lasts = (st, room, secs, tune = QUIET) => { fault('grid').start(st, room); for (let t = 0; t < secs; t += .5) { run(st, room, .5, tune); if (P.unit(st, 's0').state !== 'on') return t; } return Infinity; };
+test('a bare room has no generators, and a small one lives a minute on its batteries', () => {
+  const { room, st } = bare(4); ok.deepEqual(P.targets(st, room, 'generator'), []); ok.equal(fault('generator').start(st, room, '0'), false); ok.equal(P.act(st, room, { do: 'refuel', target: '0' }).ok, false);
+  const t = lasts(st, room, 300); ok.ok(t >= 60 && t < 200, `${t}`); ok.ok(st.gens.every((g) => g.state === 'none')); ok.match(P.alerts(st, room).find((a) => a.id === 'grid').fix, /no generator/i);
+});
+test('bigger batteries last longer, and there are two sizes to grow into', () => {
+  const time = (size) => { const { room, st } = bare(10); for (let i = 1; i < size; i++) for (const s of ['A', 'B']) ok.ok(P.act(st, room, { do: 'buy-battery', target: s }).ok); run(st, room, 1); const said = st.feeds.A.left, t = lasts(st, room, 900, { ...QUIET, heat: false }); /* hot machines slow down and draw less, which stretches a battery */ ok.ok(Math.abs(t - said) < said * .15 + 2, `the card said ${said}, it was ${t}`); return t; };
+  const [a, b, c] = [1, 2, 3].map(time); ok.ok(a < 60, `${a}`); ok.ok(b > a * 2 && c > b * 2, `${a} ${b} ${c}`); const { room, st } = bare(1); for (let i = 0; i < 2; i++) P.act(st, room, { do: 'buy-battery', target: 'A' }); ok.equal(P.act(st, room, { do: 'buy-battery', target: 'A' }).why, 'biggest');
+});
+test('a bought generator takes over, and can be sold when it is not needed', () => {
+  const { room, st } = bare(8); ok.ok(P.act(st, room, { do: 'buy-generator', target: '0' }).ok); ok.equal(P.act(st, room, { do: 'buy-generator', target: '0' }).ok, false); ok.equal(lasts(st, room, 200), Infinity);
+  ok.equal(P.act(st, room, { do: 'sell-generator', target: '0' }).why, 'carrying'); fault('grid').stop(st, room); run(st, room, 1); ok.ok(P.act(st, room, { do: 'sell-generator', target: '0' }).ok); ok.equal(st.gens[0].state, 'none');
+});
+test('a big room is too much for one generator, and fine on two', () => {
+  const go = (gens) => { const { room, st } = bare(1); room.racks[0].gear = strip(10, { watts: 1000 }).racks[0].gear; room.racks[0].amps = 99; run(st, room, 30); for (let i = 0; i < gens; i++) P.act(st, room, { do: 'buy-generator', target: String(i) }); for (const s of ['A', 'B']) for (let i = 0; i < 2; i++) P.act(st, room, { do: 'buy-battery', target: s }); return { room, st, t: lasts(st, room, 400) }; };
+  const one = go(1); ok.ok(one.t < 400, 'the batteries fill the gap until they are empty'); ok.ok(P.alerts(one.st, one.room).some((a) => /too much/i.test(a.title)));
+  for (let i = 0; i < 100; i++) { run(one.st, one.room, .5); ok.equal(one.st.feeds.A.on, false, 'it does not flicker'); }
+  P.act(one.st, one.room, { do: 'buy-generator', target: '1' }); run(one.st, one.room, 12); ok.equal(one.st.feeds.A.on, true, 'a second one saves it'); ok.equal(go(2).t, Infinity);
+});
+test('a room from before keeps what it had', () => { const room = makeRoom(), st = JSON.parse(JSON.stringify(start(room))); ok.equal(P.targets(st, room, 'generator').length, 2); ok.equal(P.act(st, room, { do: 'buy-battery', target: 'A' }).why, 'biggest'); ok.equal(P.act(st, room, { do: 'sell-generator', target: '0' }).why, 'fixed'); });

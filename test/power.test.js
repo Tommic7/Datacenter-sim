@@ -23,3 +23,10 @@ test('many racks are spread over pages, and a removed rack does not leave an emp
   room.racks.length = 2; s.update(.1); ok.deepEqual(s.shown(), ['r0', 'r1']); ok.equal(s.rect('next'), null);
 });
 test('an empty room draws no breakers and does not fail', () => { const { s } = setup(390, 700, 0, 0); s.update(.1); ok.deepEqual(s.shown(), []); ok.equal(s.rect('breaker/r0/A'), null); s.down(200, 600); s.up(200, 600); });
+test('an empty place offers a generator, and a feed offers bigger batteries', () => {
+  for (const [w, h] of [[1200, 760], [390, 700], [320, 560], [760, 340]]) {
+    const { room, run } = setup(), st = P.create(3, 'bare'), paid = [], s = S.create({ st, room, price: (a) => ({ 'buy-generator': '€6,500', 'buy-battery': '€2,400', 'sell-generator': '€3,250' })[a.do], act: (a) => { paid.push(a.do); return P.act(st, room, a); } }); s.layout(w, h); for (let i = 0; i < 20; i++) P.step(st, room, .5, { faultRate: 0, outages: 0 });
+    tap(s, s.rect('gen/0')); press(s, 'Buy for €6,500'); ok.equal(st.gens[0].state, 'idle'); press(s, 'Sell for €3,250'); ok.equal(st.gens[0].state, 'none'); tap(s, s.rect('feed/A')); ok.match(s.about('feed/A').text, /\d+ (seconds|min)/); press(s, 'Bigger batteries, €2,400'); ok.equal(st.feeds.A.size, 2); ok.deepEqual(paid, ['buy-generator', 'sell-generator', 'buy-battery']);
+    for (const b of s.buttons()) ok.ok(b.x + b.w <= w && b.y + b.h <= h, `${b.label} on ${w}`); ok.ok(run);
+  }
+});

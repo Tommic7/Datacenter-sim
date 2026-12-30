@@ -90,7 +90,12 @@ const PLANT = (() => {
   const ROOM_HEAT = 250;                                         // GUESS: kJ to warm the room one degree, per rack
   const TICK = .1;
 
-  function create(seed = 1) {
+  /* What a player can own. A battery of `kw` keeps that load up for `batteryMinutes`; a lighter load lasts longer. GUESS: all sizes are for play. */
+  const BATTERIES = [{ name: 'Small', kw: .6 }, { name: 'Medium', kw: 1.8 }, { name: 'Large', kw: 4.5 }], GEN_KW = 8;
+  const ask = (st) => (st.want || 0) * 1.29 + .2; // kW the machines that are switched on want, with the cooling that goes with them
+  /* plant 'bare': no generators and the smallest batteries. Otherwise two generators and batteries that fit any room, which are not for sale. */
+  function create(seed = 1, plant = 'full') {
+    const own = plant === 'bare', feed = () => ({ ...feed0(), ...(own ? { size: 1 } : {}) }), gen = () => ({ ...gen0(), ...(own ? { state: 'none' } : {}) });
     return {
       v: 1, rng: seed >>> 0, acc: 0, n: 0, time: 0, q: [], cold: null, heatwave: 0, free: false, early: false, trips: true,
       grid: { up: true, left: 0 }, bus: true, kw: 0,
@@ -98,8 +103,8 @@ const PLANT = (() => {
       coolers: {}, racks: {}, units: {}, spares: { disk: 4, fan: 4, psu: 2, dimm: 4 }, orders: [], tray: [], tag: 1, fixT: 0,
     };
   }
-  const feed = () => ({ batt: 1, health: 1, bad: false, flat: false, on: true, kw: 0, left: 0 });
-  const gen = () => ({ state: 'idle', t: 0, fuel: 1, bad: false });
+  const feed0 = () => ({ batt: 1, health: 1, bad: false, flat: false, on: true, kw: 0, left: 0 });
+  const gen0 = () => ({ state: 'idle', t: 0, fuel: 1, bad: false });
   const cooler = () => ({ off: false, fan: false, comp: false, clog: 0, run: 1, wait: 0, flow: COOL_AIR, kw: COOL_KW });
   const strip = () => ({ on: true, kw: 0, g: Array.from({ length: 6 }, () => ({ h: 0, on: true, a: 0 })), p: Array.from({ length: 3 }, () => ({ h: 0, a: 0 })) });
   function rand(st) { // mulberry32, kept in the save so a loaded game continues the same way
@@ -156,15 +161,16 @@ const PLANT = (() => {
         e.t = 0; if (e.bad || (!e.hand && T.genFail > 0 && rand(st) < T.genFail)) { e.state = 'stuck'; say(st, 'generator-stuck', id); } else { e.state = 'on'; say(st, 'generator-on', id); }
       } else if (e.state === 'on') { e.fuel = Math.max(0, e.fuel - dt * T.speed / 7200); if (!e.fuel) { e.state = 'idle'; say(st, 'generator-empty', id); } }
     }
-    st.bus = g.up || st.gens.some((e) => e.state === 'on');
+    const lit = st.gens.filter((e) => e.state === 'on'), carry = lit.reduce((n, e) => n + (e.kw || Infinity), 0), load = ask(st);
+    st.bus = g.up || lit.length > 0; st.over = !g.up && lit.length > 0 && load > carry ? 1 - carry / load : 0; // the share the generators cannot carry comes out of the batteries
     const cap = room.feedKw || Math.max(12, room.racks.length * 8);
     for (const s of SIDES) {
       const f = st.feeds[s]; f.kw = 0; for (const r of room.racks) if (st.racks[r.id]) f.kw += st.racks[r.id].feeds[s].kw;
-      const life = T.batteryMinutes * 60 * f.health / T.speed * Math.pow(cap / Math.max(f.kw, cap * .02), 1.15); // a lighter load gets more out of a battery
-      f.left = f.batt * life;
-      if (st.bus) { f.batt = Math.min(1, f.batt + dt * T.speed / 1200); f.flat = false; }
-      else if (!f.bad && f.batt > 0) { f.batt = Math.max(0, f.batt - dt / life); if (!f.batt) { f.flat = true; say(st, 'battery-empty', s); } }
-      f.on = !f.bad && (st.bus || f.batt > 0);
+      const lasts = (ref) => T.batteryMinutes * 60 / T.speed * Math.pow(ref / Math.max(f.kw, ref * .02), 1.15), life = f.health * lasts(f.size ? BATTERIES[f.size - 1].kw : cap); // a lighter load gets more out of a battery
+      f.left = f.batt * life; f.next = f.size && f.size < BATTERIES.length ? lasts(BATTERIES[f.size].kw) : 0;
+      if (st.bus && !st.over) { f.batt = Math.min(1, f.batt + dt * T.speed / 1200); f.flat = false; }
+      else if (!f.bad && f.batt > 0) { f.batt = Math.max(0, f.batt - dt / life * (st.over || 1)); if (!f.batt) { f.flat = true; say(st, 'battery-empty', s); } }
+      f.on = !f.bad && ((st.bus && !st.over) || f.batt > 0);
     }
   }
   function loseGrid(st, secs) { if (st.grid.up) { st.grid.up = false; say(st, 'grid-lost', 'grid'); } st.grid.left = secs; }
@@ -172,7 +178,7 @@ const PLANT = (() => {
 
   /* What each machine does, what it draws, and what that does to the breakers in its rack. */
   function machines(st, room, dt, T) {
-    st.kw = 0;
+    st.kw = st.want = 0;
     for (const r of room.racks) {
       const R = rackFor(st, r), dead = (s, g) => !st.feeds[s].on || !R.feeds[s].on || !R.feeds[s].g[g].on, loads = [], surge = { A: {}, B: {} }; R.kw = 0; let next = null; R.turn = Math.max(0, (R.turn || 0) - dt);
       if (R.seq && !R.turn) for (const g of r.gear) { const u = st.units[g.id]; if (u && u.state === 'wait' && (!next || (g.first ?? 9) < (next.first ?? 9))) next = g; }
@@ -184,6 +190,7 @@ const PLANT = (() => {
         const heat = T.throttle && T.heat ? health(u.temp, u.heat) : 'ok';
         if (heat !== u.heat) { if (heat === 'slow' && u.heat === 'ok') say(st, 'machine-hot', g.id); if (heat === 'off') say(st, 'machine-overheated', g.id); u.heat = heat; }
         if (arrayOf(u) === 'lost' && !u.lost) { u.lost = true; u.rebuild = 0; say(st, 'data-lost', g.id); }
+        if (u.on && cords.some((c) => R.feeds[c.side].on && R.feeds[c.side].g[c.group].on)) st.want += g.watts / 1000;
         const fed = cords.some((c) => !dead(c.side, c.group)), able = fed && u.on && heat !== 'off' && !(ram.length && !good);
         const wait = R.seq && able && !u.p && known && next !== g, p = able && !wait;
         if (p && !u.p) { u.boot = T.boot / T.speed; if (known) { R.turn = TURN; for (const c of cords) if (!dead(c.side, c.group)) surge[c.side][c.group] = (surge[c.side][c.group] || 0) + INRUSH; } } if (p && u.boot > 0) u.boot -= dt; u.p = p;
@@ -285,7 +292,7 @@ const PLANT = (() => {
 
   // ------------------------------------------------------------------ what the player's hands can do
   /* Why PLANT.act said no, in words for the player. */
-  const WHY = { running: 'Switch it off first.', hot: 'Still hot. Give it a moment to cool.', 'no-spare': 'No spares left. Order some.', full: 'There is already a part in there.', empty: 'That slot is empty.', 'wrong-kind': 'That part does not fit here.', disks: 'Fit all the disks first.', 'not-lost': 'Its data is fine.', broken: 'It needs a new starter first.', fuel: 'The tank is empty.', grid: 'Not needed while the grid is up.', fine: 'Nothing is wrong with it.', 'in-use': 'The batteries are carrying the room. Wait for power.', on: 'It is already on.', off: 'It is already off.', missing: 'It is not there any more.', unknown: 'That cannot be done.' };
+  const WHY = { running: 'Switch it off first.', hot: 'Still hot. Give it a moment to cool.', 'no-spare': 'No spares left. Order some.', full: 'There is already a part in there.', empty: 'That slot is empty.', 'wrong-kind': 'That part does not fit here.', disks: 'Fit all the disks first.', 'not-lost': 'Its data is fine.', broken: 'It needs a new starter first.', fuel: 'The tank is empty.', grid: 'Not needed while the grid is up.', fine: 'Nothing is wrong with it.', 'in-use': 'The batteries are carrying the room. Wait for power.', biggest: 'These are the biggest there are.', carrying: 'It is carrying the room. Wait for the grid.', fixed: 'It came with the building.', on: 'It is already on.', off: 'It is already off.', missing: 'It is not there any more.', unknown: 'That cannot be done.' };
   const no = (why) => ({ ok: false, why }), yes = (more) => ({ ok: true, ...more });
   const DO = {
     power(st, room, a) {
@@ -328,11 +335,15 @@ const PLANT = (() => {
       b.on = false; b.surge = false; say(st, 'breaker-opened', a.target); return yes();
     },
     'start-generator'(st, room, a) {
-      const e = st.gens[a.target]; if (!e) return no('missing'); if (e.state === 'on' || e.state === 'crank') return no('on'); if (e.bad) return no('broken'); if (!e.fuel) return no('fuel'); if (st.grid.up) return no('grid');
+      const e = st.gens[a.target]; if (!e) return no('missing'); if (e.state === 'on' || e.state === 'crank') return no('on'); if (e.bad) return no('broken'); if (!e.fuel) return no('fuel'); if (st.grid.up) return no('grid'); if (e.state === 'none') return no('missing');
       e.state = 'crank'; e.t = 0; e.hand = true; return yes();
     },
     'repair-generator'(st, room, a) { const e = st.gens[a.target]; if (!e) return no('missing'); if (!e.bad) return no('fine'); fixGen(e); say(st, 'repaired', a.target, { kind: 'generator' }); return yes(); },
-    refuel(st, room, a) { const e = st.gens[a.target]; if (!e) return no('missing'); e.fuel = 1; return yes(); },
+    'buy-generator'(st, room, a) { const e = st.gens[a.target]; if (!e) return no('missing'); if (e.state !== 'none') return no('full'); Object.assign(e, gen0(), { kw: GEN_KW }); say(st, 'bought', a.target, { kind: 'generator' }); return yes(); },
+    'sell-generator'(st, room, a) { const e = st.gens[a.target]; if (!e || e.state === 'none') return no('missing'); if (!e.kw) return no('fixed'); if (!st.grid.up) return no('carrying'); Object.assign(e, gen0(), { state: 'none' }); delete e.kw; say(st, 'sold', a.target, { kind: 'generator' }); return yes(); },
+    /* the next size up, fitted and charged */
+    'buy-battery'(st, room, a) { const f = st.feeds[a.target]; if (!f) return no('missing'); if (!f.size || f.size >= BATTERIES.length) return no('biggest'); if (!st.bus || st.over) return no('in-use'); f.size++; f.batt = f.health = 1; f.flat = false; say(st, 'bought', a.target, { kind: 'battery' }); return yes(); },
+    refuel(st, room, a) { const e = st.gens[a.target]; if (!e || e.state === 'none') return no('missing'); e.fuel = 1; return yes(); },
     'repair-ups'(st, room, a) { const f = st.feeds[a.target]; if (!f) return no('missing'); if (!f.bad) return no('fine'); f.bad = false; say(st, 'repaired', a.target, { kind: 'ups' }); return yes(); },
     'replace-battery'(st, room, a) { const f = st.feeds[a.target]; if (!f) return no('missing'); if (!st.bus) return no('in-use'); f.health = 1; f.batt = .5; say(st, 'repaired', a.target, { kind: 'battery' }); return yes(); },
     'clean-filter'(st, room, a) { const C = st.coolers[a.target]; if (!C) return no('missing'); if (C.run) return no('running'); C.clog = 0; say(st, 'repaired', a.target, { kind: 'filter' }); return yes(); },
@@ -360,7 +371,7 @@ const PLANT = (() => {
   const on = (pick, f) => (st, t, sev) => { const o = pick(st)[t]; return o ? f(o, st, t, sev) : false; };
   const list = [
     set('grid', 'Grid power cut', 'power', 'grid', (st, t, sev) => loseGrid(st, sev < 1 ? 30 + sev * 300 : 0), gridBack, (st) => !st.grid.up),
-    set('generator', 'Generator will not start', 'power', 'generator', on((s) => s.gens, (e) => { e.bad = true; if (e.state === 'on') e.state = 'stuck'; }), on((s) => s.gens, fixGen), (st, t) => st.gens[t] && st.gens[t].bad),
+    set('generator', 'Generator will not start', 'power', 'generator', on((s) => s.gens, (e) => { if (e.state === 'none') return false; e.bad = true; if (e.state === 'on') e.state = 'stuck'; }), on((s) => s.gens, fixGen), (st, t) => st.gens[t] && st.gens[t].bad),
     set('ups', 'Battery unit fails', 'power', 'feed', on((s) => s.feeds, (f, st, t) => { f.bad = true; say(st, 'ups-failed', t); }), on((s) => s.feeds, (f) => { f.bad = false; }), (st, t) => st.feeds[t] && st.feeds[t].bad),
     set('battery', 'Worn-out batteries', 'power', 'feed', on((s) => s.feeds, (f, st, t, sev) => { f.health = 1 - .9 * Math.max(.6, sev); }), on((s) => s.feeds, (f) => { f.health = 1; }), (st, t) => st.feeds[t] && st.feeds[t].health < .5),
     set('breaker', 'Breaker trips', 'power', 'breaker', at((st, F, r, s, g) => trip(st, r, s, g === 'main' ? g : +g)), at((st, F, r, s, g) => { (g === 'main' ? F : F.g[g]).on = true; }), at((st, F, r, s, g) => !(g === 'main' ? F : F.g[g]).on)),
@@ -372,7 +383,7 @@ const PLANT = (() => {
   ];
   function targets(st, room, kind) {
     if (kind === 'machine') { const out = []; eachGear(room, (g) => { if (st.units[g.id]) out.push(g.id); }); return out; }
-    if (kind === 'cooler') return room.coolers.map((c) => c.id); if (kind === 'feed') return [...SIDES]; if (kind === 'generator') return st.gens.map((e, i) => String(i));
+    if (kind === 'cooler') return room.coolers.map((c) => c.id); if (kind === 'feed') return [...SIDES]; if (kind === 'generator') return st.gens.map((e, i) => String(i)).filter((i) => st.gens[i].state !== 'none');
     if (kind === 'breaker') return room.racks.flatMap((r) => SIDES.flatMap((s) => [...Array(r.groups || 6).keys(), ...(r.groups === 1 ? [] : ['main'])].map((g) => `${r.id}/${s}/${g}`)));
     return kind === 'grid' ? ['grid'] : kind === 'room' ? ['room'] : [];
   }
@@ -382,12 +393,14 @@ const PLANT = (() => {
   function alerts(st, room) {
     const out = [], add = (level, id, target, title, fix, more) => out.push({ id, level, target, title, fix, ...more }), c = (s) => s[0].toUpperCase() + s.slice(1);
     if (!st.grid.up) {
-      if (st.bus) add(2, 'grid', 'grid', 'Running on generators', 'The grid is out. Keep an eye on the fuel.');
-      else add(1, 'grid', 'grid', 'Running on batteries', 'The grid is out. Get a generator running before they are empty.', { seconds: Math.min(...SIDES.map((s) => st.feeds[s].left)) });
+      const none = st.gens.every((e) => e.state === 'none');
+      if (st.over) add(1, 'grid', 'grid', 'Too much for the generators', `The batteries are filling the gap. ${st.gens.some((e) => e.state === 'none') ? 'Buy a second generator or switch' : 'Switch'} machines off.`, { seconds: Math.min(...SIDES.map((s) => st.feeds[s].left / st.over)) });
+      else if (st.bus) add(2, 'grid', 'grid', 'Running on generators', 'The grid is out. Keep an eye on the fuel.');
+      else add(1, 'grid', 'grid', 'Running on batteries', none ? 'The grid is out, and there is no generator to take over.' : 'The grid is out. Get a generator running before they are empty.', { seconds: Math.min(...SIDES.map((s) => st.feeds[s].left)) });
     }
     st.gens.forEach((e, i) => {
       if (e.bad) add(st.bus ? 2 : 1, 'gen' + i, String(i), `Generator ${i + 1} is broken`, 'Fit a new starter.'); else if (e.state === 'stuck') add(st.bus ? 2 : 1, 'gen' + i, String(i), `Generator ${i + 1} did not start`, 'Start it by hand.');
-      if (e.fuel < .25) add(2, 'fuel' + i, String(i), `Generator ${i + 1} is low on fuel`, 'Refill the tank.');
+      if (e.state !== 'none' && e.fuel < .25) add(2, 'fuel' + i, String(i), `Generator ${i + 1} is low on fuel`, 'Refill the tank.');
     });
     for (const s of SIDES) {
       const f = st.feeds[s]; if (f.bad) add(2, 'ups' + s, s, `Feed ${s} is down`, 'Replace the failed power module.'); if (f.health < .5) add(3, 'batt' + s, s, `Feed ${s} batteries are worn out`, 'Replace them while the grid is up.');
@@ -428,7 +441,7 @@ const PLANT = (() => {
   }
 
   return { VOLTS, BRANCH, PHASE, SPEED, BATTERY, TILE, COOL_AIR, COOL_KW, amps, breaker, tripIn, together, flow, failover, need, air, ease, fans, health, outage, supplied, nines,
-    TUNE, KINDS, NAME, WHY, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
+    BATTERIES, GEN_KW, ask, TUNE, KINDS, NAME, WHY, create, step, act, forget, alerts, forecast, openFaults, targets, gearOf, unit: (st, id) => st.units[id] || null, rack: (st, id) => st.racks[id] || null, faults: { list, get: (id) => list.find((f) => f.id === id) } };
 })();
 if (typeof module !== 'undefined') module.exports = PLANT;
 if (typeof window !== 'undefined') window.PLANT = PLANT;
