@@ -139,7 +139,7 @@
   /* a network of their own on the first empty server that is big enough, for players who want it done for them */
   act.giveNet = (id) => {
     const c = S().contracts.find((x) => x.id === id), w = c && (c.wish || c); if (!w) return no('They have already gone.'); const N = DC.net; if (!N || N.managed()) return no('Fit a router first. It joins separate networks.');
-    const p = pack(), mine = (p.of[id] || []).map(DC.device), hosts = S().devices.filter((d) => works(d) && DC.online(d) && (mine.includes(d) || !p.on[d.id].length) && (!PRIVATE(vlan(d)) || mine.includes(d)) && (!needsOf(w).includes('feeds') || DC.redundant(d)));
+    const p = pack(), mine = (p.of[id] || []).map(DC.device), hosts = S().devices.filter((d) => works(d) && DC.online(d) && p.on[d.id].every((x) => x.c.id === id) && (!PRIVATE(vlan(d)) || mine.includes(d)) && (!needsOf(w).includes('feeds') || DC.redundant(d)));
     const left = { compute: w.compute || 0, storage: (w.storage || 0), gpu: w.gpu || 0 }, use = []; let second = needsOf(w).includes('copies');
     const take = () => { for (const what of ['compute', 'gpu', 'storage']) for (const d of hosts) { if (left[what] <= 0) break; const g = DC.kind(d).gives; if (!g[what] || use.includes(d)) continue; use.push(d); for (const k in left) left[k] -= g[k] || 0; } }; take(); if (second && left.storage <= 0) { left.storage = w.storage; take(); }
     if (Object.values(left).some((n) => n > 0)) return no(left.compute > 0 ? `They need ${left.compute} more cores on servers that nobody else uses.` : left.storage > 0 ? `They need ${left.storage} TB more on storage servers that nobody else uses.` : 'They need graphics servers that nobody else uses.');
