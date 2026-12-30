@@ -2,12 +2,12 @@
 (function () {
   'use strict';
   const DC = window.DC, P = DC.paint, pal = DC.pal, view = DC.view, R = DC.ROOM, T = R.tile, K = DC.RACK;
-  let ghost = null; const roll = {};
+  let ghost = null; const roll = {}; const look = (name, of) => (DC.look && DC.look[name] && DC.look[name](of)) || null;
   /* fixtures on the walls: { id, name, about, x, y, w, h, draw(c) }. Other files can add their own. */
   const fixtures = DC.fixtures = [];
   DC.addFixture = (f) => { fixtures.push(f); if (f.solid) DC.reserveFloor({ x: f.x, y: f.y, w: f.w, h: f.h }); return f; };
-  DC.addFixture({ id: 'mains', name: 'Power distribution board', about: 'Two separate feeds, A and B, enter here. Every rack gets a strip on each, so one feed can fail without taking a machine with two power supplies down.', x: 0.9, y: -0.2, w: 1.2, h: 0.2, draw(c) { for (const [i, f] of ['A', 'B'].entries()) { P.rect(c, 'enamel', this.x + i * 0.62, -0.2, 0.58, 0.2, { radius: 0.02, tint: '#e8efee', raise: 0.02 }); c.fillStyle = DC.state.feeds[f].up ? (f === 'A' ? pal.feedA : pal.feedB) : pal.off; c.fillRect(this.x + i * 0.62, -0.05, 0.58, 0.05); DC.text(c, f, this.x + 0.29 + i * 0.62, -0.125, 0.12, { align: 'center', weight: 700, fill: '#14343c' }); } } });
-  DC.addFixture({ id: 'entry', name: 'Carrier entrance', about: 'The fibre from the street comes in here and runs to the carrier panel at the top of your first rack.', x: 2.6, y: -0.2, w: 0.5, h: 0.2, draw(c) { P.rect(c, 'enamel', 2.6, -0.2, 0.5, 0.2, { radius: 0.02, tint: '#e8efee', raise: 0.02 }); c.fillStyle = pal.carrier; c.fillRect(2.6, -0.05, 0.5, 0.05); } });
+  DC.addFixture({ id: 'mains', name: 'Power distribution board', about: 'Two separate feeds, A and B, enter here. Every rack gets a strip on each, so one feed can fail without taking a machine with two power supplies down.', x: 0.9, y: -0.2, w: 1.2, h: 0.2, draw(c) { for (const [i, f] of ['A', 'B'].entries()) { P.rect(c, 'enamel', this.x + i * 0.62, -0.2, 0.58, 0.2, { radius: 0.02, tint: '#f1f2f4', raise: 0.02 }); c.fillStyle = DC.state.feeds[f].up ? (f === 'A' ? pal.feedA : pal.feedB) : pal.off; c.fillRect(this.x + i * 0.62, -0.05, 0.58, 0.05); DC.text(c, f, this.x + 0.29 + i * 0.62, -0.125, 0.12, { align: 'center', weight: 700, fill: '#232730' }); } } });
+  DC.addFixture({ id: 'entry', name: 'Carrier entrance', about: 'The fibre from the street comes in here and runs to the carrier panel at the top of your first rack.', x: 2.6, y: -0.2, w: 0.5, h: 0.2, draw(c) { P.rect(c, 'enamel', 2.6, -0.2, 0.5, 0.2, { radius: 0.02, tint: '#f1f2f4', raise: 0.02 }); c.fillStyle = pal.carrier; c.fillRect(2.6, -0.05, 0.5, 0.05); } });
 
   const box = (r) => { const m = roll[r.id]; return m ? { x: m.x.x, y: m.y.x, w: K.w, h: K.d } : DC.rackBox(r); };
   const fixtureAt = (p, m = 0.08) => fixtures.find((f) => p.x > f.x - m && p.x < f.x + f.w + m && p.y > f.y - m && p.y < f.y + f.h + m);
@@ -34,21 +34,32 @@
 
   /* ---------- drawing ---------- */
   function drawRack(c, r, b, o = {}) {
-    P.shadow(c, b.x, b.y, b.w, b.h, { height: 0.09, radius: 0.04 }); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.035, tint: pal.frame, raise: 0.02 });
-    const down = r.facing === 'down', fy = down ? b.y + b.h - 0.07 : b.y; c.fillStyle = pal.steel; c.beginPath(); c.roundRect(b.x + 0.03, fy + 0.015, b.w - 0.06, 0.04, 0.01); c.fill();
-    P.rect(c, 'enamel', b.x + 0.1, b.y + 0.16, b.w - 0.2, b.h - 0.32, { radius: 0.02, tint: pal.steelDark, raise: 0.012 });
-    const by = down ? b.y + 0.19 : b.y + b.h - 0.31; c.fillStyle = pal.hole; c.beginPath(); c.roundRect(b.x + 0.16, by, b.w - 0.32, 0.12, 0.05); c.fill();
-    DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2 + 0.02, 0.135, { align: 'center', weight: 600, fill: '#eaf4f2' });
-    if (!o.ghost) { const all = DC.inRack(r.id).filter((d) => DC.kind(d).max), on = all.filter((d) => DC.running(d)).length; if (all.length) DC.text(c, `${on} of ${all.length} on`, b.x + b.w / 2, b.y + b.h / 2 + 0.2, 0.1, { align: 'center', fill: on === all.length ? '#8fe8c0' : '#ffc48a' }); }
+    const tint = look('rack', r) || pal.frame, { shade, bright } = DC.art.kit, light = bright(tint) > 0.5, ink = light ? '#232733' : '#f4f5f8', down = r.facing === 'down', edge = 0.07;
+    P.shadow(c, b.x, b.y, b.w, b.h, { height: 0.1 }); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.045, tint, raise: 0.012 });
+    P.rect(c, 'enamel', b.x + 0.07, b.y + 0.12, b.w - 0.14, b.h - 0.24, { radius: 0.03, tint: shade(tint, light ? -0.07 : 0.09), raise: 0.006 });
+    const by = down ? b.y + 0.17 : b.y + b.h - 0.27; c.fillStyle = shade(tint, -0.55); c.beginPath(); c.roundRect(b.x + 0.18, by, b.w - 0.36, 0.1, 0.05); c.fill(); // where the cables go in
+    const all = o.ghost ? [] : DC.inRack(r.id).filter((d) => DC.kind(d).max), on = all.filter((d) => DC.running(d)).length, fy = down ? b.y + b.h - edge : b.y + 0.02; // the front edge glows with what is running
+    c.fillStyle = shade(tint, -0.4); c.beginPath(); c.roundRect(b.x + 0.06, fy, b.w - 0.12, 0.05, 0.025); c.fill(); if (on) { c.fillStyle = on === all.length ? pal.live : pal.warn; c.beginPath(); c.roundRect(b.x + 0.06, fy, (b.w - 0.12) * on / all.length, 0.05, 0.025); c.fill(); }
+    DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2 + 0.02, 0.15, { align: 'center', weight: 600, fill: ink });
+    if (all.length) DC.text(c, `${on} of ${all.length} on`, b.x + b.w / 2, b.y + b.h / 2 + 0.2, 0.1, { align: 'center', fill: light ? '#4d5564' : '#c3c9d6' });
+  }
+  /* the rest of the storey, quiet, so the room is somewhere */
+  function drawAround(c) {
+    const S = DC.plan; if (!S) return; const k = pal.floor, out = (x, y) => x > R.w + 0.15 || y > R.h + 0.15; c.globalAlpha = 0.4; c.fillStyle = k; c.beginPath(); c.roundRect(-0.2, -0.2, S.w + 0.4, S.h + 0.4, 0.06); c.fill(); c.globalAlpha = 1;
+    c.strokeStyle = DC.art.kit.shade(pal.ground, DC.night() ? 0.12 : -0.09); c.lineCap = 'butt'; for (const [x0, y0, x1, y1, kind] of S.walls) { if (!out(Math.max(x0, x1), Math.max(y0, y1))) continue; c.lineWidth = kind === 'glass' ? 0.06 : 0.16; c.globalAlpha = kind === 'glass' ? 0.6 : 1; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); } c.globalAlpha = 1;
+    c.lineWidth = 0.014; for (const [x, y, w, dir] of S.doors) if (y > R.h + 0.5 || x > R.w) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + dir * w); c.arc(x, y, w, dir * Math.PI / 2, 0, dir > 0); c.stroke(); }
+    for (const [name, x, y] of S.rooms) if (name) DC.text(c, name, x + 0.25, y + 0.34, 0.19, { weight: 600, fill: pal.soft });
   }
   function drawFloor(c, r) {
-    c.fillStyle = pal.ground; c.fillRect(r.x, r.y, r.w, r.h); const w = 0.2; P.shadow(c, -w, -w, R.w + w * 2, R.h + w * 2, { height: 0.18, radius: 0.05 }); P.rect(c, 'wall', -w, -w, R.w + w * 2, R.h + w * 2, { radius: 0.04 }); P.rect(c, 'floor', 0, 0, R.w, R.h);
-    c.strokeStyle = pal.line; c.lineWidth = 0.008; c.beginPath(); for (let x = T; x < R.w - 0.01; x += T) { c.moveTo(x, 0); c.lineTo(x, R.h); } for (let y = T; y < R.h - 0.01; y += T) { c.moveTo(0, y); c.lineTo(R.w, y); } c.stroke();
-    for (const k in DC.state.vents) { const [x, y] = k.split(',').map(Number); P.rect(c, 'steel', x * T + 0.02, y * T + 0.02, T - 0.04, T - 0.04, { radius: 0.02, tint: DC.night() ? '#2a4d59' : '#c5d6d7', raise: 0.01 }); c.fillStyle = pal.soft; c.beginPath(); for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) c.roundRect(x * T + 0.07 + j * 0.16, y * T + 0.075 + i * 0.058, 0.135, 0.022, 0.011); c.fill(); }
-    const D = R.door; c.fillStyle = pal.floor; c.fillRect(D.x, R.h - 0.001, D.w, w + 0.002); c.strokeStyle = pal.soft; c.lineWidth = 0.012; c.beginPath(); c.arc(D.x, R.h + w, D.w, 0, -Math.PI / 2, true); c.stroke(); c.lineWidth = 0.04; c.strokeStyle = pal.wall; c.beginPath(); c.moveTo(D.x, R.h + w); c.lineTo(D.x, R.h + w - D.w); c.stroke();
+    const paint = look('room') || {}, wall = paint.wall || pal.wall, floor = paint.floor || pal.floor; c.fillStyle = pal.ground; c.fillRect(r.x, r.y, r.w, r.h); drawAround(c); const w = 0.2;
+    P.shadow(c, -w, -w, R.w + w * 2, R.h + w * 2, { height: 0.16 }); P.rect(c, 'wall', -w, -w, R.w + w * 2, R.h + w * 2, { radius: 0.05, tint: wall }); P.rect(c, 'floor', 0, 0, R.w, R.h, { tint: floor });
+    c.strokeStyle = 'rgba(70,82,110,.13)'; c.lineWidth = 0.008; c.beginPath(); for (let x = T; x < R.w - 0.01; x += T) { c.moveTo(x, 0); c.lineTo(x, R.h); } for (let y = T; y < R.h - 0.01; y += T) { c.moveTo(0, y); c.lineTo(R.w, y); } c.stroke();
+    if (DC.settings.shading) { const g = c.createLinearGradient(0, 0, 0, 0.22); g.addColorStop(0, 'rgba(30,38,60,.13)'); g.addColorStop(1, 'rgba(30,38,60,0)'); c.fillStyle = g; c.fillRect(0, 0, R.w, 0.22); } // the wall's own shadow on the floor
+    for (const k in DC.state.vents) { const [x, y] = k.split(',').map(Number); P.rect(c, 'steel', x * T + 0.02, y * T + 0.02, T - 0.04, T - 0.04, { radius: 0.03, tint: DC.night() ? '#434a5a' : '#cfd6e2', raise: 0.006 }); c.fillStyle = DC.night() ? '#1d212b' : '#7d879b'; c.beginPath(); for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) c.roundRect(x * T + 0.075 + j * 0.24, y * T + 0.085 + i * 0.076, 0.21, 0.032, 0.016); c.fill(); }
+    const D = R.door; c.fillStyle = floor; c.fillRect(D.x, R.h - 0.001, D.w, w + 0.002); c.strokeStyle = pal.soft; c.lineWidth = 0.012; c.globalAlpha = 0.6; c.beginPath(); c.arc(D.x, R.h + w, D.w, 0, -Math.PI / 2, true); c.stroke(); c.globalAlpha = 1; c.lineWidth = 0.05; c.strokeStyle = wall; c.beginPath(); c.moveTo(D.x, R.h + w); c.lineTo(D.x, R.h + w - D.w); c.stroke();
     P.light(c, r);
   }
-  scene.backdrop = (c) => DC.still(c, 'floor', JSON.stringify([DC.state.vents, DC.light('room')]), { x: -999, y: -999, w: 1999, h: 1999 }, drawFloor);
+  scene.backdrop = (c) => DC.still(c, 'floor', JSON.stringify([DC.state.vents, R.w, R.h, look('room'), DC.light('room')]), { x: -999, y: -999, w: 1999, h: 1999 }, drawFloor);
   scene.draw = (c) => {
     for (const f of fixtures) { f.draw(c, view); P.lit(c, f.x, f.y, f.w, f.h); }
     if (DC.selected && DC.selected.startsWith('tile:')) { const b = scene.rect(DC.selected); c.strokeStyle = pal.violet; c.lineWidth = 0.025; c.strokeRect(b.x, b.y, b.w, b.h); }

@@ -10,7 +10,7 @@
    Real servers colour the parts you may touch: orange comes out while running, blue needs the power off first. */
 const SERVICE = (() => {
   const W = 440, H = 720, KINDS = PLANT.KINDS, TAU = Math.PI * 2; // chassis in mm: rear at y = 0, front at y = H
-  const COLORS = { A: '#157f93', B: '#d2650f', floor: '#e6eaea', steel: '#c9d0d2', edge: '#7f8b90', board: '#24554c', trace: '#33695f', slot: '#17332f', part: '#3a454a', partHi: '#58666c', chip: '#aeb8bb', ink: '#1c282c', soft: '#5d6b70', panel: '#f5f7f7', hot: '#dd6b35', cold: '#2f70b7', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', airCold: '#7fb4d8', airWarm: '#ead9a8', airHot: '#e88b5a' };
+  const COLORS = { A: '#157f93', B: '#d2650f', floor: '#eeeff0', steel: '#d1d3d7', edge: '#858992', board: '#24554c', trace: '#33695f', slot: '#17332f', part: '#3f4249', partHi: '#5e626c', chip: '#b5b8be', ink: '#212329', soft: '#626771', panel: '#fdfdfe', hot: '#dd6b35', cold: '#2f70b7', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', airCold: '#7fb4d8', airWarm: '#ead9a8', airHot: '#e88b5a' };
   const SIZE = { disk: [46, 158], fan: [62, 56], psu: [78, 188], dimm: [13, 150] }, AXIS = { disk: [0, 1], fan: [0, 0], psu: [0, -1], dimm: [0, 0] };
   const LABEL = { disk: 'Disks', fan: 'Fans', psu: 'Power', dimm: 'Memory' };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));

@@ -3,10 +3,10 @@
   'use strict';
   const DC = window.DC;
 
-  /* ---------- palette: petrol ink on pale tile, with the colours of real cable jackets ---------- */
-  const DAY = { ground: '#dfe7e6', floor: '#eef3f1', line: '#c3d0ce', ink: '#14343c', soft: '#5b767b', wall: '#27505a', steel: '#8fa3a6', steelDark: '#3b555c', frame: '#24454e', deep: '#0f2a31', face: '#c9d3d3', panel: '#ffffff' };
-  const NIGHT = { ground: '#0e2127', floor: '#15303a', line: '#234550', ink: '#e3efed', soft: '#93afb1', wall: '#5e858c', steel: '#6d868b', steelDark: '#355761', frame: '#2b4e59', deep: '#0a1d23', face: '#8da2a5', panel: '#1b3a44' };
-  const BOTH = { violet: '#a5307d', feedA: '#157f93', feedB: '#d2650f', copper: '#4d7fc0', carrier: '#e0a928', live: '#35d08a', warn: '#ff9b2f', off: '#51666b', brass: '#d9b45c', hole: '#0a171b' };
+  /* ---------- palette: neutral greys and pale paint. Colour is kept for things that mean something: cables, feeds, latches, lights ---------- */
+  const DAY = { ground: '#dfe4ec', floor: '#f1f3f6', line: '#d3d8e1', ink: '#232733', soft: '#5b6272', wall: '#8792a6', steel: '#b4bac5', steelDark: '#4a505d', frame: '#3a404c', deep: '#232730', face: '#e6e8ec', panel: '#ffffff' };
+  const NIGHT = { ground: '#1d212b', floor: '#2a2f3b', line: '#3b4150', ink: '#eceef4', soft: '#a9b0c0', wall: '#5d6679', steel: '#8e95a3', steelDark: '#444a57', frame: '#3d4351', deep: '#171a21', face: '#b9bec9', panel: '#2a2f3b' };
+  const BOTH = { violet: '#a8327e', feedA: '#1b87a0', feedB: '#d2650f', copper: '#4577c9', carrier: '#e0a928', live: '#3ccf8a', warn: '#ff9b2f', off: '#5e6573', brass: '#d9b45c', hole: '#14171d' };
   const pal = DC.pal = {};
   DC.night = () => (DC.settings.night == null ? matchMedia('(prefers-color-scheme: dark)').matches : DC.settings.night);
   const repaint = () => { Object.assign(pal, BOTH, DC.night() ? NIGHT : DAY); document.documentElement.dataset.night = DC.night() ? '1' : ''; DC.emit('palette'); };
@@ -21,12 +21,12 @@
       if (!o.raise || !DC.settings.shading) return;
       const e = Math.min(h * 0.12, Math.abs(o.raise)); c.save(); c.clip(); // a lit top edge and a shaded lower one
       c.fillStyle = o.raise > 0 ? 'rgba(255,255,255,.28)' : 'rgba(0,0,0,.35)'; c.fillRect(x, y, w, e);
-      c.fillStyle = o.raise > 0 ? 'rgba(4,20,25,.3)' : 'rgba(255,255,255,.14)'; c.fillRect(x, y + h - e, w, e); c.restore();
+      c.fillStyle = o.raise > 0 ? 'rgba(20,24,34,.3)' : 'rgba(255,255,255,.14)'; c.fillRect(x, y + h - e, w, e); c.restore();
     },
     path(c, material, path, bounds, o = {}) { c.fillStyle = o.tint || pal[material] || pal.steel; c.fill(path); },
     shadow(c, x, y, w, h, o = {}) {
       if (!DC.settings.shading) return; const s = o.height || 6;
-      c.save(); c.globalAlpha *= 0.22; c.fillStyle = '#04161b'; c.beginPath(); c.roundRect(x + s * 0.2, y + s * 0.6, w, h, o.radius || 2); c.fill(); c.globalAlpha *= 0.5; c.beginPath(); c.roundRect(x - s * 0.3, y + s * 0.2, w + s, h + s * 1.1, (o.radius || 2) + s * 0.5); c.fill(); c.restore();
+      c.save(); c.globalAlpha *= 0.22; c.fillStyle = '#10131c'; c.beginPath(); c.roundRect(x + s * 0.2, y + s * 0.6, w, h, o.radius || 2); c.fill(); c.globalAlpha *= 0.5; c.beginPath(); c.roundRect(x - s * 0.3, y + s * 0.2, w + s, h + s * 1.1, (o.radius || 2) + s * 0.5); c.fill(); c.restore();
     },
   };
   DC.text = (c, s, x, y, size, o = {}) => { c.font = `${o.weight || 500} ${size}px "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif`; c.textAlign = o.align || 'left'; c.textBaseline = 'middle'; c.fillStyle = o.fill || pal.ink; c.fillText(s, x, y); };

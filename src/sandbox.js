@@ -188,7 +188,7 @@
   } };
 
   /* ---------- on and off ---------- */
-  function tones() { Object.assign(LabView.col, { ink: pal.ink, paper: pal.panel, soft: DC.night() ? '#244650' : '#eef3f1', dim: pal.soft, accent: DC.night() ? '#e37abf' : pal.violet, on: DC.night() ? '#2b0a20' : '#ffffff', bad: pal.feedB, wave: pal.feedA }); card = null; DC.refresh(); }
+  function tones() { Object.assign(LabView.col, { ink: pal.ink, paper: pal.panel, soft: DC.night() ? '#323845' : '#f7f7f8', dim: pal.soft, accent: DC.night() ? '#e37abf' : pal.violet, on: DC.night() ? '#2b0a20' : '#ffffff', bad: pal.feedB, wave: pal.feedA }); card = null; DC.refresh(); }
   let added = false;
   function enter() {
     if (on) return; on = true; document.body.classList.add('sandbox'); if (!added) { added = true; DC.addSheet('kit', kit); DC.addSheet('sandbox', sheet); DC.addTool({ id: 'gadget', label: 'Add a gadget', icon: 'M12 5v14M5 12h14', scenes: ['lab'], word: () => 'Add a gadget', run: () => DC.openSheet('kit') }); DC.addTool({ id: 'waves', label: 'Show radio waves', icon: 'M12 12h.01M8.500 15.500a5 5 0 0 1 0-7M15.500 15.500a5 5 0 0 0 0-7M5.500 18.500a9 9 0 0 1 0-13M18.500 18.500a9 9 0 0 0 0-13', scenes: ['lab'], pressed: () => waves, run: () => { waves = !waves; } }); }

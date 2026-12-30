@@ -6,7 +6,7 @@
    s.rect('grid' | 'gen/0' | 'feed/A' | 'cooler/c1' | 'racks' | 'breaker/r1/A' | 'next' | 'prev')
    s.shown()     racks on this page of breakers       s.pick     the selected device, or null       s.buttons()     what can be done to it */
 const POWER = (() => {
-  const COLORS = { floor: '#e6eaea', panel: '#f5f7f7', steel: '#c9d0d2', edge: '#7f8b90', part: '#3a454a', slot: '#17332f', ink: '#1c282c', soft: '#5d6b70', idle: '#b3bdc0', bus: '#3a454a', A: '#2f70b7', B: '#8d5a9e', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', air: '#7fb4d8', dust: '#a58a5e' };
+  const COLORS = { floor: '#eeeff0', panel: '#fdfdfe', steel: '#d1d3d7', edge: '#858992', part: '#3f4249', slot: '#17332f', ink: '#212329', soft: '#626771', idle: '#bbbdc3', bus: '#3f4249', A: '#2f70b7', B: '#8d5a9e', ok: '#2f9566', warn: '#d99a1c', bad: '#c93a35', air: '#7fb4d8', dust: '#a58a5e' };
   const SIDES = ['A', 'B'], TAU = Math.PI * 2, cl = (v, a, b) => Math.max(a, Math.min(b, v));
   const inside = (r, x, y) => r && x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
   const span = (s) => (s >= 5400 ? `${Math.round(s / 3600)} hours` : s >= 90 ? `${Math.round(s / 60)} minutes` : `${Math.max(0, Math.round(s))} seconds`);

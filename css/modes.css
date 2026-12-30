@@ -1,9 +1,9 @@
 /* Mode picker, tutorial strip and pointer */
-#pick{border:0;padding:0;margin:auto;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border-radius:20px;color:var(--ink);background:var(--panel);box-shadow:var(--lift)}
-#pick::backdrop{background:#06222a8c}
+#pick{border:0;padding:0;margin:auto;width:min(700px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border-radius:20px;color:var(--ink);background:var(--panel);box-shadow:var(--lift)}
+#pick::backdrop{background:#1c22338c}
 #pick .in{padding:26px 28px 24px}
 #pick h2:focus{outline:0}#pick h2{font-size:26px;margin-bottom:4px}#pick p{color:var(--soft)}
-#pick .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:20px 0}
+#pick .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
 #pick .opt{display:flex;flex-direction:column;justify-content:flex-start;gap:6px;text-align:left;padding:18px;border-radius:14px;background:var(--sunk)}
 #pick .opt:hover{filter:brightness(.97)}#pick .opt[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--accent)}
 #pick .opt b{font-size:20px;line-height:1.2}#pick .opt span{font-size:15px;line-height:1.4;color:var(--soft)}

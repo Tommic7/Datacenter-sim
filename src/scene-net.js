@@ -6,27 +6,25 @@
 
   /* ---------- how the new gear looks ---------- */
   const U = DC.U, W = DC.W, art = DC.art;
-  const ports = (c, k) => { for (const p of k.ports) { c.save(); c.translate(p.x, p.y); art.port(c, p); c.restore(); } };
-  const chassis = (c, tint) => { P.rect(c, 'enamel', 0, 0.5, W, U - 1, { radius: 1.5, raise: 1.4, tint }); for (const x of [0, W - 16]) { P.rect(c, 'steel', x, 0.5, 16, U - 1, { radius: 1, raise: 1 }); for (const y of [7.5, U - 7.5]) { c.fillStyle = pal.steelDark; c.beginPath(); c.arc(x + 8, y, 2.3, 0, 7); c.fill(); } } };
-  const vents = (c, x, y, w, h) => { c.fillStyle = pal.hole; c.beginPath(); for (let a = x; a < x + w - 3; a += 6.5) c.roundRect(a, y, 3.4, h, 1.7); c.fill(); };
+  const kit = art.kit, { ports, vents } = kit;
   art.router = {
-    front(c) { chassis(c, '#2b444c'); vents(c, 28, 10, 150, 24); vents(c, 316, 10, 140, 24); P.rect(c, 'glass', 196, 8, 104, 28, { radius: 3, tint: '#0c1f25', raise: -1 }); },
-    rear(c, k) { chassis(c, '#2b444c'); P.rect(c, 'plastic', 181, 8, 25, 28, { radius: 2, tint: pal.carrier }); P.rect(c, 'plastic', 227, 8, 86, 28, { radius: 2, tint: '#1c3138' }); vents(c, 408, 10, 46, 24); ports(c, k); },
-    lights(c, d, face, t) { const on = DC.running(d); if (face === 'front') { DC.text(c, on ? (DC.online(d) ? 'ROUTING' : 'NO LINE') : '', 248, 22.5, 13, { align: 'center', weight: 700, fill: DC.online(d) ? '#9df3cf' : '#ffb27a' }); } else { art.lamp(c, 72, 22, 1.6, on ? pal.live : pal.off); art.links(c, d, t, on); } },
+    front(c, k, d) { kit.body(c, U, kit.plate(d, kit.DARK)); vents(c, 100, 12, 84, U - 24, 8); vents(c, 316, 12, 140, U - 24, 8); P.rect(c, 'glass', 196, 8, 104, 28, { radius: 4, tint: '#171a21', raise: -0.6 }); },
+    rear(c, k, d) { kit.body(c, U, kit.plate(d, kit.DARK)); P.rect(c, 'plastic', 181, 8, 25, 28, { radius: 3, tint: pal.carrier }); kit.inset(c, 227, 8, 86, 28, '#353b46'); vents(c, 408, 11, 46, U - 22); ports(c, k); },
+    lights(c, d, face, t) { const on = DC.running(d); if (face === 'front') { DC.text(c, on ? (DC.online(d) ? 'Routing' : 'No line') : '', 248, 22.8, 14, { align: 'center', weight: 600, fill: DC.online(d) ? '#a9efd0' : '#ffb27a' }); art.lamp(c, W - 8, U / 2, 2.1, on ? kit.healthy(d) : pal.off); kit.tag(c, d, 26, 17, 62, 10); } else { art.lamp(c, 72, 22, 1.6, on ? kit.healthy(d) : pal.off); art.links(c, d, t, on); } },
   };
   art.poe = {
-    front(c) { chassis(c, pal.steelDark); P.rect(c, 'plastic', 28, 6, 26, U - 12, { radius: 2, tint: '#e0a928' }); vents(c, 66, 10, 385, 24); },
-    rear(c, k) { chassis(c, pal.steelDark); P.rect(c, 'plastic', 88, 4, 146, 3, { radius: 1.5, tint: '#e0a928' }); P.rect(c, 'plastic', 320, 4, 82, U - 8, { radius: 1.4, tint: '#2b444c' }); vents(c, 246, 10, 66, 24); vents(c, 412, 10, 44, 24); ports(c, k); },
-    lights(c, d, face, t) { const on = DC.running(d); art.lamp(c, face === 'front' ? 41 : 72, 22, 1.7, on ? pal.live : pal.off); if (face !== 'front') art.links(c, d, t, on); },
+    front(c, k, d) { kit.body(c, U, kit.plate(d, kit.DARK)); c.fillStyle = pal.carrier; c.beginPath(); c.roundRect(98, 12, 5, U - 24, 2.5); c.fill(); vents(c, 118, 12, 330, U - 24, 8); },
+    rear(c, k, d) { kit.body(c, U, kit.plate(d, kit.DARK)); kit.inset(c, 86, 4.5, 150, U - 9, '#353b46'); c.fillStyle = pal.carrier; c.beginPath(); c.roundRect(88, 2.4, 146, 2, 1); c.fill(); kit.inset(c, 320, 4.5, 82, U - 9, '#353b46'); vents(c, 246, 11, 66, U - 22); vents(c, 412, 11, 46, U - 22); ports(c, k); },
+    lights(c, d, face, t) { const on = DC.running(d); art.lamp(c, face === 'front' ? W - 8 : 72, 22, face === 'front' ? 2.1 : 1.6, on ? kit.healthy(d) : pal.off); if (face !== 'front') art.links(c, d, t, on); else kit.tag(c, d, 26, 17, 62, 10); },
   };
-  const puck = (c, x, y, r, on) => { P.shadow(c, x - r, y - r, r * 2, r * 2, { height: r * 0.35, radius: r }); P.rect(c, 'plastic', x - r, y - r, r * 2, r * 2, { radius: r, tint: '#f7fafa', raise: r * 0.08 }); c.strokeStyle = '#c4d1d1'; c.lineWidth = r * 0.07; c.beginPath(); c.arc(x, y, r * 0.66, 0, 7); c.stroke(); c.fillStyle = on ? pal.live : pal.off; c.beginPath(); c.arc(x, y, r * 0.15, 0, 7); c.fill(); };
-  art.ap = { front(c, k) { const h = k.u * U; P.rect(c, 'floor', 0, 0, W, h, { radius: 3, tint: '#cfdcdb' }); puck(c, W / 2, h / 2, 36, true); }, lights() {} };
+  const puck = (c, x, y, r, on) => { P.shadow(c, x - r, y - r, r * 2, r * 2, { height: r * 0.35, radius: r }); P.rect(c, 'plastic', x - r, y - r, r * 2, r * 2, { radius: r, tint: '#ffffff', raise: r * 0.08 }); c.strokeStyle = '#cdcfd4'; c.lineWidth = r * 0.07; c.beginPath(); c.arc(x, y, r * 0.66, 0, 7); c.stroke(); c.fillStyle = on ? pal.live : pal.off; c.beginPath(); c.arc(x, y, r * 0.15, 0, 7); c.fill(); };
+  art.ap = { front(c, k) { const h = k.u * U; P.rect(c, 'floor', 0, 0, W, h, { radius: 3, tint: '#d9dbdf' }); puck(c, W / 2, h / 2, 36, true); }, lights() {} };
 
   const ICON = { // small drawings, one unit across
-    laptop(c) { P.rect(c, 'plastic', -0.5, -0.38, 1, 0.66, { radius: 0.06, tint: '#33505a' }); P.rect(c, 'glass', -0.44, -0.32, 0.88, 0.52, { radius: 0.03, tint: '#a9d4e2' }); P.rect(c, 'steel', -0.6, 0.28, 1.2, 0.12, { radius: 0.05, tint: '#8fa3a6' }); },
-    phone(c) { P.rect(c, 'plastic', -0.27, -0.5, 0.54, 1, { radius: 0.1, tint: '#33505a' }); P.rect(c, 'glass', -0.22, -0.4, 0.44, 0.78, { radius: 0.03, tint: '#a9d4e2' }); },
-    tablet(c) { P.rect(c, 'plastic', -0.4, -0.5, 0.8, 1, { radius: 0.08, tint: '#33505a' }); P.rect(c, 'glass', -0.33, -0.42, 0.66, 0.84, { radius: 0.03, tint: '#a9d4e2' }); },
-    sensor(c) { P.rect(c, 'plastic', -0.36, -0.36, 0.72, 0.72, { radius: 0.2, tint: '#33505a' }); c.fillStyle = pal.brass; c.beginPath(); c.arc(0, 0, 0.13, 0, 7); c.fill(); },
+    laptop(c) { P.rect(c, 'plastic', -0.5, -0.38, 1, 0.66, { radius: 0.06, tint: '#3e4553' }); P.rect(c, 'glass', -0.44, -0.32, 0.88, 0.52, { radius: 0.03, tint: '#a9d4e2' }); P.rect(c, 'steel', -0.6, 0.28, 1.2, 0.12, { radius: 0.05, tint: '#989ca6' }); },
+    phone(c) { P.rect(c, 'plastic', -0.27, -0.5, 0.54, 1, { radius: 0.1, tint: '#3e4553' }); P.rect(c, 'glass', -0.22, -0.4, 0.44, 0.78, { radius: 0.03, tint: '#a9d4e2' }); },
+    tablet(c) { P.rect(c, 'plastic', -0.4, -0.5, 0.8, 1, { radius: 0.08, tint: '#3e4553' }); P.rect(c, 'glass', -0.33, -0.42, 0.66, 0.84, { radius: 0.03, tint: '#a9d4e2' }); },
+    sensor(c) { P.rect(c, 'plastic', -0.36, -0.36, 0.72, 0.72, { radius: 0.2, tint: '#3e4553' }); c.fillStyle = pal.brass; c.beginPath(); c.arc(0, 0, 0.13, 0, 7); c.fill(); },
   };
   N.icon = (c, kind, x, y, size) => { c.save(); c.translate(x, y); c.scale(size, size); (ICON[kind] || ICON.phone)(c); c.restore(); };
   N.puck = puck;
@@ -196,7 +194,7 @@
     c.lineWidth = 0.02; c.strokeStyle = pal.soft; for (const [x, y, w, dir] of PLAN.doors) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + dir * w); c.arc(x, y, w, dir * Math.PI / 2, 0, dir > 0); c.stroke(); }
     if (view.s > 17) for (const [name, x, y] of PLAN.rooms) if (name) DC.text(c, name, x + 0.22, y + 0.34, Math.max(0.24, 11 / view.s), { weight: 600, fill: pal.ink });
     for (const d of N.aps()) { const s = N.far(d, 'eth1'), b = s && N.place(s.id); if (!b) continue; const a = d.floor; c.strokeStyle = pal.ink; c.globalAlpha = DC.selected === d.id ? 0.9 : 0.3; c.lineWidth = 0.03; c.setLineDash([0.09, 0.07]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(a.x, b.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
-    for (const r of DC.state.racks) { const b = DC.rackBox(r); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.04, tint: pal.frame, raise: 0.02 }); DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2, 0.17, { align: 'center', weight: 600, fill: '#eaf4f2' }); }
+    for (const r of DC.state.racks) { const b = DC.rackBox(r); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.04, tint: (DC.look && DC.look.rack && DC.look.rack(r)) || pal.frame, raise: 0.02 }); DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2, 0.17, { align: 'center', weight: 600, fill: DC.look && DC.look.rack && DC.look.rack(r) && kit.bright(DC.look.rack(r)) > 0.5 ? '#232733' : '#f5f6f8' }); }
     const sel = N.cfg.clients.find((q) => q.id === DC.selected), air = sel && N.air(sel.id); if (air) drawBeam(c, sel, { ...N.place(air.ap), ...N.ap(air.ap) });
     drawPackets(c, 1.2 * px); drawStop(c, 1.2 * px);
     for (const d of N.aps()) { const { x, y } = d.floor; if (DC.selected === d.id) ring(c, x, y, 0.32); puck(c, x, y, 0.2, DC.running(d)); if (!compact() || view.s > 45) tag(c, d.name, x, y + Math.max(0.4, 24 / view.s), DC.running(d) ? null : 'off'); }

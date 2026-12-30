@@ -4,12 +4,12 @@
   const DC = window.DC, U = DC.U, W = DC.W, P = DC.paint, pal = DC.pal, view = DC.view;
   const SIDE = 138, FLOORX = 700, STRIP = { A: -114, B: W + 68, y: 60 };
   let rackId = null, face = 'rear', flip = new DC.Spring(1, 120, 17), pile = null, ropes = {}, falling = [], slide = {}, drag = null, armed = null, tug = null;
-  const rack = () => DC.rack(rackId) || DC.state.racks[0], H = () => rack().units * U, floor = () => H() + 78;
+  const rack = () => DC.rack(rackId) || DC.state.racks[0], H = () => rack().units * U, floor = () => H() + 78, deck = () => floor() - 92; // loose gear rests on a trolley
   const scene = {
     label: 'Rack',
     enter(o) { if (o.rack && o.rack !== rackId) { rackId = o.rack; reset(); } if (!rackId || !DC.rack(rackId)) { rackId = (DC.state.racks[0] || {}).id; reset(); } if (o.face) scene.turn(o.face, true); },
     leave() { armed = null; },
-    home() { return view.phone ? { x: -SIDE - 14, y: -72, w: W + SIDE * 2 + 28, h: H() + 170 } : { x: -SIDE - 40, y: -80, w: W + SIDE * 2 + (DC.loose().length ? 700 : 80), h: H() + 190 }; },
+    home() { return view.phone ? { x: -SIDE - 14, y: -72, w: W + SIDE * 2 + 28, h: H() + 170 } : { x: -SIDE - 40, y: -80, w: W + SIDE * 2 + (DC.loose().length ? 720 : 80), h: H() + 190 }; },
     limits() { return { x: -SIDE, y: -40, w: FLOORX + 560, h: H() + 120 }; },
     zoom: { min: 0.7, max: 16 },
   };
@@ -21,10 +21,10 @@
   function reset() { tug = null; ropes = {}; falling = []; pile = null; armed = null; }
   let count = 0; function syncPile() {
     if (count !== DC.loose().length && !view.held) { count = DC.loose().length; if (view.framed && !view.framed.box) DC.fit(); } // make room for gear on the floor, or take it back
-    if (!pile || pile.floor !== floor()) { pile = new DC.Pile(floor(), FLOORX - 40, FLOORX + 760); }
+    if (!pile || pile.floor !== deck()) { pile = new DC.Pile(deck(), FLOORX - 40, FLOORX + 560); }
     const loose = DC.loose(), ids = new Set(loose.map((d) => d.id));
     for (const b of [...pile.boxes]) if (!ids.has(b.id)) pile.remove(b.id);
-    for (const d of loose) if (!pile.get(d.id)) { const h = DC.kind(d).u * U; const top = Math.min(floor(), ...pile.boxes.filter((b) => b.x < FLOORX + W && b.x + b.w > FLOORX).map((b) => b.y)); const at = d.at || { x: FLOORX + DC.hash(+d.id.slice(1)) * 60, y: Math.min(top - h - 260, floor() - 500) }; pile.add(d.id, at.x, Math.min(at.y, floor() - h), W, h); }
+    for (const d of loose) if (!pile.get(d.id)) { const h = DC.kind(d).u * U; const top = Math.min(deck(), ...pile.boxes.filter((b) => b.x < FLOORX + W && b.x + b.w > FLOORX).map((b) => b.y)); const at = d.at || { x: FLOORX + DC.hash(+d.id.slice(1)) * 60, y: Math.min(top - h - 260, deck() - 500) }; pile.add(d.id, at.x, Math.min(at.y, deck() - h), W, h); }
   }
   DC.on('restore', reset);
   DC.on('unplugged', (c) => { const r = ropes[c.id]; if (r) { if (!drag) { r.sleep = 0; r.b = null; falling.push({ rope: r, colour: colourOf(c), d: DC.CABLE[c.type].d, life: 1.1 }); } delete ropes[c.id]; } });
@@ -47,7 +47,7 @@
     const n = DC.hash(+cable.id.slice(1)), right = a.x + b.x > W ? 1 : cable.type === 'power' ? 0 : 1, cx = right ? W + 14 + n * 38 : -14 - n * 38, drop = (p) => (p.x < -50 || p.x > W + 50 ? p.y : (Math.floor(p.y / U) + 1) * U - 3 + n * 2), ya = drop(a), yb = drop(b), r = 9;
     c.beginPath(); c.moveTo(a.x, a.y); if (ya !== a.y) c.arcTo(a.x, ya, cx, ya, Math.min(r, Math.abs(ya - a.y))); c.arcTo(cx, ya, cx, yb, Math.min(r, Math.abs(yb - ya) / 2)); c.arcTo(cx, yb, b.x, yb, Math.min(r, Math.abs(yb - ya) / 2)); if (yb !== b.y) c.arcTo(b.x, yb, b.x, b.y, Math.min(r, Math.abs(yb - b.y))); c.lineTo(b.x, b.y);
   }
-  const jacket = (c, d, colour, trace, light) => { trace(c); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(5,24,30,.34)'; c.lineWidth = d + 1.8; c.stroke(); P.cable(c, trace, d, colour, { light }); };
+  const jacket = (c, d, colour, trace, light) => { trace(c); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(18,22,32,.3)'; c.lineWidth = d + 1.8; c.stroke(); P.cable(c, trace, d, colour, { light }); };
   const visible = () => DC.state.cables.filter((k) => DC.owner(k.a) && DC.owner(k.b) && (portAt(k.a) || portAt(k.b)));
   const dimmed = () => { const d = DC.selected && DC.device(DC.selected); return d && d.rack === rackId && d.kind !== 'strip' ? d.id + ':' : null; };
   const faded = (k, dim) => dim && !k.a.startsWith(dim) && !k.b.startsWith(dim);
@@ -64,27 +64,66 @@
   function path(c, k, a, b) { if (k.tidy) tidyPath(c, k, a, b); else { if (!ropes[k.id]) ropes[k.id] = new DC.Rope(a.x, a.y, b.x, b.y, 1.08, k.type === 'power' ? 60 : 44); ropes[k.id].path(c); } }
 
   /* ---------- drawing ---------- */
+  const look = (name, of) => (DC.look && DC.look[name] && DC.look[name](of)) || null;
   function drawFrame(c) {
-    const h = H(), x0 = -SIDE, w = W + SIDE * 2;
-    P.shadow(c, x0, -56, w, h + 116, { height: 26, radius: 8 });
-    P.rect(c, 'enamel', x0, -56, w, h + 112, { radius: 8, tint: pal.frame, raise: 3 }); P.rect(c, 'hole', x0 + 16, -14, w - 32, h + 28, { radius: 3, tint: pal.deep, raise: -4 });
-    c.fillStyle = 'rgba(190,220,220,.07)'; for (let i = 0; i <= rack().units; i++) c.fillRect(0, i * U - 0.6, W, 1.2);
-    for (const x of [-22, W + 2]) { P.rect(c, 'steel', x, -10, 20, h + 20, { tint: pal.steelDark, raise: 1 }); if (view.s > 0.55) { c.fillStyle = pal.hole; for (let i = 0; i < rack().units * 3; i++) c.fillRect(x + 6, i * (U / 3) + 4, 8, 7); } }
-    if (face === 'front') for (const x of [x0 + 16, W + 24]) { P.rect(c, 'enamel', x, -14, SIDE - 40, h + 28, { tint: pal.steelDark, raise: 1 }); }
-    for (const x of [x0 + 34, x0 + w - 74]) P.rect(c, 'rubber', x, h + 56, 40, 22, { radius: 3, tint: '#16292f' });
-    DC.text(c, `${rack().name}, ${face}`, x0 + 20, -35, 20, { fill: '#dcebea', weight: 600 });
-    if (view.s > 0.5) for (let i = 0; i < rack().units; i += view.s > 1 ? 1 : 2) DC.text(c, String(rack().units - i), -27, i * U + U / 2, 9, { align: 'right', fill: 'rgba(215,232,230,.6)' });
+    const h = H(), x0 = -SIDE, w = W + SIDE * 2, r = rack(), { shade, bright } = DC.art.kit, tint = look('rack', r) || pal.frame, pale = bright(tint) > 0.5, inner = shade(tint, pale ? -0.12 : 0.07), n = r.units;
+    P.shadow(c, x0 + 6, h + 40, w - 12, 34, { height: 18 }); for (const x of [x0 + 40, x0 + w - 78]) { c.fillStyle = '#20242d'; c.beginPath(); c.arc(x + 19, h + 65, 13, 0, 7); c.fill(); c.fillStyle = '#8a919f'; c.beginPath(); c.arc(x + 19, h + 65, 4.5, 0, 7); c.fill(); } // castors
+    P.shadow(c, x0, -56, w, h + 112, { height: 20 }); P.rect(c, 'enamel', x0, -56, w, h + 112, { radius: 12, tint, raise: 2 }); P.rect(c, 'hole', x0 + 16, -14, w - 32, h + 28, { radius: 5, tint: pal.deep, raise: -2 });
+    c.fillStyle = 'rgba(210,220,245,.045)'; for (let i = 0; i < n; i += 2) c.fillRect(0, i * U, W, U); // every other unit a shade lighter, so slots can be counted
+    for (const x of [-22, W + 2]) { P.rect(c, 'steel', x, -10, 20, h + 20, { radius: 2, tint: '#6d7483', raise: 0.7 }); if (view.s > 0.55) { c.fillStyle = pal.hole; c.beginPath(); for (let i = 0; i < n * 3; i++) c.roundRect(x + 6.5, i * (U / 3) + 4, 7, 6.6, 1); c.fill(); } }
+    if (face === 'front') for (const x of [x0 + 16, W + 24]) P.rect(c, 'enamel', x, -14, SIDE - 40, h + 28, { radius: 3, tint: inner, raise: 0.8 });
+    DC.text(c, r.name, x0 + 24, -34, 22, { fill: pale ? '#232733' : '#f4f5f8', weight: 600 }); DC.text(c, face, x0 + w - 24, -34, 17, { align: 'right', fill: pale ? '#4d5564' : '#b9c0ce' });
+    if (view.s > 0.5) for (let i = 0; i < n; i += view.s > 1 ? 1 : 2) DC.text(c, String(n - i), -29, i * U + U / 2, 9, { align: 'right', fill: face === 'front' && pale ? '#4d5564' : 'rgba(225,230,242,.6)' });
   }
   const still = (d) => !slide[d.id] && !(drag && drag.box && drag.id === d.id), shown = () => here().filter((d) => !(DC.kind(d).vertical && face === 'front'));
   function drawBody(c, r) { // the rack, everything resting in it and the plugs, under the room light
     drawFrame(c); for (const d of shown()) if (still(d)) { const o = originOf(d); c.save(); c.translate(o.x, o.y); DC.drawMachine(c, d, face, view, 'body'); c.restore(); }
     if (face === 'rear') drawPlugs(c);
-    const h = H(), x = -SIDE, w = W + SIDE * 2; c.beginPath(); c.roundRect(x, -56, w, h + 112, 8); for (const f of [x + 34, x + w - 74]) c.rect(f, h + 56, 40, 22); c.clip(); P.light(c, r);
+    const h = H(), x = -SIDE, w = W + SIDE * 2; c.beginPath(); c.roundRect(x, -56, w, h + 112, 12); c.clip(); P.light(c, r);
   }
-  const bodyKey = () => JSON.stringify([rackId, rack().name, rack().units, face, dimmed(), shown().filter(still).map((d) => [d.id, d.slot]), face === 'rear' ? visible().map((k) => [k.id, k.a, k.b, colourOf(k)]) : 0, DC.light('rack')]);
+  const bodyKey = () => JSON.stringify([rackId, rack().name, rack().units, look('rack', rack()), here().map((d) => (DC.look && DC.look.key ? DC.look.key(d) : 0)), face, dimmed(), shown().filter(still).map((d) => [d.id, d.slot]), face === 'rear' ? visible().map((k) => [k.id, k.a, k.b, colourOf(k)]) : 0, DC.light('rack')]);
   scene.backdrop = (c) => {
-    const f = floor(); DC.still(c, 'wall', JSON.stringify([f, DC.light('rack')]), { x: -9000, y: -9000, w: 20000, h: 20000 }, (q, r) => { q.fillStyle = pal.ground; q.fillRect(r.x, r.y, r.w, r.h); P.rect(q, 'floor', -9000, f, 20000, 6000); q.fillStyle = pal.line; q.fillRect(-9000, f, 20000, 3); P.light(q, r); });
+    const f = floor(), paint = look('room') || {}, wall = paint.wall || pal.ground, ground = paint.floor || pal.floor, { shade } = DC.art.kit;
+    DC.still(c, 'wall', JSON.stringify([f, wall, ground, DC.light('rack')]), { x: -9000, y: -9000, w: 20000, h: 20000 }, (q, r) => {
+      P.rect(q, 'wall', -9000, -9000, 20000, 9000 + f, { tint: wall }); P.rect(q, 'floor', -9000, f, 20000, 6000, { tint: ground }); q.fillStyle = shade(wall, -0.16); q.fillRect(-9000, f - 46, 20000, 46); q.fillStyle = shade(wall, -0.3); q.fillRect(-9000, f - 3, 20000, 3); // skirting board
+      q.strokeStyle = 'rgba(70,82,110,.14)'; q.lineWidth = 2.5; q.beginPath(); for (let x = Math.floor((r.x - 200) / 600) * 600; x < r.x + r.w + 600; x += 600) { const mid = W / 2; q.moveTo(x + 58, f); q.lineTo(mid + (x + 58 - mid) * 1.55, f + 330); } for (const y of [150, 330]) { q.moveTo(-9000, f + y); q.lineTo(11000, f + y); } q.stroke(); P.light(q, r); // raised floor tiles
+    });
+    drawAround(c);
   };
+
+  /* ---------- what stands around the rack: the racks next to it, or else the air handler and the power board. All can be tapped ---------- */
+  const STEP = W + SIDE * 2 + 64, seen = (x, w) => x + w > view.x && x < view.x + view.w / view.s;
+  const beside = () => {
+    const all = DC.state.racks, i = all.indexOf(rack()), busy = DC.loose().length || (drag && drag.box), out = []; if (i > 0) out.push({ rack: all[i - 1], x: -STEP, w: W + SIDE * 2 }); else out.push({ cooler: true, x: -1010, w: 700 });
+    if (busy || !all[i + 1]) out.push({ board: true, x: busy ? 740 : 800, w: 420 }); else out.push({ rack: all[i + 1], x: STEP, w: W + SIDE * 2 }); return out.map((o) => (o.rack ? { ...o, x: o.x - SIDE } : o)).filter((o) => seen(o.x, o.w));
+  };
+  const as = (id, fn) => { const was = rackId; rackId = id; try { fn(); } finally { rackId = was; } };
+  const veil = (c, x, y, w, h) => { c.globalAlpha = 0.34; c.fillStyle = (look('room') || {}).wall || pal.ground; c.beginPath(); c.roundRect(x, y, w, h, 12); c.fill(); c.globalAlpha = 1; };
+  function drawAround(c) {
+    const f = floor();
+    for (const o of beside()) {
+      if (o.rack) {
+        const h = o.rack.units * U, dy = f - h - 78, dx = o.x + SIDE; let key; as(o.rack.id, () => { key = bodyKey(); });
+        DC.still(c, 'beside' + (o.x < 0 ? 0 : 1), key + f, { x: o.x - 30, y: dy - 90, w: o.w + 60, h: h + 190 }, (q) => as(o.rack.id, () => { q.translate(dx, dy); drawFrame(q); for (const d of shown()) { const p = originOf(d); q.save(); q.translate(p.x, p.y); DC.drawMachine(q, d, face, view, 'body'); q.restore(); } if (face === 'rear') { drawPlugs(q); for (const k of visible()) { const a = portAt(k.a) || EXIT, b = portAt(k.b) || EXIT; jacket(q, DC.CABLE[k.type].d, colourOf(k), (g) => tidyPath(g, k, a, b)); } } veil(q, -SIDE, -56, o.w, h + 112); }));
+        as(o.rack.id, () => { c.save(); c.globalAlpha = 0.75; c.translate(dx, dy); for (const d of shown()) { const p = originOf(d); c.save(); c.translate(p.x, p.y); DC.drawMachine(c, d, face, view, 'lights'); c.restore(); } c.restore(); });
+      } else if (o.cooler) drawCooler(c, o.x, f, o.w); else drawBoard(c, o.x, o.w);
+    }
+  }
+  const cooler = () => { const g = DC.plant; const c = g && g.coolers && g.coolers[0]; return c ? { id: c.id, ...(g.st.coolers[c.id] || {}) } : null; };
+  function drawCooler(c, x, f, w) {
+    const k = cooler(); if (!k) return; const h = 1040, y = f - h, bad = k.off || k.fan || k.comp, { vents, lamp } = DC.art.kit; P.shadow(c, x, y, w, h, { height: 18 }); P.rect(c, 'enamel', x, y, w, h, { radius: 14, tint: pal.face, raise: 2 });
+    vents(c, x + 50, y + 50, w - 100, 190, 26); P.rect(c, 'glass', x + w - 316, y + 290, 190, 74, { radius: 8, tint: '#171a21', raise: -1 }); const t = DC.roomTemp ? DC.roomTemp() : null; DC.text(c, t == null ? '' : `${Math.round(t)}°C`, x + w - 221, y + 330, 42, { align: 'center', weight: 600, fill: bad ? '#ffb27a' : '#a9efd0' });
+    lamp(c, x + w - 66, y + 327, 9, bad ? pal.warn : k.run ? pal.live : pal.off); c.fillStyle = 'rgba(60,70,95,.22)'; c.fillRect(x + 24, y + 420, w - 48, 3); c.fillRect(x + w / 2 - 1.5, y + 420, 3, h - 460); DC.text(c, 'Air handler 1', x + w - 50, y + 470, 30, { align: 'right', weight: 600, fill: DC.night() ? '#232733' : pal.soft }); P.rect(c, 'plastic', x + w / 2 - 40, y + 640, 14, 120, { radius: 7, tint: '#6d7483' }); P.rect(c, 'plastic', x + w / 2 + 26, y + 640, 14, 120, { radius: 7, tint: '#6d7483' }); veil(c, x, y, w, h);
+  }
+  function drawBoard(c, x, w) {
+    const y = 60, h = 236, loads = DC.loads(); P.shadow(c, x, y, w, h, { height: 10 }); P.rect(c, 'enamel', x, y, w, h, { radius: 10, tint: pal.face, raise: 1.4 });
+    ['A', 'B'].forEach((s, i) => { const X = x + 22 + i * 193, up = DC.state.feeds[s].up, sum = DC.state.devices.filter((d) => d.kind === 'strip' && d.side === s).reduce((n, d) => n + (loads[d.id] || 0), 0); P.rect(c, 'plastic', X, y + 22, 183, h - 44, { radius: 8, tint: DC.night() ? '#a4aab8' : '#f7f8fa', raise: 0.8 }); c.fillStyle = up ? pal['feed' + s] : pal.off; c.beginPath(); c.roundRect(X, y + 22, 183, 12, [8, 8, 0, 0]); c.fill(); DC.text(c, `Feed ${s}`, X + 18, y + 66, 25, { weight: 600, fill: '#232733' }); P.rect(c, 'glass', X + 18, y + 92, 147, 58, { radius: 7, tint: '#171a21', raise: -0.8 }); DC.text(c, up ? DC.watts(sum) : 'off', X + 91, y + 123, 29, { align: 'center', weight: 600, fill: up ? '#a9efd0' : '#ffb27a' }); P.rect(c, 'plastic', X + 68, up ? y + 172 : y + 206, 46, 34, { radius: 7, tint: up ? '#4a505d' : pal.warn, raise: 1 }); });
+  }
+  const aroundAt = (p) => beside().find((o) => p.x > o.x && p.x < o.x + o.w && (o.board ? p.y > 60 && p.y < 296 : p.y < floor() && p.y > floor() - (o.cooler ? 1040 : o.rack.units * U + 134)));
+  function goAround(o) {
+    if (o.board) return DC.go('power'); if (o.cooler) { const k = cooler(); DC.go('room', { stay: true }); DC.fit(); return DC.select(k && k.id); }
+    const s = o.x < 0 ? -1 : 1; DC.select(null); DC.go('rack', { rack: o.rack.id, stay: true }); view.x -= s * STEP; DC.fit(); // walk along to it
+  }
   function drawDevice(c, d) { // the live half: lights, and the whole machine while it slides
     const o = originOf(d), k = DC.kind(d), s = slide[d.id]; c.save(); c.translate(o.x, o.y);
     if (s) { const z = 1 + s.x * 0.05; c.translate(W / 2, (k.u * U) / 2); c.scale(z, z); c.translate(-W / 2, -(k.u * U) / 2 - s.x * 10); P.shadow(c, 0, 0, W, k.u * U, { height: s.x * 26 }); }
@@ -96,8 +135,9 @@
     DC.still(c, 'rack', bodyKey(), { x: -SIDE - 40, y: -96, w: W + SIDE * 2 + 80, h: H() + 260 }, drawBody); for (const d of shown()) if (!(drag && drag.box && drag.id === d.id)) drawDevice(c, d);
     if (face === 'rear') { drawCables(c); drawTug(c); drawHints(c); } c.restore();
     if (drag && drag.box && drag.slot >= 0) { const u = DC.kind(DC.device(drag.id)).u; c.fillStyle = pal.violet; c.globalAlpha = 0.22; c.beginPath(); c.roundRect(0, drag.slot * U, W, u * U, 3); c.fill(); c.globalAlpha = 1; c.strokeStyle = pal.violet; c.lineWidth = 2.5 / view.s; c.stroke(); }
-    for (const b of pile ? pile.boxes : []) { const d = DC.device(b.id); if (!d) continue; c.save(); c.translate(b.x, b.y); P.shadow(c, 0, 0, b.w, b.h, { height: b.held ? 24 : 5 }); DC.drawMachine(c, d, 'front', view, 'body'); P.lit(c, 0, 0.5, b.w, b.h - 1, b.x, b.y); DC.drawMachine(c, d, 'front', view, 'lights'); c.restore(); if (b.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 4); c.stroke(); } }
+    if (pile && pile.boxes.length) drawTrolley(c); for (const b of pile ? pile.boxes : []) { const d = DC.device(b.id); if (!d) continue; c.save(); c.translate(b.x, b.y); P.shadow(c, 0, 0, b.w, b.h, { height: b.held ? 24 : 5 }); DC.drawMachine(c, d, 'front', view, 'body'); P.lit(c, 0, 0.5, b.w, b.h - 1, b.x, b.y); DC.drawMachine(c, d, 'front', view, 'lights'); c.restore(); if (b.id === DC.selected) { c.strokeStyle = pal.violet; c.lineWidth = 3 / view.s; c.beginPath(); c.roundRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4, 4); c.stroke(); } }
   };
+  function drawTrolley(c) { const x = FLOORX - 46, w = 612, y = deck(), f = floor(); P.shadow(c, x + 20, f - 14, w - 40, 12, { height: 14 }); for (const q of [x + 52, x + w - 52]) { c.fillStyle = '#20242d'; c.beginPath(); c.arc(q, f - 27, 27, 0, 7); c.fill(); c.fillStyle = '#8a919f'; c.beginPath(); c.arc(q, f - 27, 10, 0, 7); c.fill(); } P.rect(c, 'enamel', x + 24, y + 12, w - 48, 26, { radius: 4, tint: '#2f62b5', raise: 1 }); P.rect(c, 'rubber', x, y, w, 15, { radius: 5, tint: '#4a505d', raise: 1 }); c.strokeStyle = '#2f62b5'; c.lineWidth = 13; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(x + w - 14, y - 4); c.lineTo(x + w + 26, y - 330); c.lineTo(x + w + 2, y - 352); c.stroke(); }
   function drawHints(c) { // ports the cable in your hand, or the port you tapped, would fit
     const from = drag && drag.rope ? drag.from : armed; if (!from || !DC.owner(from)) return; const ok = fitsWith(from), r = 3 / view.s, pulse = DC.settings.calm ? 1 : 0.7 + 0.3 * Math.sin(view.time * 5);
     c.strokeStyle = pal.violet; c.lineWidth = Math.max(1.4, 2 / view.s);
@@ -138,7 +178,7 @@
     const slotFor = () => { if (box.x > W * 0.55 || box.x < -W * 0.55) return -1; const want = Math.round(box.y / U); for (let i = 0; i < 4; i++) for (const s of [want + i, want - i]) if (DC.fits(rackId, s, k.u, d.id)) return s; return -1; };
     return {
       start() { box = pile.get(d.id) || pile.add(d.id, o.x, o.y, W, k.u * U); box.held = true; drag = { id: d.id, box, slot: -1 }; DC.select(d.id); },
-      move(q) { box.x = q.x - off.x; box.y = Math.min(q.y - off.y, floor() - box.h); vx = vx * 0.6 + (q.x - last.x) * 24; vy = vy * 0.6 + (q.y - last.y) * 24; last = q; drag.slot = slotFor(); },
+      move(q) { box.x = q.x - off.x; box.y = Math.min(q.y - off.y, deck() - box.h); vx = vx * 0.6 + (q.x - last.x) * 24; vy = vy * 0.6 + (q.y - last.y) * 24; last = q; drag.slot = slotFor(); },
       up(q, stop) {
         const slot = drag.slot; drag = null; box.held = false; box.vx = Math.max(-2600, Math.min(2600, vx)); box.vy = Math.max(-2600, Math.min(2600, vy));
         if (slot >= 0 && !stop) { const r = DC.act.mount(d.id, rackId, slot); if (r.ok) { pile.remove(d.id); slideIn(d.id); return; } DC.say(r.why); }
@@ -184,9 +224,9 @@
       if (ref) { if (armed && ref !== armed) { const r = DC.act.connect(armed, ref); if (r.ok) DC.emit('plug', ref); else DC.say(r.why); armed = null; } else if (armed) armed = null; else { const c = DC.cableAt(ref); if (c) { DC.select(c.id); return; } armed = ref; } DC.selected = null; DC.select(ref.split(':')[0]); return; }
       const near = visible().filter((k) => !k.tidy && ropes[k.id] && !(DC.selected && DC.device(DC.selected))).map((k) => [ropes[k.id].near(p.x, p.y), k]).sort((a, b) => a[0] - b[0])[0]; if (near && near[0] < 7 / view.s) { DC.select(near[1].id); return; }
     }
-    armed = null; const d = deviceAt(p); DC.select(d ? d.id : null); if (d && d.rack && view.phone && view.s < 0.62) DC.fit(scene.rect(d.id), false, 10);
+    armed = null; const d = deviceAt(p), o = !d && aroundAt(p); if (o) return goAround(o); DC.select(d ? d.id : null); if (d && d.rack && view.phone && view.s < 0.62) DC.fit(scene.rect(d.id), false, 10);
   };
   scene.dbl = (p) => { const d = deviceAt(p); if (!d) return false; DC.fit(scene.rect(d.id), false, 30); return true; };
-  scene.hover = (p) => (face === 'rear' && nearestPort(p, 5 / view.s) ? 'crosshair' : face === 'rear' && cableUnder(p) ? 'move' : deviceAt(p) ? 'pointer' : 'grab');
+  scene.hover = (p) => (face === 'rear' && nearestPort(p, 5 / view.s) ? 'crosshair' : face === 'rear' && cableUnder(p) ? 'move' : deviceAt(p) || aroundAt(p) ? 'pointer' : 'grab');
   DC.addScene('rack', scene);
 })();

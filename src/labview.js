@@ -2,7 +2,7 @@
    It draws onto any canvas the game gives it, so it can sit on top of the game's own floor plan:
    view() returns { s: pixels per metre, x, y: where the room's top left corner is }. */
 const LabView = (() => {
-  const col = { ink: '#14343c', paper: '#fff', soft: '#eef3f1', dim: '#5b767b', accent: '#a5307d', on: '#fff', bad: '#d2650f', wave: '#157f93', lit: '#ffd257' }; // the game keeps these in step with its palette
+  const col = { ink: '#232730', paper: '#fff', soft: '#f7f7f8', dim: '#646a78', accent: '#a5307d', on: '#fff', bad: '#d2650f', wave: '#157f93', lit: '#ffd257' }; // the game keeps these in step with its palette
   const FONT = '"Familjen Grotesk",system-ui,sans-serif';
   const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /* one 24 x 24 line drawing per gadget */
@@ -78,7 +78,7 @@ const LabView = (() => {
       },
       draw(c, time) {
         const v = V(), S = size(v), room = lab.room(); c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; if (radio && lab.ether) waves(c, v, room, time);
-        for (const g of lab.all()) if (g.kind === 'wall') { const [x1, y1, x2, y2] = lab.wallOf(g); c.strokeStyle = sel && sel.g === g ? col.accent : { glass: '#8fb7c4', dry: '#b9b6ae', brick: '#a8614a', conc: '#5d6468' }[g.p.mat]; c.lineWidth = Math.max(6, v.s * .22); c.lineCap = 'butt'; line(c, v.x + x1 * v.s, v.y + y1 * v.s, v.x + x2 * v.s, v.y + y2 * v.s); c.lineCap = 'round'; }
+        for (const g of lab.all()) if (g.kind === 'wall') { const [x1, y1, x2, y2] = lab.wallOf(g); c.strokeStyle = sel && sel.g === g ? col.accent : { glass: '#8fb7c4', dry: '#b9b6ae', brick: '#a8614a', conc: '#60636b' }[g.p.mat]; c.lineWidth = Math.max(6, v.s * .22); c.lineCap = 'butt'; line(c, v.x + x1 * v.s, v.y + y1 * v.s, v.x + x2 * v.s, v.y + y2 * v.s); c.lineCap = 'round'; }
         for (const w of lab.wires) { const e = ends(w, v); if (!e) continue; const q = curve(e), on = sel && sel.w && sel.w.id === w.id; c.beginPath(); c.moveTo(q[0], q[1]); c.bezierCurveTo(q[2], q[3], q[4], q[5], q[6], q[7]); c.lineWidth = on ? 5 : 3; c.strokeStyle = on ? col.accent : col.ink; c.globalAlpha = on ? 1 : .55; c.stroke(); c.globalAlpha = 1; }
         if (drag && drag.out && drag.moved) { const [x, y] = dot(drag.g, v), q = curve([x, y, drag.x, drag.y]); c.beginPath(); c.moveTo(q[0], q[1]); c.bezierCurveTo(q[2], q[3], q[4], q[5], q[6], q[7]); c.lineWidth = 3; c.strokeStyle = col.ink; c.setLineDash([2, 7]); c.stroke(); c.setLineDash([]); }
         for (const g of lab.all()) if (g.kind !== 'wall' && !carried(g)) gadget(c, g, v, S); for (const g of lab.all()) if (carried(g)) gadget(c, g, v, S);
@@ -91,7 +91,7 @@ const LabView = (() => {
       c.save(); c.shadowColor = '#0003'; c.shadowBlur = 10; c.shadowOffsetY = 3; c.fillStyle = lit ? col.lit : new_ ? col.accent : col.paper; box(c, x - S / 2, y - S / 2, S, S, 11); c.fill(); c.restore();
       if (on) { c.strokeStyle = col.ink; c.lineWidth = 3; box(c, x - S / 2, y - S / 2, S, S, 11); c.stroke(); }
       if (g.kind === 'screen' && g.s.show && g.s.show.type === 'picture') { c.save(); box(c, x - S / 2 + 5, y - S / 2 + 5, S - 10, S - 10, 5); c.clip(); picture(c, g.s.show.bytes, x - S / 2 + 5, y - S / 2 + 5, S - 10, new_ ? col.on : col.ink); c.restore(); }
-      else { const q = S * .56 / 24; c.save(); c.translate(x - 12 * q, y - 12 * q); if (g.kind === 'robot') { c.translate(12, 12); c.scale(q, q); c.translate(-12 / q, -12 / q); } else c.scale(q, q); c.strokeStyle = lit ? '#14343c' : new_ ? col.on : col.ink; c.lineWidth = 1.9 / Math.max(.8, q * .8); c.stroke(glyph(g.kind)); c.restore(); }
+      else { const q = S * .56 / 24; c.save(); c.translate(x - 12 * q, y - 12 * q); if (g.kind === 'robot') { c.translate(12, 12); c.scale(q, q); c.translate(-12 / q, -12 / q); } else c.scale(q, q); c.strokeStyle = lit ? '#232730' : new_ ? col.on : col.ink; c.lineWidth = 1.9 / Math.max(.8, q * .8); c.stroke(glyph(g.kind)); c.restore(); }
       if (g.kind === 'robot') { const a = g.a || 0, r = S / 2 + 9; c.fillStyle = col.ink; c.beginPath(); c.moveTo(x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6)); c.lineTo(x + Math.cos(a + .2) * (r - 3), y + Math.sin(a + .2) * (r - 3)); c.lineTo(x + Math.cos(a - .2) * (r - 3), y + Math.sin(a - .2) * (r - 3)); c.fill(); }
       if (k.o && (on || !carried(g))) { const [dx, dy] = dot(g, v); c.beginPath(); c.arc(dx, dy, on ? 7 : 5, 0, TAU); c.fillStyle = on ? col.accent : col.paper; c.fill(); c.lineWidth = 2; c.strokeStyle = col.ink; c.stroke(); }
       if (carried(g)) return; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = '600 13px ' + FONT; const words = g.kind === 'screen' && g.s.show && g.s.show.type === 'text' ? show(Lab.read(g.s.show)).replace(/\s+/g, ' ').slice(0, 26) : v.s > 80 || on ? k.n : ''; if (!words) return; const w = c.measureText(words).width + 10; c.globalAlpha = .8; c.fillStyle = col.paper; box(c, x - w / 2, y + S / 2 + 4, w, 18, 5); c.fill(); c.globalAlpha = 1; c.fillStyle = col.ink; c.fillText(words, x, y + S / 2 + 7);

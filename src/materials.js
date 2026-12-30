@@ -78,33 +78,33 @@ function holes(u, v, nx, ny, r) {
 
 const MATERIALS = {
   hole: { mm: 100, rough: 0.9, metal: false, flat: true },
-  steel: { mm: 160, rough: 0.32, metal: true, texAmount: 0.02, bump: 0.034,
+  steel: { mm: 160, rough: 0.32, metal: true, texAmount: 0.006, bump: 0.01,
     tex: (u, v) => fbm(u, v, 2, 48, 2, 3),
     height: (u, v) => noise(u, v, 3, 128, 1) + 0.6 * noise(u, v, 9, 256, 2) },
-  powdercoat: { mm: 60, rough: 0.62, metal: false, texAmount: 0.007, bump: 0.02,
+  powdercoat: { mm: 60, rough: 0.62, metal: false, texAmount: 0.002, bump: 0.0045,
     tex: (u, v) => fbm(u, v, 5, 5, 3, 11),
     height: (u, v) => noise(u, v, 90, 90, 12) + 0.35 * noise(u, v, 40, 40, 13) },
-  aluminium: { mm: 120, rough: 0.42, metal: true, texAmount: 0.02, bump: 0.03,
+  aluminium: { mm: 120, rough: 0.42, metal: true, texAmount: 0.006, bump: 0.01,
     tex: (u, v) => fbm(u, v, 3, 64, 2, 21),
     height: (u, v) => noise(u, v, 256, 256, 22) + 0.3 * noise(u, v, 12, 256, 23) },
-  galvanised: { mm: 220, rough: 0.45, metal: true, texAmount: 0.05, bump: 0.02,
+  galvanised: { mm: 220, rough: 0.45, metal: true, texAmount: 0.02, bump: 0.01,
     tex: (u, v) => { const c = cells(u, v, 11, 31); return c.id * 2 - 1 + 0.25 * noise(u, v, 64, 64, 32); },
     height: (u, v) => smooth(0, 0.12, cells(u, v, 11, 31).gap) + 0.2 * noise(u, v, 90, 90, 33) },
-  plastic: { mm: 70, rough: 0.55, metal: false, texAmount: 0.01, bump: 0.03,
+  plastic: { mm: 70, rough: 0.55, metal: false, texAmount: 0.003, bump: 0.006,
     tex: (u, v) => fbm(u, v, 6, 6, 2, 41),
     height: (u, v) => noise(u, v, 96, 96, 42) + 0.5 * noise(u, v, 40, 40, 43) },
-  gloss: { mm: 200, rough: 0.14, metal: false, texAmount: 0.006, bump: 0.004,
+  gloss: { mm: 200, rough: 0.14, metal: false, texAmount: 0.004, bump: 0.003,
     tex: (u, v) => fbm(u, v, 3, 3, 3, 51),
     height: (u, v) => fbm(u, v, 6, 6, 2, 52) },
-  rubber: { mm: 60, rough: 0.85, metal: false, texAmount: 0.022, bump: 0.045,
+  rubber: { mm: 60, rough: 0.85, metal: false, texAmount: 0.008, bump: 0.014,
     tex: (u, v) => fbm(u, v, 8, 8, 3, 61),
     height: (u, v) => noise(u, v, 110, 110, 62) },
   glass: { mm: 400, rough: 0.05, metal: false, texAmount: 0.005, bump: 0,
     tex: (u, v) => fbm(u, v, 2, 4, 3, 71) },
-  copper: { mm: 80, rough: 0.28, metal: true, texAmount: 0.05, bump: 0.025,
+  copper: { mm: 80, rough: 0.28, metal: true, texAmount: 0.02, bump: 0.012,
     tex: (u, v) => fbm(u, v, 4, 6, 4, 81),
     height: (u, v) => noise(u, v, 4, 128, 82) },
-  brass: { mm: 60, rough: 0.2, metal: true, texAmount: 0.015, bump: 0.015,
+  brass: { mm: 60, rough: 0.2, metal: true, texAmount: 0.008, bump: 0.008,
     tex: (u, v) => fbm(u, v, 5, 5, 2, 91),
     height: (u, v) => noise(u, v, 80, 80, 92) },
   mesh: { mm: 48, rough: 0.6, metal: false, raw: true, bump: 0.05,
@@ -113,19 +113,19 @@ const MATERIALS = {
   honeycomb: { mm: 40, rough: 0.5, metal: true, raw: true, bump: 0.06,
     tex: (u, v) => -0.68 * holes(u, v, 6, 6, 0.42),
     height: (u, v) => -holes(u, v, 6, 6, 0.44) },
-  floor: { mm: 300, flat: true, rough: 0.5, metal: false, texAmount: 0.014, bump: 0.012,
+  floor: { mm: 300, flat: true, rough: 0.5, metal: false, texAmount: 0.006, bump: 0.005,
     tex: (u, v) => { const c = cells(u, v, 48, 101); return (c.d < 0.16 + 0.2 * c.id ? (c.id > 0.5 ? 1.6 : -1.8) : 0) + 0.15 * fbm(u, v, 5, 5, 3, 102); },
     height: (u, v) => noise(u, v, 128, 128, 103) },
   floorvent: { mm: 200, rough: 0.5, metal: false, raw: true, bump: 0.05,
     tex: (u, v) => -0.7 * holes(u, v, 8, 8, 0.27),
     height: (u, v) => -holes(u, v, 8, 8, 0.3) },
-  concrete: { mm: 480, flat: true, rough: 0.92, metal: false, texAmount: 0.026, bump: 0.03,
+  concrete: { mm: 480, flat: true, rough: 0.92, metal: false, texAmount: 0.014, bump: 0.012,
     tex: (u, v) => 0.6 * fbm(u, v, 4, 4, 6, 111) + 0.5 * noise(u, v, 128, 128, 114) - pits(u, v),
     height: (u, v) => 0.7 * noise(u, v, 128, 128, 113) + 0.4 * noise(u, v, 50, 50, 115) - 2 * pits(u, v) },
-  plaster: { mm: 320, flat: true, rough: 0.9, metal: false, texAmount: 0.005, bump: 0.013,
+  plaster: { mm: 320, flat: true, rough: 0.9, metal: false, texAmount: 0.002, bump: 0.004,
     tex: (u, v) => fbm(u, v, 12, 12, 3, 121),
     height: (u, v) => noise(u, v, 80, 80, 122) + 0.6 * noise(u, v, 160, 160, 123) },
-  ceiling: { mm: 300, rough: 0.95, metal: false, texAmount: 0.045, bump: 0.02,
+  ceiling: { mm: 300, rough: 0.95, metal: false, texAmount: 0.02, bump: 0.01,
     tex: (u, v) => { const c = cells(u, v, 34, 131); return c.id < 0.6 && c.d < 0.1 + c.id * 0.3 ? -2 : 0.15; },
     height: (u, v) => noise(u, v, 128, 128, 132) },
   pcb: { mm: 60, rough: 0.38, metal: false, texAmount: 0.075, bump: 0.03,
@@ -162,7 +162,7 @@ function highlight(angle, rough) {
 
 /** How strong the highlight is at its brightest point. */
 function sheen(rough, metal) {
-  return metal ? 0.34 * (1 - 0.65 * rough) : 0.03 + 0.15 * (1 - rough) ** 1.5;
+  return metal ? 0.2 * (1 - 0.65 * rough) : 0.03 + 0.15 * (1 - rough) ** 1.5;
 }
 
 /** Brightness change down a part, as [position 0..1, amount -1..1] pairs.
@@ -170,10 +170,10 @@ function sheen(rough, metal) {
 function shadeStops({ rough, metal, raise = 0, edge = 0 }) {
   const stops = [];
   const peak = sheen(rough, metal);
-  const face = t => peak * highlight((t - 0.2) * 1.1, rough) + 0.03 - 0.11 * t;
+  const face = t => peak * highlight((t - 0.2) * 1.1, rough) + 0.02 - 0.06 * t;
   const e = clamp(edge, 0, 0.45);
   const from = raise ? e : 0, to = raise ? 1 - e : 1;
-  if (raise > 0 && e > 0) stops.push([0, face(0) + 0.2], [e * 0.98, face(e) + 0.12]);
+  if (raise > 0 && e > 0) stops.push([0, face(0) + 0.15], [e * 0.98, face(e) + 0.08]);
   if (raise < 0) stops.push([0, -0.5]);
   const steps = 10;
   for (let i = 0; i <= steps; i++) {
@@ -181,7 +181,7 @@ function shadeStops({ rough, metal, raise = 0, edge = 0 }) {
     // A recess lies in shadow under its top lip and catches little highlight.
     stops.push([t, raise < 0 ? face(t) * 0.35 - 0.2 * (1 - i / steps) : face(t)]);
   }
-  if (raise > 0 && e > 0) stops.push([1 - e * 0.98, face(1) - 0.12], [1, face(1) - 0.24]);
+  if (raise > 0 && e > 0) stops.push([1 - e * 0.98, face(1) - 0.05], [1, face(1) - 0.13]);
   if (raise < 0 && e > 0) stops.push([1, 0.12]);
   return stops;
 }
@@ -451,10 +451,10 @@ function createMaterials({ settings = {}, onChange = () => {}, canvas = defaultC
     },
 
     /** Soft shadow under a part. Draw it before the part. Higher parts cast wider, fainter shadows. */
-    shadow(ctx, x, y, w, h, { height = 6, strength = 0.4 } = {}) {
+    shadow(ctx, x, y, w, h, { height = 6, strength = 0.26 } = {}) {
       if (!state.shading || w <= 0 || h <= 0) return;
       if (!shadowSprite) shadowSprite = makeShadow(canvas);
-      const blur = height * 1.2, drop = height * 0.7;
+      const blur = height * 1.6, drop = height * 0.6;
       const inset = Math.min(blur, w / 2, h / 2);
       const X = [x - blur, x + inset, x + w - inset, x + w + blur];
       const Y = [y - blur + drop, y + inset + drop, y + h - inset + drop, y + h + blur + drop];
@@ -586,9 +586,9 @@ Object.assign(DC.paint, {
 /* The light in a scene. Replace DC.light to change it, for a blackout say:
    return { ambient: [r, g, b], lights: [{ x, y, radius, color, power, glow }] } in the scene's own units. */
 DC.light = (name) => {
-  const ambient = DC.night() ? [228, 234, 242] : [222, 229, 232], color = [255, 250, 240];
-  if (name === 'rack') return { ambient, lights: [{ x: DC.W / 2, y: -500, radius: 2600, color, power: 1 }] };
-  if (name === 'room') { const { w, h } = DC.ROOM; return { ambient, lights: [0.25, 0.75].map((k) => ({ x: w * k, y: h / 2, radius: Math.max(w, h) * 0.6, color, power: 0.9 })) }; }
+  const ambient = DC.night() ? [226, 229, 240] : [243, 243, 246], color = [255, 251, 243];
+  if (name === 'rack') return { ambient, lights: [{ x: DC.W / 2, y: -300, radius: 3400, color, power: 1 }] };
+  if (name === 'room') { const { w, h } = DC.ROOM; return { ambient, lights: [{ x: w * 0.4, y: h * 0.3, radius: Math.max(w, h) * 1.5, color, power: 1 }] }; }
   return null;
 };
 const NAMES = ['textures', 'shading', 'roughness'];
