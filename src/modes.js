@@ -20,6 +20,7 @@ const MODE = (function (root) {
     faultRate: 1, maxFaults: 3, spares: true, autoRepair: false, warnEarly: false,
     // cables and customers (the foundation)
     tugOut: true,        // a hard pull on a hanging cable takes its plug out
+    startCoolers: 1,     // air handlers a new room has; the second is yours to buy
     rhythm: true,        // customers are busier at some hours
     // the interface
     autoCable: false,    // a mounted machine is cabled and switched on at once

@@ -20,6 +20,8 @@
     /* only what is safe to take from a save or a shared code */
     clean: (o) => { const q = {}; if (ok(o.paint)) q.paint = ok(o.paint); if (ok(o.glow)) q.glow = ok(o.glow); if (typeof o.tag === 'string' && o.tag.trim()) q.tag = o.tag.trim().slice(0, 18); return q; },
   };
+  /* the room's part of the look, from a shared layout */
+  L.vet = (o) => { const map = (m) => Object.fromEntries(Object.entries(m && typeof m === 'object' ? m : {}).filter(([k, v]) => /^(\d{1,2},\d{1,2}|c\d{1,3})$/.test(k) && ok(v)).slice(0, 600)), c = o.company || {}, q = { tiles: map(o.tiles), things: map(o.things), company: { name: String(c.name || '').slice(0, 28), logo: /^\d{144}$/.test(c.logo) ? c.logo : '' } }; for (const k of ['wall', 'floor']) if (ok(o[k])) q[k] = ok(o[k]); return q; };
   const put = (o, k, v) => { if (v) o[k] = v; else delete o[k]; };
 
   /* what a colour lands on: a device, rack, cable or fixture id, 'tile:x,y', 'floor' or 'wall'. part: 'light' colours a machine's status light instead. */

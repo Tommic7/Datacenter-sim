@@ -11,7 +11,7 @@ const OWN = (function (root) {
       rhythm: yes('Busy and quiet hours', 'Off: machines work evenly all day.'), locks: yes('Earn better parts', 'Off: the whole shop is open.'),
     }],
     ['Power', {
-      breakers: yes('Breakers can open', 'Off: a strip carries any load.'), breakerWatts: pick('Each power strip carries', '', [[2300, '10 A'], [3680, '16 A'], [7360, '32 A']]), outages: pick('Power cuts', '', [[0, 'never'], [0.5, 'rarely'], [1, 'sometimes'], [3, 'often']]), batteryMinutes: pick('Batteries last at full load', '', [[2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [60, 'an hour']]), genFail: pick('A generator refuses to start', '', [[0, 'never'], [0.15, '1 in 7 times'], [0.5, 'half the time']]),
+      breakers: yes('Breakers can open', 'Off: a strip carries any load.'), breakerWatts: pick('Each power strip carries', '', [[2300, '10 A'], [3680, '16 A'], [7360, '32 A'], [NEVER, 'any load']]), outages: pick('Power cuts', '', [[0, 'never'], [0.5, 'rarely'], [1, 'sometimes'], [3, 'often']]), batteryMinutes: pick('Batteries last at full load', '', [[2, '2 minutes'], [5, '5 minutes'], [15, '15 minutes'], [60, 'an hour']]), genFail: pick('A generator refuses to start', '', [[0, 'never'], [0.15, '1 in 7 times'], [0.5, 'half the time']]),
     }],
     ['Heat and wear', {
       heat: yes('Heat', 'Off: the air never warms up.'), throttle: yes('Hot machines slow down', 'And switch off when it gets too hot.'), faultRate: pick('Parts wear out', '', [[0, 'never'], [0.4, 'slowly'], [1, 'as usual'], [3, 'fast']]), warnEarly: yes('Warn me before things fail', ''), spares: yes('Repairs use spare parts', 'Off: you always have one in hand.'),
@@ -22,7 +22,7 @@ const OWN = (function (root) {
   const spec = {}; for (const [, group] of LIST) Object.assign(spec, group);
   const good = (k, v) => Object.hasOwn(spec, k) && (spec[k].flag ? typeof v === 'boolean' : spec[k].options.some(([x]) => x === v));
   let mine = {}, base = { ...DC.rules }, slot = DC.slot;
-  const plain = DC.setRules, apply = () => plain({ ...base, ...mine });
+  const plain = DC.setRules, apply = () => plain({ ...base, ...Object.fromEntries(Object.entries(mine).map(([k, v]) => [k, v === NEVER ? Infinity : v])) });
   DC.setRules = (changes) => { base = { ...changes }; apply(); };
   const load = (d) => { const next = Object.fromEntries(Object.entries(d && typeof d === 'object' ? d : {}).filter(([k, v]) => good(k, v))), same = JSON.stringify(next) === JSON.stringify(mine); mine = next; slot = DC.slot; if (!same) apply(); };
   let keep = null; DC.persist('ownrules', { save: () => mine, load: (d) => load(keep || d) });
@@ -32,8 +32,8 @@ const OWN = (function (root) {
     LIST: LIST.map(([n, g]) => [n, Object.entries(g).map(([k, v]) => ({ k, ...v }))]), get mine() { return { ...mine }; }, now, has: (k) => Object.hasOwn(mine, k), get count() { return Object.keys(mine).length; },
     /* a rule nobody has built yet, or one this mode does not use, is not offered */
     offered: (k) => DC.rules[k] !== undefined,
-    set(k, v) { if (!good(k, v)) return false; mine = { ...mine }; delete mine[k]; apply(); if (now(k) !== v) mine[k] = v; apply(); DC.changed('rules'); return true; },
-    reset(k) { if (k) { mine = { ...mine }; delete mine[k]; } else mine = {}; apply(); DC.changed('rules'); },
+    set(k, v) { if (!good(k, v)) return false; DC.mark(); mine = { ...mine }; delete mine[k]; apply(); if (now(k) !== v) mine[k] = v; apply(); DC.changed('rules'); return true; },
+    reset(k) { DC.mark(); if (k) { mine = { ...mine }; delete mine[k]; } else mine = {}; apply(); DC.changed('rules'); },
   };
   return O;
 })(typeof window !== 'undefined' ? window : globalThis);
