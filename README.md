@@ -22,6 +22,10 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/modes.js`, `src/help.js`, `css/modes.css` | easy and realistic mode, the picker, and what their rules do |
 | `src/coach.js`, `src/tutorial.js` | the strip that walks through steps, and the steps |
 | `src/sandbox.js`, `src/sandbox-core.js`, `src/lab.js`, `src/labview.js`, `css/sandbox.css` | sandbox mode and the Lab, see `docs/sandbox.md` |
+| `src/net.js` | network rules: VLANs, addresses, routing, and why something fails |
+| `src/radio.js`, `src/traffic.js` | radio and Wi-Fi, and real bytes cut into packets |
+| `src/network.js` | the network of this game: router, PoE switch, access points, settings, faults |
+| `src/scene-net.js`, `src/net-ui.js`, `css/network.css` | the Network screen: map, floor plan with waves, cards |
 
 ## Adding to the game
 
@@ -77,3 +81,10 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 **A new machine** can say what is inside it with `parts: {disk, fan, dimm, psu, raid}` in `DC.addKind`.
 
 `node test/play-plant.js` breaks things and mends them in a real browser.
+## The network
+
+`DC.net.now()` is the current network; `DC.net.ping(fromId, toId | 'router' | 'internet')` returns `{ok, ms, path}` or `{ok: false, why: {code, text, fix, at}}`. `DC.online(device)` means it can really reach the internet. Change things with `DC.net.setHost / setPort / setNet / setAp`, move access points and people with `DC.net.move(id, x, y)`, and use `DC.net.breakIt()` and `DC.net.mend()` for faults. Until a router is cabled to the carrier panel, the carrier's box runs one network with automatic addresses, so a first server just works. The rule `manualAddresses: true` makes servers start without an address.
+
+`DC.ether` is the one shared radio space and `DC.traffic` moves real bytes; both report through `DC.on('data', ({event, job, packet}) => {})`. `DC.netDevices()` lists `{id, name, x, y}` in metres, `DC.radioWalls()` all walls, and `DC.addRadioWalls(() => walls)` adds more. `DC.plan` is the storey around the room.
+
+Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, an access point uses one band at a time, and two cables between the same switches do no harm.

@@ -1,10 +1,10 @@
-/* Radio. AIR is Wi-Fi: who hears which access point, and how fast. Ether is everything else that transmits:
+/* Radio. WIFI is Wi-Fi: who hears which access point, and how fast. Ether is everything else that transmits:
    beacons, walkie-talkies, microwave ovens, jammers. It carries real bytes as real symbols with real noise.
    Received power = transmit power + antenna gain - path loss - walls.
    Path loss is the free-space loss at one metre plus 10 n log10(distance), with n = 2.2 indoors.
    Wall losses are typical survey figures, not measurements of a real building. */
-const AIR = (() => {
-  const WALL = { glass: { n: 'glass', 2: 2, 5: 3 }, dry: { n: 'plasterboard', 2: 3, 5: 4 }, brick: { n: 'brick', 2: 7, 5: 12 }, conc: { n: 'concrete', 2: 13, 5: 23 }, rack: { n: 'a rack row', 2: 16, 5: 22 } };
+const WIFI = (() => {
+  const WALL = { glass: { n: 'glass', 2: 2, 5: 3 }, dry: { n: 'plasterboard', 2: 3, 5: 4 }, brick: { n: 'brick', 2: 7, 5: 12 }, conc: { n: 'concrete', 2: 13, 5: 23 }, rack: { n: 'a rack', 2: 9, 5: 13 } };
   const BAND = { 2: { n: '2.4 GHz', mhz: 2437, ch: [1, 6, 11], width: 20, floor: -95 }, 5: { n: '5 GHz', mhz: 5500, ch: [36, 52, 100, 149], width: 80, floor: -89 } };
   const JOIN = -80, GAIN = 3;
   // signal-to-noise needed for each 802.11ax rate, and the rate in Mb/s for two streams in 20 MHz; 80 MHz carries 4.19 times as much
@@ -29,16 +29,16 @@ const AIR = (() => {
 
 /* ---------- anything that transmits ----------
    An emitter is { id, x, y, mhz, width, pw } with pw in dBm, plus on: false to silence it.
-   The sandbox can add, move and remove them; Wi-Fi feels the interference through AIR.join. */
+   The sandbox can add, move and remove them; Wi-Fi feels the interference through WIFI.join. */
 const MOD = { bpsk: { n: 'BPSK', bits: 1 }, qpsk: { n: 'QPSK', bits: 2 }, qam16: { n: '16-QAM', bits: 4 } };
 class Ether {
   constructor({ walls = [], rnd = Math.random } = {}) { this.walls = walls; this.rnd = rnd; this.list = new Map(); }
   add(e) { const q = { mhz: 446, width: .0125, pw: 20, on: true, ...e }; this.list.set(q.id, q); return q; }
   remove(id) { this.list.delete(id); }
   /* what a wall costs at any frequency, from its 2.4 and 5 GHz figures */
-  static wall(kind, mhz) { const w = AIR.WALL[kind], k = Math.log(w[5] / w[2]) / Math.log(5500 / 2437); return w[2] * (mhz / 2437) ** Math.min(k, 1.2); }
+  static wall(kind, mhz) { const w = WIFI.WALL[kind], k = Math.log(w[5] / w[2]) / Math.log(5500 / 2437); return w[2] * (mhz / 2437) ** Math.min(k, 1.2); }
   /* dBm arriving at x, y */
-  level(e, x, y) { const d = Math.max(.5, Math.hypot(x - e.x, y - e.y)); let p = e.pw - (20 * Math.log10(e.mhz) - 27.55 + 22 * Math.log10(d)); for (const w of AIR.through(e, x, y, this.walls)) p -= Ether.wall(w[4], e.mhz); return p; }
+  level(e, x, y) { const d = Math.max(.5, Math.hypot(x - e.x, y - e.y)); let p = e.pw - (20 * Math.log10(e.mhz) - 27.55 + 22 * Math.log10(d)); for (const w of WIFI.through(e, x, y, this.walls)) p -= Ether.wall(w[4], e.mhz); return p; }
   /* total milliwatts falling inside a slice of spectrum, leaving out one emitter */
   power(x, y, { mhz, width }, skip) {
     let mw = 0; for (const e of this.list.values()) { if (!e.on || e.id === skip) continue; const lap = Math.min(mhz + width / 2, e.mhz + e.width / 2) - Math.max(mhz - width / 2, e.mhz - e.width / 2); if (lap > 0) mw += 10 ** (this.level(e, x, y) / 10) * Math.min(1, lap / e.width); } return mw;
@@ -61,4 +61,4 @@ class Ether {
     return { ...h, bytes: out, flips, ok: flips === 0, ber: n ? flips / (n * 8) : 0, dots };
   }
 }
-if (typeof module !== 'undefined') module.exports = { AIR, Ether, MOD };
+if (typeof module !== 'undefined') module.exports = { WIFI, Ether, MOD };

@@ -1,0 +1,38 @@
+/* Builds a network, breaks it and fixes it, all through the page. Needs Playwright: node test/play-network.js [folder for screenshots] */
+const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
+const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
+const play = async (b, name, o) => {
+  const errors = [], p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(url); await p.waitForTimeout(600);
+  const rest = (n = 350) => p.waitForTimeout(n), shot = async (n) => out && p.screenshot({ path: `${out}/${name}-${n}.png` }), dev = (kind, n = 0) => p.evaluate(([k, i]) => DC.state.devices.filter((d) => d.kind === k)[i].id, [kind, n]);
+  const mid = (id) => p.evaluate((q) => { const r = DC.screenRect(q); return [r.x + r.w / 2, r.y + r.h / 2]; }, id), tap = async (id) => { const a = await mid(id); if (o.hasTouch) await p.touchscreen.tap(...a); else await p.mouse.click(...a); await rest(500); };
+  const fit = async () => { while (await p.evaluate(() => { const d = DC.loose()[0]; if (d) DC.focus(d.id); return !!d; })) { await rest(500); for (const a of ['mount', 'cable', 'power']) { await p.click(`[data-act=${a}]`); await rest(); } } };
+  const reaches = (id, to = 'internet') => p.evaluate(([a, z]) => DC.net.ping(a, z).ok, [id, to]), verdict = () => p.textContent('.verdict');
+
+  /* build */
+  await fit(); const a = await dev('compute'); assert.ok(await reaches(a), 'the first server is online without any settings');
+  await p.click('[data-dock=shop]'); for (const k of ['router', 'poe', 'ap', 'compute']) await p.click(`[data-act=order-${k}]`); await p.keyboard.press('Escape'); await p.click('[data-speed="8"]'); await p.waitForFunction(() => !DC.state.orders.length); await p.click('[data-speed="0"]'); await fit();
+  await p.click('[data-dock=network]'); await rest(700); await p.click('[data-tool=net-plan]'); await rest(500); const ap = await dev('ap'); await tap(ap); await p.click('[data-act=cable]'); await rest(700); await shot('waves');
+  for (const id of [a, await dev('compute', 1), 'w1', 'w2', 'w3']) assert.ok(await reaches(id), id + ' is online'); assert.equal(await reaches('w4'), false, 'the door sensor only speaks 2.4 GHz');
+  await p.click('button:has-text("2.4 GHz")'); await rest(); assert.ok(await reaches('w4'), 'and joins once the access point does too');
+  if (!o.hasTouch) { const m = await mid(ap); await p.mouse.move(...m); await p.mouse.down(); await p.mouse.move(m[0] - 60, m[1] - 90, { steps: 6 }); await p.mouse.up(); assert.ok(await p.evaluate((i) => DC.device(i).floor.x < 5.5, ap), 'access points can be dragged'); await p.click('[data-tool=net-cover]'); await rest(); await shot('coverage'); await p.click('[data-tool=net-cover]'); }
+  await p.evaluate(() => DC.select(null)); await rest(); await p.click('[data-tool=net-map]'); await rest(700); await shot('map');
+
+  /* break an address by hand, read why, and fix it */
+  await p.evaluate((i) => DC.select(i), a); await rest(600); await p.click('summary:has-text("Address")'); await p.click('button:has-text("Fixed")'); await rest(); await p.fill('[data-f$=gw]', '10.0.10.200'); await p.click('[data-act=save-address]'); await rest();
+  assert.equal(await reaches(a), false); await p.click('[data-act=test]'); await rest(1500); assert.match(await verdict(), /Nothing answers at .*gateway/); await shot('broken');
+  await p.fill('[data-f$=gw]', '10.0.10.1'); await p.click('[data-act=save-address]'); await rest(); await p.click('[data-act=test]'); await rest(); assert.match(await verdict(), /Reached the internet/);
+
+  /* a pulled cable */
+  await p.evaluate(() => DC.select(null)); const poe = await dev('poe'); await p.evaluate((i) => DC.select(i), poe); await rest(600); await p.click('.netports li:has-text("Router 1") .x'); await rest(); assert.equal(await reaches('w1'), false); await p.click('[data-act=cable]'); await rest(); assert.ok(await reaches('w1'));
+
+  /* a real message */
+  await p.evaluate((i) => DC.select(i), a); await rest(600); await p.click('summary:has-text("Send a message")'); await p.selectOption('select[aria-label="Send to"]', 'w1'); await p.fill('textarea', 'Lights are on 💡'); await p.click('[data-act=send]'); await p.waitForFunction(() => DC.traffic.has('w1').length); assert.equal(await p.evaluate(() => DC.net.text(DC.traffic.has('w1')[0].bytes)), 'Lights are on 💡');
+
+  /* practice faults, and saving */
+  await p.evaluate(() => DC.select(null)); await rest(); await p.click('[data-tool=net-check]'); await p.click('[data-act=break]'); await rest(500); assert.ok(await p.evaluate(() => DC.net.cfg.fault)); await p.click('#hint button'); await rest(); await p.click('button:has-text("Put everything back")'); await rest(); assert.ok(await reaches(a)); assert.ok(await reaches('w1')); await p.keyboard.press('Escape');
+  await p.evaluate(() => DC.save()); await p.reload(); await rest(700); assert.ok(await reaches('w1'), 'still works after a reload'); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.deepEqual(errors, []);
+};
+(async () => {
+  const b = await chromium.launch(); try { await Promise.all([play(b, 'desk', { viewport: { width: 1360, height: 860 } }), play(b, 'phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), play(b, 'small', { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true })]); console.log('Built, broke and fixed a network on desktop and phones.'); } finally { await b.close(); }
+})().catch((e) => { console.error(e); process.exit(1); });
