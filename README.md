@@ -2,7 +2,7 @@
 
 A 2D game about building and running a small datacenter: put gear in racks, plug in every cable, keep customers online.
 
-Open `index.html` in a browser. There is nothing to install or build. Rules are tested with `node --test test/*.test.js`.
+Open `index.html` in a browser. There is nothing to install or build. Rules are tested with `node --test test/*.test.js`. `node test/play.js` plays the first morning in a browser with a mouse and with touch (it needs Playwright).
 
 ## How the code is laid out
 
