@@ -4,13 +4,14 @@
   'use strict';
   const DC = window.DC, el = DC.el, button = DC.button, pal = DC.pal, view = DC.view, C = SandboxCore;
   const FLAG = 'coldaisle.sandbox', store = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem() { throw new Error('no storage'); }, removeItem() {} }; } })();
-  const FREE = { money: false, customers: false, delivery: 0, breakers: true, work: 55, hours: 1 };
+  const FREE = { money: false, customers: false, delivery: 0, breakers: true, work: 55, hours: 1, boot: true, heat: true, wear: false };
   let on = false, rules = { ...FREE }, off = [];
   const S = () => DC.state;
 
   /* ---------- rules the player can change ---------- */
   const busy = DC.busy; DC.busy = (d) => (on ? rules.work / 100 : busy(d));
-  function applyRules() { if (on) DC.setRules({ ...(typeof MODE === 'undefined' ? {} : MODE.rules), money: rules.money, customers: rules.customers, delivery: rules.delivery, hoursPerSecond: rules.hours, ...(rules.breakers ? {} : { breakerWatts: 1e9 }) }); DC.changed('rules'); }
+  /* boot, heat, faultRate and the rest are read by plant.js */
+  function applyRules() { if (on) DC.setRules({ ...(typeof MODE === 'undefined' ? {} : MODE.rules), money: rules.money, customers: rules.customers, delivery: rules.delivery, hoursPerSecond: rules.hours, ...(rules.breakers ? {} : { breakerWatts: 1e9 }), breakers: rules.breakers, heat: rules.heat, boot: rules.boot ? 60 : 0, faultRate: rules.wear ? 1 : 0, outages: 0, genFail: 0, spares: false }); DC.changed('rules'); }
   const setRule = (k, v) => { rules[k] = v; applyRules(); };
 
   /* ---------- events ---------- */
@@ -26,12 +27,22 @@
   /* one-off: the cable really comes out, and stays out until someone plugs it back in */
   const LOOSE = { id: 'cable', name: 'A cable comes loose', group: 'hardware', note: 'Plug it back in yourself', target: 'own-cable', start(t) { const c = DC.cable(t); if (!c) return false; S().cables = S().cables.filter((x) => x !== c); DC.changed('cable'); DC.emit('unplugged', c); return true; } };
   /* Other files bring their own: DC.plantFaults() and DC.plantTargets(kind), with severity from 0 to 1. */
-  const plant = () => (DC.plantFaults ? DC.plantFaults().map((f) => ({ ...f, severity: true, start: (t, s) => f.start(t, s / 3) })) : null);
+  const NOTE = { // in words a player can act on
+    grid: 'Batteries carry the room until the generators run', generator: 'You notice only when the grid is down too', ups: 'Everything on that feed goes dark', battery: 'Harmless, until the grid goes down', breaker: 'Reset it in the rack', 'cooler-fan': 'No air moves until it is fixed', 'cooler-compressor': 'Air moves, but it isn’t cold', filter: 'Less cold air gets through',
+    heatwave: 'The air handlers have to work harder', disk: 'A server can lose one and keep its data', fan: 'The server runs hotter', psu: 'The other cord takes over, if there is one', dimm: 'The server may stop',
+  }, GRADED = new Set(['grid', 'battery', 'filter', 'heatwave', 'disk', 'fan', 'psu', 'dimm']); // the rest are simply on or off
+  const plant = () => (DC.plantFaults ? DC.plantFaults().map((f) => ({ note: NOTE[f.id], ...f, severity: GRADED.has(f.id), start: (t, s) => f.start(t, s / 3) })) : null);
   const faults = () => [...(plant() || OWN), LOOSE];
   const targets = (k) => (k === 'own-feed' ? ['A', 'B'].map((id) => ({ id, name: `Feed ${id}` })) : k === 'own-strip' ? named(S().devices.filter((d) => d.kind === 'strip')) : k === 'own-machine' ? named(machines()) : k === 'own-cable' ? S().cables.map((c) => ({ id: c.id, name: `${DC.portName(c.a)} to ${DC.portName(c.b)}` })) : DC.plantTargets ? DC.plantTargets(k) : []);
   const ev = C.createEvents({ faults, targets, status: () => ({ up: machines().filter((d) => DC.online(d)).length, total: machines().length }), start: (f, t, s) => f.start(t, s), stop: (f, t) => f.stop(t) });
+  /* A layout opens with its machines already running, and an undo can turn one machine into another with the same number. */
+  function settle() {
+    const P = DC.plant; if (!P || typeof PLANT === 'undefined') return; const st = P.st;
+    for (const d of S().devices) { const u = st.units[d.id]; if (u && ['disk', 'fan', 'dimm', 'psu'].some((k) => u.parts[k].length !== (P.parts(d)[k] || (k === 'psu' ? DC.inlets(d).length : 0)))) PLANT.forget(st, d.id); }
+    PLANT.step(st, P.room(), .2, { ...DC.rules, boot: 0, faultRate: 0, outages: 0 }); for (const d of S().devices) { const u = st.units[d.id]; if (u && !d.on) { u.on = false; u.state = 'off'; } } P.sync();
+  }
   /* Undo and loading bring back an older state, which knows nothing about what is happening now. */
-  const resync = () => { if (DC.plantFaults) return; for (const t of ['A', 'B']) S().feeds[t].up = !feedDown.has(t) && !feedDown.has('all'); for (const d of S().devices) if (broke.has(d.id)) d.broken = true; else delete d.broken; };
+  const resync = () => { if (DC.plantFaults) return settle(); for (const t of ['A', 'B']) S().feeds[t].up = !feedDown.has(t) && !feedDown.has('all'); for (const d of S().devices) if (broke.has(d.id)) d.broken = true; else delete d.broken; };
 
   /* ---------- the Lab ---------- */
   DC.ether = DC.ether || new Ether();
@@ -56,14 +67,14 @@
   if (DC.addRadioWalls) DC.addRadioWalls(lab.built); // the network puts them on the air with its own walls
   lab.running = () => S().speed > 0;
   DC.persist('lab', { save: () => lab.snapshot(), load(o) { lab.restore(o); } });
-  DC.persist('sandbox', { save: () => rules, load(o) { const q = o && typeof o === 'object' ? o : {}, n = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d); rules = { money: !!q.money, customers: !!q.customers, breakers: q.breakers !== false, delivery: n(q.delivery, 0, 72, 0), work: n(q.work, 0, 100, FREE.work), hours: n(q.hours, .1, 24, 1) }; } });
+  DC.persist('sandbox', { save: () => rules, load(o) { const q = o && typeof o === 'object' ? o : {}, n = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d); rules = { money: !!q.money, customers: !!q.customers, breakers: q.breakers !== false, boot: q.boot !== false, heat: q.heat !== false, wear: !!q.wear, delivery: n(q.delivery, 0, 72, 0), work: n(q.work, 0, 100, FREE.work), hours: n(q.hours, .1, 24, 1) }; } });
 
   const px = () => ({ s: view.s, x: -view.x * view.s, y: -view.y * view.s }), id = (s) => (s ? 'lab:' + (s.g || s.w).id : null);
   let card = null, waves = true;
   const lv = DC.labView = LabView.create({ lab, view: px, say: DC.say, before: () => DC.mark(), onchange: () => DC.changed('lab'), onselect(s) { card = null; DC.select(id(s)); DC.refresh(); } });
   const edit = (fn, quiet) => { DC.mark(); fn(); if (!quiet) DC.changed('lab'); };
   const scene = {
-    label: 'Lab', icon: 'M9 3h6M10 3v6L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8', zoom: { min: .7, max: 8 }, home: () => DC.scenes.room.home(), limits: () => DC.scenes.room.limits(),
+    label: 'Lab', dock: false, parent: 'sandbox', icon: 'M9 3h6M10 3v6L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8', zoom: { min: .7, max: 8 }, home: () => DC.scenes.room.home(), limits: () => DC.scenes.room.limits(),
     leave() { lv.connect(null); lv.select(null); },
     metres: true, backdrop: (c, v) => DC.scenes.room.backdrop && DC.scenes.room.backdrop(c, v), // the room's floor, once it is drawn apart from its contents
     draw(c, v) {
@@ -100,7 +111,7 @@
   /* Layouts to start from. Each is built once with the game's own actions, then opened like a saved one. */
   const hall = (racks, each) => () => { for (let i = 0; i < racks; i++) { const r = DC.place.rack(1.8 + (i % 4) * .8, i < 4 ? 1.8 : 3.6, i < 4 ? 'down' : 'up', 24); if (!i) DC.place.device('carrier', { rack: r.id, slot: 0, name: 'Carrier panel', on: true }); stock(r.id, each); } S().vents = { '4,5': 1, '5,5': 1, '6,5': 1 }; };
   const START = [{ name: 'One rack, running', note: 'A switch and four servers', build: hall(1, 4) }, { name: 'Three busy racks', note: 'Eight servers each', build: hall(3, 8) }, { name: 'An empty room', note: 'Only the carrier’s rack', build: hall(1, 0) }];
-  function build(t) { const was = DC.serialise(), ext = was.ext; asOne(() => { DC.state = DC.fresh(); t.build(); }); DC.unmark(); const made = DC.serialise(); DC.restore(was); return { ...made, hours: was.hours, ext: { ...ext, lab: undefined, net: undefined } }; }
+  function build(t) { const was = DC.serialise(), ext = was.ext; asOne(() => { DC.restore(DC.fresh()); t.build(); }); DC.unmark(); const made = DC.serialise(); DC.restore(was); return { ...made, hours: was.hours, ext: { ...ext, lab: undefined, net: undefined, plant: undefined } }; }
 
   /* Layout codes come from other people, so nothing in one is taken on trust. */
   function vet(o) {
@@ -113,7 +124,7 @@
     const port = (v) => { const [i, p, x] = String(v).split(':'), d = s.devices.find((q) => q.id === i); if (x != null || !d || used.has(v)) bad(); used.add(v); return DC.catalog[d.kind].ports.find((q) => q.id === p) || bad(); };
     s.cables = o.cables.map((c) => { const type = DC.cableFor(port(c.a).type, port(c.b).type) || bad(); return { id: once(ref(c.id, 'c')), type, a: c.a, b: c.b, ...(c.tidy ? { tidy: true } : {}) }; });
     for (const k in o.vents || {}) if (/^\d{1,2},\d{1,2}$/.test(k)) s.vents[k] = 1;
-    s.next = Math.max(num(o.next || 1), ...[...ids].map((i) => +i.slice(1) + 1)); return { ...s, ext: { ...DC.serialise().ext, net: vetNet((o.ext || {}).net, ids), lab: (o.ext || {}).lab, sandbox: (o.ext || {}).sandbox } };
+    s.next = Math.max(num(o.next || 1), ...[...ids].map((i) => +i.slice(1) + 1)); return { ...s, ext: { ...DC.serialise().ext, plant: undefined, net: vetNet((o.ext || {}).net, ids), lab: (o.ext || {}).lab, sandbox: (o.ext || {}).sandbox } };
   }
   /* Network settings, kept only where they make sense. Files that machines hold stay private to the game they were in. */
   function vetNet(o, ids) {
@@ -152,6 +163,7 @@
   }
   function rulesTab(b) {
     b.append(DC.toggle('Money', 'Pay for gear and electricity', () => rules.money, (v) => setRule('money', v)), DC.toggle('Customers', 'People ask to rent your servers', () => rules.customers, (v) => setRule('customers', v)), DC.toggle('Waiting for deliveries', 'Six hours from order to arrival', () => rules.delivery > 0, (v) => setRule('delivery', v ? 6 : 0)), DC.toggle('Breakers trip', 'Overloaded power strips switch off', () => rules.breakers, (v) => setRule('breakers', v)),
+      ...(DC.plantFaults ? [DC.toggle('Machines take time to start', null, () => rules.boot, (v) => { setRule('boot', v); if (!v) for (const u of Object.values(DC.plant.st.units)) u.boot = 0; }), DC.toggle('Heat', 'Hot machines slow down, then shut down', () => rules.heat, (v) => setRule('heat', v)), DC.toggle('Parts wear out', 'Disks, fans and power supplies fail with age', () => rules.wear, (v) => setRule('wear', v))] : []),
       slide('How hard machines work', 0, 100, 5, () => rules.work, (v) => setRule('work', v), (v) => `${v}%`), slide('Game hours per second', 1, 24, 1, () => rules.hours, (v) => setRule('hours', v), (v) => String(v)));
   }
   function layouts(b) {
@@ -165,7 +177,7 @@
   }
   const TABS = { events: ['Events', events], rules: ['Rules', rulesTab], layouts: ['Layouts', layouts] };
   let sheetBody = null, seen = 0;
-  const sheet = { label: 'Sandbox', icon: 'M4 20h16M6 20l2-9h8l2 9M12 11V6M12 6h5l-1.500 2L17 10h-5', badge: () => ev.active.length, render(b) { sheetBody = b; seen = ev.version; b.append(el('div', { class: 'lab-seg', role: 'group', 'aria-label': 'Sandbox' }, Object.entries(TABS).map(([k, [n]]) => el('button', { 'aria-pressed': String(k === tab), 'data-act': 'tab-' + k, onclick() { tab = k; DC.redrawSheet(); } }, n)))); TABS[tab][1](b); } };
+  const sheet = { label: 'Sandbox', icon: 'M4 20h16M6 20l2-9h8l2 9M12 11V6M12 6h5l-1.500 2L17 10h-5', badge: () => ev.active.length, render(b) { sheetBody = b; seen = ev.version; if (view.name !== 'lab') b.append(el('button', { class: 'sand-row kit sand-lab', 'data-act': 'open-lab', onclick() { DC.openSheet(null); DC.select(null); DC.go('lab'); } }, DC.icon(scene.icon), el('span', {}, 'Open the Lab', el('small', {}, 'Gadgets, radio and messages')))); b.append(el('div', { class: 'lab-seg', role: 'group', 'aria-label': 'Sandbox' }, Object.entries(TABS).map(([k, [n]]) => el('button', { 'aria-pressed': String(k === tab), 'data-act': 'tab-' + k, onclick() { tab = k; DC.redrawSheet(); } }, n)))); TABS[tab][1](b); } };
 
   /* ---------- the gadget box ---------- */
   function placeGadget(k) { DC.openSheet(null); const i = view.inset; lv.place(k, i.l + (view.w - i.l - i.r) / 2, i.t + (view.h - i.t - i.b) / 2); }
