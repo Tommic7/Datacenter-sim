@@ -136,7 +136,7 @@
 
   /* ================= the floor plan and its waves ================= */
   const PX = 18, GW = Math.ceil(PLAN.w * PX), GH = Math.ceil(PLAN.h * PX), LUT = Float32Array.from({ length: 1024 }, (_, i) => Math.cos(i / 1024 * 2 * Math.PI)); const sheet = document.createElement('canvas'); sheet.width = GW; sheet.height = GH; const sc = sheet.getContext('2d'), img = sc.createImageData(GW, GH); const fields = new Map(); let waveAt = 0, coverKey = '', share = 0;
-  S.cover = false;
+  S.cover = false; const compact = () => view.phone || DC.sideways();
   const field = (id, key, level, x, y, len) => { // what one transmitter does to every spot on the plan, worked out once per change
     const f = fields.get(id); if (f && f.key === key) return f; const amp = new Float32Array(GW * GH), ph = new Float32Array(GW * GH), dbm = new Float32Array(GW * GH);
     for (let j = 0, i = 0; j < GH; j++) for (let k = 0; k < GW; k++, i++) { const px = (k + 0.5) / PX, py = (j + 0.5) / PX, p = level(px, py); dbm[i] = p; const a = Math.max(0, Math.min(1, (p + 82) / 46)); amp[i] = a * a * (3 - 2 * a) * 0.95; ph[i] = Math.hypot(px - x, py - y) / len * 1024; }
@@ -176,8 +176,8 @@
     for (const r of DC.state.racks) { const b = DC.rackBox(r); P.rect(c, 'enamel', b.x, b.y, b.w, b.h, { radius: 0.04, tint: pal.frame, raise: 0.02 }); DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2, 0.17, { align: 'center', weight: 600, fill: '#eaf4f2' }); }
     const sel = N.cfg.clients.find((q) => q.id === DC.selected), air = sel && N.air(sel.id); if (air) drawBeam(c, sel, { ...N.place(air.ap), ...N.ap(air.ap) });
     drawPackets(c, 1.2 * px); drawStop(c, 1.2 * px);
-    for (const d of N.aps()) { const { x, y } = d.floor; if (DC.selected === d.id) ring(c, x, y, 0.32); puck(c, x, y, 0.2, DC.running(d)); if (!view.phone || view.s > 45) tag(c, d.name, x, y + Math.max(0.4, 24 / view.s), DC.running(d) ? null : 'off'); }
-    for (const q of N.cfg.clients) { const a = N.air(q.id); if (DC.selected === q.id) ring(c, q.x, q.y, 0.32); const z = Math.max(0.36, 19 / view.s); N.icon(c, q.kind, q.x, q.y, z); c.save(); c.translate(q.x + z * 0.68, q.y - z * 0.25); c.scale(z / 0.36, z / 0.36); bars(c, 0, 0, a); c.restore(); if (!view.phone || DC.selected === q.id || view.s > 45) tag(c, q.name, q.x, q.y + Math.max(0.4, 24 / view.s)); }
+    for (const d of N.aps()) { const { x, y } = d.floor; if (DC.selected === d.id) ring(c, x, y, 0.32); puck(c, x, y, 0.2, DC.running(d)); if (!compact() || view.s > 45) tag(c, d.name, x, y + Math.max(0.4, 24 / view.s), DC.running(d) ? null : 'off'); }
+    for (const q of N.cfg.clients) { const a = N.air(q.id); if (DC.selected === q.id) ring(c, q.x, q.y, 0.32); const z = Math.max(0.36, 19 / view.s); N.icon(c, q.kind, q.x, q.y, z); c.save(); c.translate(q.x + z * 0.68, q.y - z * 0.25); c.scale(z / 0.36, z / 0.36); bars(c, 0, 0, a); c.restore(); if (!compact() || DC.selected === q.id || view.s > 45) tag(c, q.name, q.x, q.y + Math.max(0.4, 24 / view.s)); }
   }
   const ring = (c, x, y, r) => { c.strokeStyle = pal.violet; c.lineWidth = 0.05; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); };
   const tag = (c, s, x, y, note) => { const q = Math.max(0.17, 11.5 / view.s); c.font = `600 ${q}px "Familjen Grotesk", Arial, sans-serif`; const t = note ? `${s}, ${note}` : s, w = c.measureText(t).width + q; c.globalAlpha = 0.86; c.fillStyle = pal.panel; c.beginPath(); c.roundRect(x - w / 2, y - q * 0.75, w, q * 1.5, q * 0.5); c.fill(); c.globalAlpha = 1; DC.text(c, t, x, y + q * 0.06, q, { align: 'center', weight: 600, fill: note ? pal.feedB : pal.ink }); };
@@ -196,7 +196,7 @@
   Object.assign(S, {
     show(mode) { if (S.mode === mode) return; S.mode = mode; S.zoom = mode === 'map' ? { min: 0.6, max: 7 } : { min: 0.7, max: 7 }; if (view.name === 'network') { DC.fit(null, true); DC.emit('net-mode', mode); } },
     enter(o) { if (o.mode) S.mode = o.mode; sync(); DC.emit('net-mode', S.mode); }, leave() { S.line = null; probe = null; },
-    home() { if (S.mode === 'radio') return { x: -0.5, y: -0.5, w: PLAN.w + 1, h: PLAN.h + 1 }; sync(); const b = map.box, w = Math.max(b.w, view.phone ? 370 : 980); if (view.phone) return { x: b.x - (w - b.w) / 2, y: b.y, w, h: b.h < w * 1.9 ? Math.max(b.h + 24, 420) : w * 1.5 }; const h = Math.max(b.h, 560); return { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h }; },
+    home() { if (S.mode === 'radio') return { x: -0.5, y: -0.5, w: PLAN.w + 1, h: PLAN.h + 1 }; sync(); const b = map.box, w = Math.max(b.w, view.phone ? 370 : 980); if (view.phone) return { x: b.x - (w - b.w) / 2, y: b.y, w, h: b.h < w * 1.9 ? Math.max(b.h + 24, 420) : w * 1.5 }; if (DC.sideways()) { const q = map.nodes.get('internet'), cx = q ? q.x + BW / 2 : b.x + b.w / 2; return { x: cx - 220, y: b.y, w: 440, h: 215 }; } const h = Math.max(b.h, 560); return { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h }; },
     limits() { return S.mode === 'radio' ? { x: 0, y: 0, w: PLAN.w, h: PLAN.h } : map.box; },
     draw(c) { if (S.mode === 'radio') drawPlan(c); else drawMap(c); },
     frame(dt) { sync(); stepProbe(dt); life(dt); for (const q of map.nodes.values()) { q.sx.step(dt); q.sy.step(dt); } },

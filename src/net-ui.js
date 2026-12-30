@@ -120,7 +120,7 @@
   let hint = DC.hint; const mineHint = () => { const f = N.cfg.fault, on = view.name === 'network'; if (f) return { text: `Something broke. ${f.hurt.length === 1 ? `${word(f.hurt[0])} is` : `${f.hurt.length} devices are`} offline.`, label: on ? 'Check' : 'Look', run: () => (on ? DC.openSheet('check') : DC.go('network')) }; return null; };
   DC.on('ready', () => { hint = DC.hint; DC.hint = () => { const h = mineHint() || hint(); return h && { ...h, text: h.text.replace(/\bpoe\b/g, 'PoE').replace(/\bwi-fi\b/g, 'Wi-Fi') }; }; });
   /* a phone has room for the card or the whole map, so frame the part you tapped */
-  DC.on('select', (id) => { if (!view.phone || view.name !== 'network' || S.mode !== 'map') return; const r = id && S.rect(id); if (r) DC.fit({ x: r.x + r.w / 2 - 180, y: r.y + r.h / 2 - 120, w: 360, h: 200 }, false, 4); else DC.fit(); });
+  DC.on('select', (id) => { if (!(view.phone || DC.sideways()) || view.name !== 'network' || S.mode !== 'map') return; const r = id && S.rect(id); if (r) DC.fit({ x: r.x + r.w / 2 - 180, y: r.y + r.h / 2 - 120, w: 360, h: 200 }, false, 4); else DC.fit(); });
 
   /* ---------- tools ---------- */
   let off = []; const tools = () => {
