@@ -1,0 +1,8 @@
+const test = require('node:test'), ok = require('node:assert'), AIR = require('../src/air.js');
+const world = (o = {}) => ({ w: 7.2, h: 5.4, cold: 22, vents: [{ x: 3.9, y: 3.9 }], inlets: [{ x: 3.4, y: 3.4, q: 1 }], exhausts: [{ x: 3.4, y: 2, q: 1, t: 38 }], returns: [{ x: 0.4, y: 1, q: 1 }], ...o });
+const run = (a, s) => { for (let i = 0; i < s * 20; i++) a.step(.05); return a; };
+test('air is cold over a vent and hot behind a rack', () => { const a = AIR.create(); a.set(world()); run(a, 60); ok.ok(a.at(3.9, 3.9) < 24, a.at(3.9, 3.9)); ok.ok(a.at(3.4, 1.8) > 30, a.at(3.4, 1.8)); });
+test('air flows from the exhaust towards the air handler', () => { const a = AIR.create(); a.set(world()); const [vx, vy] = a.flow(2, 1.5); ok.ok(vx < 0 && Math.hypot(vx, vy) > .02); });
+test('with the air handlers off, the whole room warms up', () => { const a = AIR.create(); a.set(world()); run(a, 60); const was = a.mean(); a.set(world({ cold: 34, vents: [], returns: [] })); run(a, 60); ok.ok(a.mean() > was + 6); });
+test('it stays finite in an empty room and with everything at once', () => { const a = AIR.create(); a.set(world({ vents: [], inlets: [], exhausts: [], returns: [] })); run(a, 5); ok.ok(Number.isFinite(a.mean())); a.set(world({ vents: Array.from({ length: 40 }, (_, i) => ({ x: i % 8, y: i >> 3 })) })); run(a, 20); for (const t of a.t) ok.ok(t > 10 && t < 70); });
+test('contours of a level cross the grid where the temperature does', () => { const a = AIR.create(); a.set(world()); run(a, 40); const segs = a.contour(28); ok.ok(segs.length > 4); for (let i = 0; i < segs.length; i += 4) ok.ok(Math.abs(a.at(segs[i], segs[i + 1]) - 28) < 2.5); });

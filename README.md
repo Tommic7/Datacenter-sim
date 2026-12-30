@@ -58,3 +58,22 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 **Light**: `DC.light(sceneName)` returns `{ambient: [r, g, b], lights: [{x, y, radius, color, power, glow}]}` in the scene's units, or null for none. Replace it to change the light, for a blackout say. `glow` adds a halo, for lamps.
 
 **Speed**: paint anything that covers much of the screen once, not every frame. `DC.still(c, name, key, box, draw)` keeps a picture of whatever `draw(c, region)` paints inside `box`, and paints it again only when `key` changes, the view leaves it, or a zoom ends. Put everything the picture depends on in `key`, but nothing that changes every frame. `DC.clearStills()` drops them all, and `DC.clearSprites()` does too. A scene can have `backdrop(c, view)`, drawn before layers with `under: true`. End a still with `DC.paint.light(c, region)` to light it. Light what you draw live with `DC.paint.lit(c, x, y, w, h)`, or pass `light: DC.paint.lightAt(x, y)` to `DC.paint.cable`. In the two built-in scenes, lamps stay unlit so they shine in the dark. A `DC.light` that changes every frame repaints the stills every frame, so change it in steps. `DC.drawMachine` takes `'body'` or `'lights'` as its last argument to draw only that half.
+## Power, cooling and breakdowns
+
+| File | What it does |
+| --- | --- |
+| `src/plant.js` | the one simulation of feeds, batteries, generators, breakers, air, wear and repair. Pure rules, plain JSON state |
+| `src/plant-game.js` | describes the room to it, runs it on the clock, keeps it in the save, answers `DC.running`, `DC.loads`, `DC.draw`, `DC.needs` |
+| `src/service.js`, `src/power.js` | the opened server and the power room, as scenes that only need a canvas |
+| `src/air.js` | the air in the room, for the airflow view |
+| `src/plant-ui.js` | puts all of that in the game: scenes, tools, fixtures, warnings, card facts |
+
+**Modes** tune it through the rules: `speed breakers heat throttle batteryMinutes outages genFail faultRate maxFaults spares autoRepair warnEarly setpoint`. Defaults are in `PLANT.TUNE`.
+
+**Events**: `DC.on('plant', (e) => {})` gets `{type, target, kind, slot}`. Types: `part-warning part-dead part-pulled part-fitted repaired rebuilt data-lost restored machine-dark machine-up machine-hot machine-overheated breaker-tripped breaker-opened breaker-reset grid-lost grid-back generator-on generator-stuck generator-empty battery-empty ups-failed cooler-failed filter-clogged heatwave delivered`.
+
+**For other files**: `DC.plantFaults()` lists every fault with `start stop over`, `DC.plantTargets(kind)` names what each can hit, `DC.plant.alerts()` is the sorted list of problems, `DC.showAlert(alert)` goes to one, `DC.plant.act({do, target, ...})` is every repair, `DC.act.orderPart(kind)` buys a spare, `DC.openLid(deviceId)` opens a server, `DC.roomTemp()` is the average air temperature at the racks. In the opened server and the power room, `DC.screenRect` takes `disk/3`, `spare/fan`, `bin/0`, `gen/0`, `feed/A`, `cooler/c1` and `breaker/<rack>/A`.
+
+**A new machine** can say what is inside it with `parts: {disk, fan, dimm, psu, raid}` in `DC.addKind`.
+
+`node test/play-plant.js` breaks things and mends them in a real browser.

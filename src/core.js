@@ -19,8 +19,9 @@
     income: 1,          // multiplies what customers pay
     startCash: 24000,
     offerEvery: 60,     // game hours between new offers
-    graceHours: 24,     // how long a customer accepts being offline before leaving
+    graceHours: 72,     // how long a customer accepts being offline before leaving
     breakerWatts: 3680, // one 16 A strip at 230 V
+    instantTrip: true,  // breakers open the moment they are overloaded; the plant switches this off, its breakers have to warm up
   };
   DC.rules = { ...BASE };
   DC.setRules = (changes) => { DC.rules = { ...BASE, ...changes }; DC.emit('rules', DC.rules); };
