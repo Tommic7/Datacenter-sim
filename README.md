@@ -110,3 +110,11 @@ Simplified or guessed: the floor plan and its walls are made up, wall losses are
 **Dirty fibre.** A cable can have `dirt` from 0 to 1. From 0.5 on a fibre carries no light: `DC.unlit(cable)` says so, the network reports `nolight`, and `DC.act.clean(cableId)` cleans it.
 
 `node test/play-rescue.js` solves all three rescues by hand on a desktop and four phone sizes.
+
+## Blackouts and dust
+
+`src/blackout.js` puts the lights out while `DC.plant.st.bus` is false, that is, when neither the grid nor a generator supplies the room. The dark is a layer over the finished picture, with a hole that follows the pointer or the last touch, so it repaints nothing. Layers added after it, such as warnings and airflow, stay bright. `DC.blackout.dark` is 0 to 1. With shading off the room only dims.
+
+`src/dust.js` keeps where dust lies on each air handler's filter, `src/dust-ui.js` lets a finger wipe it. The simulation's `clog` always equals the dust you see: wiping lowers it, and the last stroke calls the `clean-filter` repair, or `fix` in modes with `oneStep`.
+
+`node test/play-dark.js` plays both in a real browser.
