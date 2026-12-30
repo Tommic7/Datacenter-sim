@@ -43,7 +43,7 @@
   DC.sideways = () => window.innerHeight <= 480 && window.innerWidth > window.innerHeight; // a phone held sideways, same test as css/game.css
   DC.phoneSize = () => window.innerWidth < 760 && !DC.sideways();
   const area = () => { const i = view.inset; return { x: i.l, y: i.t, w: Math.max(60, view.w - i.l - i.r), h: Math.max(60, view.h - i.t - i.b) }; };
-  const camFor = (box, pad = 14) => { const a = area(), s = Math.min((a.w - pad * 2) / box.w, (a.h - pad * 2) / box.h); return { s, x: box.x + box.w / 2 - (a.x + a.w / 2) / s, y: box.y + box.h / 2 - (a.y + a.h / 2) / s }; };
+  const camFor = (box, pad = 14) => { const a = area(); pad = Math.min(pad, a.w / 4, a.h / 4); const s = Math.min((a.w - pad * 2) / box.w, (a.h - pad * 2) / box.h); return { s, x: box.x + box.w / 2 - (a.x + a.w / 2) / s, y: box.y + box.h / 2 - (a.y + a.h / 2) / s }; };
   const home = () => camFor(scenes[view.name].home());
   DC.fit = (box, quick, pad) => { view.framed = { box, pad }; const to = box ? camFor(box, pad) : home(); if (quick || DC.settings.calm) { Object.assign(view, to); glide = null; } else glide = to; view.atHome = !box; };
   DC.go = (name, o = {}) => {
@@ -53,7 +53,7 @@
   /* where an object is on screen, in CSS pixels: for hints and pointers from the tutorial */
   DC.screenRect = (id) => { const b = scenes[view.name].rect && scenes[view.name].rect(id); return b ? { x: (b.x - view.x) * view.s, y: (b.y - view.y) * view.s, w: b.w * view.s, h: b.h * view.s } : null; };
   /* go to whatever scene shows an object and frame it */
-  DC.focus = (id) => { const d = DC.device(id); if (d && d.rack) { DC.go('rack', { rack: d.rack, stay: true }); } else if (d) DC.go('rack', { stay: true }); else if (DC.rack(id)) { DC.go('room', { stay: true }); } DC.select(id); const b = scenes[view.name].rect(id); if (b) DC.fit(b, false, view.phone ? 12 : 60); };
+  DC.focus = (id) => { const d = DC.device(id); if (d && d.rack) { DC.go('rack', { rack: d.rack, stay: true }); } else if (d) DC.go('rack', { stay: true }); else if (DC.rack(id)) { DC.go('room', { stay: true }); } DC.select(id); const b = scenes[view.name].rect(id); if (b) DC.fit(b, false, view.phone || DC.sideways() ? 12 : 60); };
 
   /* ---------- selection ---------- */
   DC.selected = null;

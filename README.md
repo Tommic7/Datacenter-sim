@@ -42,6 +42,10 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 
 **Things to own**: `DC.addKind(kind, spec)` and `DC.art[kind] = {front(c, k), rear(c, k), lights(c, device, face, time)}`, in millimetres. `passes: 'network'` makes it a switch, `source: 'network'` an outside line. A device with `floor: {x, y}` stands in the room, not in a rack.
 
+**Daily rhythm** (`src/rhythm.js`): each customer has a 24-hour curve and runs on particular machines, so `DC.busy(d)` changes through the day. `DC.rhythm.level(who, hour)`, `.allot()` (who runs where), `.day()` (watts ahead), `DC.act.moveCustomer(id)`. The rule `rhythm: false` keeps the fixed 55%. A day starts at eight in the morning: use `DC.rhythm.clock()` for the time.
+
+**Tugging a cable**: a gentle pull makes both plugs twitch, a hard one takes the nearer plug out. The rule `tugOut: false` stops the second part.
+
 **Scenes**: `DC.addScene(name, {label, icon, home(), draw(c, view), frame(dt), tap(p), grab(p), hover(p), rect(id), badge()})`. `grab` returns `{start, move, up}` to take over a drag, or null to let the view pan. `p` has `x, y` in world units and `reach`, a finger's width. It gets its own dock button; `dock: false` leaves it out, and `parent: 'name'` lights up that place's button instead. `DC.addLayer('room', (c, view) => {}, {under: false})` draws over an existing scene. `DC.addFixture({id, name, about, x, y, w, h, solid, draw(c), facts(), buttons()})` puts something on the floor plan.
 
 **Finding things**: `DC.focus(id)` goes to an object and frames it, `DC.screenRect(id)` gives its rectangle in CSS pixels. Ids are device, rack, fixture, `device:port` or `tile:x,y`.
