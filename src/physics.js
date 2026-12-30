@@ -23,6 +23,9 @@
       this.a = { x: ax, y: ay }; this.b = { x: bx, y: by }; for (let i = 0; i < 40; i++) this.step(1 / 60, true);
       this.sleep = 0;
     }
+    /* a hand on point i; stretch() says how far it pulls beyond what the cable allows, towards each end */
+    hold(i, x, y) { this.h = i == null ? null : { i, x, y }; this.sleep = 0; }
+    index(x, y) { let best = 1, bd = 1e9; for (let i = 1; i < this.n; i++) { const d = Math.hypot(this.p[i].x - x, this.p[i].y - y); if (d < bd) { bd = d; best = i; } } return best; }
     ends(ax, ay, bx, by) {
       const moved = (e, x, y) => !e || Math.abs(e.x - x) + Math.abs(e.y - y) > 0.05;
       if (moved(this.a, ax, ay) || (bx == null ? this.b : moved(this.b, bx, by))) this.sleep = 0;
@@ -35,7 +38,7 @@
       const P = this.p, h = Math.min(dt, 1 / 40), g = 5200 * h * h; let moved = 0;
       for (const q of P) { const vx = (q.x - q.px) * 0.965, vy = (q.y - q.py) * 0.965; q.px = q.x; q.py = q.y; q.x += vx; q.y += vy + g; }
       for (let k = 0; k < 14; k++) {
-        if (this.a) { P[0].x = this.a.x; P[0].y = this.a.y; } if (this.b) { P[this.n].x = this.b.x; P[this.n].y = this.b.y; }
+        if (this.a) { P[0].x = this.a.x; P[0].y = this.a.y; } if (this.b) { P[this.n].x = this.b.x; P[this.n].y = this.b.y; } if (this.h) { P[this.h.i].x = this.h.x; P[this.h.i].y = this.h.y; }
         for (let i = 0; i < this.n; i++) { const p = P[i], q = P[i + 1], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = (d - this.link) / d / 2; p.x += dx * f; p.y += dy * f; q.x -= dx * f; q.y -= dy * f; }
       }
       if (this.a) { P[0].x = this.a.x; P[0].y = this.a.y; } if (this.b) { P[this.n].x = this.b.x; P[this.n].y = this.b.y; }

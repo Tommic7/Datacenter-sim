@@ -20,6 +20,8 @@
     startCash: 24000,
     offerEvery: 60,     // game hours between new offers
     graceHours: 72,     // how long a customer accepts being offline before leaving
+    rhythm: true,       // customers are busier at some hours than others; false: machines work at a fixed 55%
+    tugOut: true,       // pulling hard on a cable takes its plug out; false: it only tightens
     breakerWatts: 3680, // one 16 A strip at 230 V
     instantTrip: true,  // breakers open the moment they are overloaded; the plant switches this off, its breakers have to warm up
   };
