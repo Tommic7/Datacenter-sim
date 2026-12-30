@@ -1,0 +1,15 @@
+/* The player's rules */
+.rules li{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line)}
+.rules button{flex:1;min-width:0;min-height:60px;padding:10px 0;text-align:left;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.rules .switch{flex:none}.rules button:hover,.rule-card button:hover{color:var(--accent)}
+.rule-make{display:grid;gap:16px}
+.rule-pick{display:grid;gap:4px}.rule-pick>span{color:var(--soft)}
+.rule-pick select{width:100%;min-width:0;min-height:48px;padding:10px 14px;border:0;border-radius:12px;background:var(--sunk);color:inherit;font:inherit;font-weight:600;text-overflow:ellipsis}
+.rule-limit{display:flex;align-items:center;gap:8px;font-weight:600}.rule-limit>span{flex:1}.rule-limit .btn{width:48px;padding:0;font-size:20px}.rule-limit output{min-width:62px;text-align:center;font-variant-numeric:tabular-nums}
+.rule-picks{display:grid;gap:10px}.rule-picks>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}.rule-picks>div>small{grid-column:1/-1}
+.rule-picks button{min-height:52px;padding:7px 14px;border-radius:12px;background:var(--sunk);text-align:left;font-weight:600;line-height:1.25}
+.rule-picks button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--accent)}
+.rule-do{display:flex;flex-wrap:wrap;gap:8px}
+.rule-log li{padding:5px 0;line-height:1.35}
+.rule-card{display:flex;flex-wrap:wrap;gap:0 18px;border-top:1px solid var(--line);padding-top:4px}
+.rule-card button{min-height:44px;text-align:left;line-height:1.35}.rule-card [data-rule]{width:100%;padding:6px 0}.rule-card .rule-add{color:var(--accent);font-weight:600}

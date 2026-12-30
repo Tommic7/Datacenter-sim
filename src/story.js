@@ -74,7 +74,7 @@
     if (M.downs[d.id]) return M.downs[d.id];
     const u = G.st.units[d.id], at = { on: 'machine', id: d.id }, make = (m, verb, because, more) => (M.downs[d.id] = node('down' + d.id, m, d.name, verb, at, because, more)), inl = DC.inlets(d);
     if (!d.rack && !d.floor) return make('out', ['was taken out', 'were taken out'], [], { own: true });
-    if (!d.on) return make('off', ['was switched off', 'were switched off'], [], { own: true });
+    if (!d.on) return DC.auto && DC.auto.holds(d.id) ? make('rule', ['was switched off by your rule', 'were switched off by your rules'], [], { own: true }) : make('off', ['was switched off', 'were switched off'], [], { own: true });
     if (inl.length && !DC.powered(d)) return make('dark', 'went dark', inl.map((i, n) => (!i.from ? M.pulled.filter((p) => p.a === i.ref || p.b === i.ref).slice(-1).map(pull)[0] : stripWhy(DC.owner(i.from).rack, DC.owner(i.from).side) || broken(d, 'psu')[n])));
     if (u && u.heat === 'off') return make('hot', 'overheated and shut down', heatWhy(d));
     if (u && u.lost) return make('lost', 'lost its data', broken(d, 'disk'));

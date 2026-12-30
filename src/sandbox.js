@@ -111,7 +111,7 @@
   /* Layouts to start from. Each is built once with the game's own actions, then opened like a saved one. */
   const hall = (racks, each) => () => { for (let i = 0; i < racks; i++) { const r = DC.place.rack(1.8 + (i % 4) * .8, i < 4 ? 1.8 : 3.6, i < 4 ? 'down' : 'up', 24); if (!i) DC.place.device('carrier', { rack: r.id, slot: 0, name: 'Carrier panel', on: true }); stock(r.id, each); } S().vents = { '4,5': 1, '5,5': 1, '6,5': 1 }; };
   const START = [{ name: 'One rack, running', note: 'A switch and four servers', build: hall(1, 4) }, { name: 'Three busy racks', note: 'Eight servers each', build: hall(3, 8) }, { name: 'An empty room', note: 'Only the carrier’s rack', build: hall(1, 0) }];
-  function build(t) { const was = DC.serialise(), ext = was.ext; asOne(() => { DC.restore(DC.fresh()); t.build(); }); DC.unmark(); const made = DC.serialise(); DC.restore(was); return { ...made, hours: was.hours, ext: { ...ext, lab: undefined, net: undefined, plant: undefined } }; }
+  function build(t) { const was = DC.serialise(), ext = was.ext; asOne(() => { DC.restore(DC.fresh()); t.build(); }); DC.unmark(); const made = DC.serialise(); DC.restore(was); return { ...made, hours: was.hours, ext: { ...ext, lab: undefined, net: undefined, plant: undefined, auto: undefined } }; }
 
   /* Layout codes come from other people, so nothing in one is taken on trust. */
   function vet(o) {
@@ -124,7 +124,7 @@
     const port = (v) => { const [i, p, x] = String(v).split(':'), d = s.devices.find((q) => q.id === i); if (x != null || !d || used.has(v)) bad(); used.add(v); return DC.catalog[d.kind].ports.find((q) => q.id === p) || bad(); };
     s.cables = o.cables.map((c) => { const type = DC.cableFor(port(c.a).type, port(c.b).type) || bad(); return { id: once(ref(c.id, 'c')), type, a: c.a, b: c.b, ...(c.tidy ? { tidy: true } : {}) }; });
     for (const k in o.vents || {}) if (/^\d{1,2},\d{1,2}$/.test(k)) s.vents[k] = 1;
-    s.next = Math.max(num(o.next || 1), ...[...ids].map((i) => +i.slice(1) + 1)); return { ...s, ext: { ...DC.serialise().ext, plant: undefined, net: vetNet((o.ext || {}).net, ids), lab: (o.ext || {}).lab, sandbox: (o.ext || {}).sandbox } };
+    s.next = Math.max(num(o.next || 1), ...[...ids].map((i) => +i.slice(1) + 1)); return { ...s, ext: { ...DC.serialise().ext, plant: undefined, net: vetNet((o.ext || {}).net, ids), lab: (o.ext || {}).lab, sandbox: (o.ext || {}).sandbox, auto: (o.ext || {}).auto } };
   }
   /* Network settings, kept only where they make sense. Files that machines hold stay private to the game they were in. */
   function vetNet(o, ids) {

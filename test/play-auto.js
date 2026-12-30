@@ -1,0 +1,36 @@
+/* Makes rules by hand in a real browser and lets the power fail. Needs Playwright: node test/play-auto.js [folder for screenshots] */
+const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
+const out = process.argv[2], url = 'file://' + path.resolve(__dirname, '../index.html');
+async function play(b, name, o) {
+  const errors = [], p = await (await b.newContext(o)).newPage(); p.setDefaultTimeout(5000); p.on('pageerror', (e) => errors.push(e.stack)); await p.goto(url); await p.evaluate(() => localStorage.setItem('coldaisle.mode', 'real')); await p.reload(); await p.waitForTimeout(700);
+  const wait = (ms) => p.waitForTimeout(ms), shot = async (n) => { if (out) await p.screenshot({ path: `${out}/${name}-${n}.png` }); }, act = (x) => (o.hasTouch ? p.tap(`[data-act="${x}"]`) : p.click(`[data-act="${x}"]`)), J = (f, a) => p.evaluate(f, a), list = () => J(() => DC.auto.list.map((r) => DC.auto.tell(r)));
+  const wide = async (n) => assert.ok(await J(() => [...document.querySelectorAll('#sheet:not([hidden]),#card:not([hidden])')].every((e) => { const r = e.getBoundingClientRect(), b = e.querySelector('.body'); return r.left >= -1 && r.right <= innerWidth + 1 && b.scrollWidth <= b.clientWidth + 1; })), `${name} ${n} fits`);
+  await J(() => {
+    DC.setRules({ money: false, faultRate: 0, outages: 0, offerEvery: 1e6, batteryMinutes: 5 }); const r = DC.state.racks[0]; for (const k of ['switch', 'compute']) { const d = DC.state.devices.find((q) => q.kind === k); DC.act.mount(d.id, r.id); DC.act.cableUp(d.id); DC.act.power(d.id, true); }
+    for (let i = 0; i < 4; i++) { const d = DC.place.device('compute', { rack: r.id, slot: DC.freeSlot(r.id, 1) }); DC.act.cableUp(d.id); DC.act.power(d.id, true); }
+    DC.state.offers = []; DC.state.contracts = [{ id: 'k90', who: 'The town library', compute: 8, storage: 0, both: false, pays: 400, down: 0, since: 0, served: true }]; for (let i = 0; i < 400; i++) DC.step(0.1); DC.changed('contract'); DC.select(null);
+  });
+  // locked first: one quiet line on the power board, nothing anywhere else
+  await J(() => { DC.unlocked = (id) => id !== 'rules'; DC.lockReason = () => 'Cover the building with Wi-Fi first.'; DC.select(DC.state.racks[0].id); DC.refresh(); }); await wait(200); assert.equal(await p.locator('[data-act=add-rule]').count(), 0);
+  await J(() => { DC.go('room', {}); DC.select('mains'); }); await wait(500); await act('add-rule'); await wait(200); assert.match(await p.textContent('#sheet'), /Cover the building with Wi-Fi first/); assert.equal(await p.locator('[data-act=rule-new]').count(), 0); await shot('locked'); await J(() => { DC.unlocked = () => true; }); await wait(100); assert.equal(await p.locator('[data-act=rule-new]').count(), 1, 'opens by itself');
+  await J(() => { DC.openSheet(null); DC.select('mains'); }); await wait(200); await shot('board'); await wide('board card');
+
+  // the rule that saves a customer
+  await act('add-rule'); await wait(150); assert.match(await p.textContent('.rule-now'), /4 machines, .*longer|times as long/); await wide('maker'); await shot('maker'); await act('rule-save'); await wait(150); assert.deepEqual(await list(), ['When the grid fails, switch off every machine no customer uses.']); await wide('list'); await shot('list');
+  await J(() => { DC.openSheet(null); DC.select(null); DC.go('rack', {}); const s = DC.plant.st; s.grid.up = false; s.grid.left = 1e9; for (const g of s.gens) { g.bad = true; g.state = 'stuck'; } }); await wait(2500);
+  assert.equal(await J(() => DC.state.devices.filter((d) => d.kind === 'compute' && d.on).length), 1); assert.ok(await J(() => DC.serve().k90)); await shot('cut');
+  await J(() => { DC.plant.st.grid.up = true; DC.state.speed = 3; }); await wait(6000); assert.equal(await J(() => DC.state.devices.filter((d) => d.kind === 'compute' && d.on).length), 5); await J(() => { DC.state.speed = 1; });
+
+  // from a rack's card: temperature, a limit, and an air handler
+  await J(() => { DC.go('room', {}); DC.select(DC.state.racks[0].id); }); await wait(500); await wide('rack card'); await shot('rack'); await act('add-rule'); await wait(100); await act('rule-more'); await act('rule-more'); await p.selectOption('[data-act=rule-then]', 'airOn:c2'); await act('rule-save'); assert.match((await list())[1], /passes 29°C, switch on air handler 2\.$/);
+  // machines picked by hand, and a warning about who runs on them
+  await act('rule-new'); await p.selectOption('[data-act=rule-when]', 'feed:A'); await p.selectOption('[data-act=rule-then]', 'off:list'); await act('rule-save'); await wait(100); assert.match(await p.textContent('#say'), /at least one/); const who = await J(() => DC.rhythm.allot().of.k90[0]); await p.click(`[data-pick="${who}"]`); await wait(100); assert.match(await p.textContent('.rule-now'), /The town library may go offline/); await wide('picks'); await shot('picks'); await act('rule-cancel');
+  // the lamp
+  await act('rule-new'); await p.selectOption('[data-act=rule-when]', 'cust:any'); await p.selectOption('[data-act=rule-then]', await J(() => 'light:' + DC.state.racks[0].id)); await act('rule-save'); await J(() => { DC.openSheet(null); DC.select(null); DC.go('room', {}); DC.act.power(DC.rhythm.allot().of.k90[0], false); const ds = DC.state.devices.filter((d) => d.kind === 'compute'); for (const d of ds) DC.act.power(d.id, false); }); await wait(2300); assert.ok(await J(() => DC.auto.lit(DC.state.racks[0].id))); await shot('lamp'); await J(() => DC.go('rack', {})); await wait(500); await shot('lamp-rack');
+  // the list: from the power room, off, change, delete, undo, reload
+  await J(() => DC.go('power', {})); await wait(500); await shot('power'); await (o.hasTouch ? p.tap('[data-tool=rules]') : p.click('[data-tool=rules]')); await wait(200); assert.equal(await p.locator('.rules li').count(), 3); assert.match(await p.textContent('.rule-log'), /Switched off 4 machines/); await wide('full list'); await shot('all');
+  await p.locator('.rules input').nth(1).click(); assert.equal(await J(() => DC.auto.list[1].on), false); await p.locator('.rules [data-rule]').nth(1).click(); await act('rule-delete'); assert.equal((await list()).length, 2); await J(() => DC.openSheet(null)); await p.click('#undo'); assert.equal((await list()).length, 3);
+  await J(() => DC.save()); await p.reload(); await wait(700); assert.equal((await list()).length, 3); assert.equal(await p.locator('#dock [data-dock=rules]').count(), 0, 'no button in the dock');
+  assert.deepEqual(errors, []); console.log(`${name}: ok`);
+}
+(async () => { const b = await chromium.launch(); const r = await Promise.allSettled([['desktop', { viewport: { width: 1280, height: 760 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }], ['small', { viewport: { width: 340, height: 600 }, hasTouch: true, isMobile: true }], ['sideways', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]].map(([n, o]) => play(b, n, o).catch((e) => { throw new Error(`${n}: ${e.stack}`); }))); await b.close(); const bad = r.filter((x) => x.status === 'rejected'); for (const x of bad) console.error(x.reason.message); process.exit(bad.length ? 1 : 0); })();
