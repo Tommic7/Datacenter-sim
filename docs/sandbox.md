@@ -29,6 +29,9 @@ anything can feed anything and no combination is scripted. Radio goes through `D
 bytes by itself. Network gadgets appear when `DC.traffic` exists. The Lab also reads `DC.radioWalls()`, `DC.netDevices()` and
 `DC.roomTemp()` when they are there. Walls built in the Lab are registered with `DC.addRadioWalls`, so they weaken the Wi-Fi too.
 
+The disk array keeps real bytes on four small disks of its own, with XOR parity (`RAID` in `lab.js`). They are not the disks in the
+servers. What it reads back, rebuilds or loses is worked out from those bytes alone.
+
 To add a gadget, add one entry to `KINDS` in `lab.js` and one icon in `labview.js`. The tests try every pair of gadgets.
 
 Layout codes come from other people, so `vet()` in `sandbox.js` rebuilds a layout field by field. Extend it when the save gains fields.

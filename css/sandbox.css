@@ -31,6 +31,9 @@
 .lab-canvas{display:block;width:100%}
 .lab-canvas.pic{width:110px;max-height:280px;object-fit:contain;object-position:left top}
 .lab-canvas.paint{touch-action:none;border-radius:8px;cursor:crosshair}
+.lab-canvas.bits{max-width:340px;cursor:pointer}
+.lab-disks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:340px;margin:10px 0}
+.lab-disks button{min-height:44px;padding:0;border-radius:11px;background:var(--sunk);font-weight:600}
 .lab-heard{display:flex;gap:14px;align-items:center}
 .lab-heard .lab-canvas{flex:none;background:var(--sunk);border-radius:14px}
 .lab-heard p{font-size:15px;line-height:1.35}
