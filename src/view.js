@@ -53,6 +53,24 @@
   /* go to whatever scene shows an object and frame it */
   DC.focus = (id) => { const d = DC.device(id); if (d && d.rack) { DC.go('rack', { rack: d.rack, stay: true }); } else if (d) DC.go('rack', { stay: true }); else if (DC.rack(id)) { DC.go('room', { stay: true }); } DC.select(id); const b = scenes[view.name].rect(id); if (b) DC.fit(b, false, view.phone ? 12 : 60); };
 
+  /* ---------- stills: what doesn't move is painted once and copied to the screen each frame ----------
+     DC.still(c, name, key, box, draw) paints draw(c, region) into a canvas of its own, a little larger than the view.
+     It is painted again when the key changes or the view leaves it. While zooming, the old picture is stretched. */
+  const stills = {}; let paintings = 0, movedAt = -1; const was = { x: 0, y: 0, s: 0 };
+  DC.clearStills = () => { paintings++; };
+  DC.still = (c, name, key, box, draw) => {
+    const w = view.w / view.s, h = view.h / view.s, part = (m) => { const x = Math.max(box.x, view.x - w * m), y = Math.max(box.y, view.y - h * m); return { x, y, w: Math.min(box.x + box.w, view.x + w * (1 + m)) - x, h: Math.min(box.y + box.h, view.y + h * (1 + m)) - y }; };
+    const need = part(0); if (need.w <= 0 || need.h <= 0) return;
+    const k = view.s * view.dpr, e = 1 / k, full = `${key}|${paintings}|${view.dpr}`; let q = stills[name];
+    const covers = q && need.x >= q.x - e && need.y >= q.y - e && need.x + need.w <= q.x + q.w + e && need.y + need.h <= q.y + q.h + e, ratio = q ? k / q.k : 0;
+    if (!covers || q.key !== full || (ratio !== 1 && (view.time - movedAt > 0.15 || ratio > 1.4 || ratio < 0.7))) {
+      const r = part(0.12), el = q ? q.el : document.createElement('canvas'), pw = Math.ceil(r.w * k), ph = Math.ceil(r.h * k); if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; }
+      el.world = true; q = stills[name] = { key: full, k, el, x: r.x, y: r.y, w: pw / k, h: ph / k }; const g = el.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, pw, ph); g.setTransform(k, 0, 0, k, -q.x * k, -q.y * k); g.save(); draw(g, q); g.restore();
+    }
+    const t = c.getTransform();
+    if (Math.abs(q.k / k - 1) < 1e-5 && Math.abs(t.a / k - 1) < 1e-5) { c.save(); c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, Math.round(q.x * k + t.e), Math.round(q.y * k + t.f)); c.drawImage(q.el, 0, 0); c.restore(); } else c.drawImage(q.el, q.x, q.y, q.w, q.h);
+  };
+
   /* ---------- selection ---------- */
   DC.selected = null;
   DC.select = (id) => { if (DC.selected === id) return; DC.selected = id; DC.emit('select', id); };
@@ -107,6 +125,8 @@
     if (glide) { const k = 1 - Math.exp(-dt * 11), a = area(), mx = a.x + a.w / 2, my = a.y + a.h / 2, cx = view.x + mx / view.s, cy = view.y + my / view.s, gx = glide.x + mx / glide.s, gy = glide.y + my / glide.s; view.s *= Math.pow(glide.s / view.s, k); view.x = cx + (gx - cx) * k - mx / view.s; view.y = cy + (gy - cy) * k - my / view.s; if (Math.abs(glide.s / view.s - 1) < 0.002 && Math.hypot(gx - cx, gy - cy) * view.s < 0.5) { Object.assign(view, glide); glide = null; } }
     else if (!touches.size && Math.hypot(vel.x, vel.y) > 0.3 && !DC.settings.calm) { view.x -= vel.x / view.s; view.y -= vel.y / view.s; vel.x *= 0.92; vel.y *= 0.92; keepIn(); }
     const k = view.s * view.dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = pal.ground; c.fillRect(0, 0, canvas.width, canvas.height); c.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
+    if (view.x !== was.x || view.y !== was.y || view.s !== was.s) { movedAt = view.time; was.x = view.x; was.y = view.y; was.s = view.s; }
+    if (sc.backdrop) { c.save(); sc.backdrop(c, view); c.restore(); }
     const mine = layers.filter((l) => l.scene === view.name);
     for (const l of mine) if (l.under) { c.save(); l.draw(c, view); c.restore(); }
     c.save(); sc.draw(c, view); c.restore();

@@ -41,14 +41,18 @@
     DC.text(c, r.name, b.x + b.w / 2, b.y + b.h / 2 + 0.02, 0.135, { align: 'center', weight: 600, fill: '#eaf4f2' });
     if (!o.ghost) { const all = DC.inRack(r.id).filter((d) => DC.kind(d).max), on = all.filter((d) => DC.running(d)).length; if (all.length) DC.text(c, `${on} of ${all.length} on`, b.x + b.w / 2, b.y + b.h / 2 + 0.2, 0.1, { align: 'center', fill: on === all.length ? '#8fe8c0' : '#ffc48a' }); }
   }
-  scene.draw = (c) => {
-    const w = 0.2; P.shadow(c, -w, -w, R.w + w * 2, R.h + w * 2, { height: 0.18, radius: 0.05 }); P.rect(c, 'wall', -w, -w, R.w + w * 2, R.h + w * 2, { radius: 0.04 }); P.rect(c, 'floor', 0, 0, R.w, R.h);
+  function drawFloor(c, r) {
+    c.fillStyle = pal.ground; c.fillRect(r.x, r.y, r.w, r.h); const w = 0.2; P.shadow(c, -w, -w, R.w + w * 2, R.h + w * 2, { height: 0.18, radius: 0.05 }); P.rect(c, 'wall', -w, -w, R.w + w * 2, R.h + w * 2, { radius: 0.04 }); P.rect(c, 'floor', 0, 0, R.w, R.h);
     c.strokeStyle = pal.line; c.lineWidth = 0.008; c.beginPath(); for (let x = T; x < R.w - 0.01; x += T) { c.moveTo(x, 0); c.lineTo(x, R.h); } for (let y = T; y < R.h - 0.01; y += T) { c.moveTo(0, y); c.lineTo(R.w, y); } c.stroke();
     for (const k in DC.state.vents) { const [x, y] = k.split(',').map(Number); P.rect(c, 'steel', x * T + 0.02, y * T + 0.02, T - 0.04, T - 0.04, { radius: 0.02, tint: DC.night() ? '#2a4d59' : '#c5d6d7', raise: 0.01 }); c.fillStyle = pal.soft; c.beginPath(); for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) c.roundRect(x * T + 0.07 + j * 0.16, y * T + 0.075 + i * 0.058, 0.135, 0.022, 0.011); c.fill(); }
     const D = R.door; c.fillStyle = pal.floor; c.fillRect(D.x, R.h - 0.001, D.w, w + 0.002); c.strokeStyle = pal.soft; c.lineWidth = 0.012; c.beginPath(); c.arc(D.x, R.h + w, D.w, 0, -Math.PI / 2, true); c.stroke(); c.lineWidth = 0.04; c.strokeStyle = pal.wall; c.beginPath(); c.moveTo(D.x, R.h + w); c.lineTo(D.x, R.h + w - D.w); c.stroke();
-    for (const f of fixtures) f.draw(c, view);
+    P.light(c, r);
+  }
+  scene.backdrop = (c) => DC.still(c, 'floor', JSON.stringify([DC.state.vents, DC.light('room')]), { x: -999, y: -999, w: 1999, h: 1999 }, drawFloor);
+  scene.draw = (c) => {
+    for (const f of fixtures) { f.draw(c, view); P.lit(c, f.x, f.y, f.w, f.h); }
     if (DC.selected && DC.selected.startsWith('tile:')) { const b = scene.rect(DC.selected); c.strokeStyle = pal.violet; c.lineWidth = 0.025; c.strokeRect(b.x, b.y, b.w, b.h); }
-    for (const r of DC.state.racks) { if (ghost && ghost.id === r.id) continue; const b = box(r); drawRack(c, r, b); if (DC.selected === r.id) { c.strokeStyle = pal.violet; c.lineWidth = 0.03; c.beginPath(); c.roundRect(b.x - 0.04, b.y - 0.04, b.w + 0.08, b.h + 0.08, 0.06); c.stroke(); } }
+    for (const r of DC.state.racks) { if (ghost && ghost.id === r.id) continue; const b = box(r); drawRack(c, r, b); P.lit(c, b.x, b.y, b.w, b.h); if (DC.selected === r.id) { c.strokeStyle = pal.violet; c.lineWidth = 0.03; c.beginPath(); c.roundRect(b.x - 0.04, b.y - 0.04, b.w + 0.08, b.h + 0.08, 0.06); c.stroke(); } }
     if (ghost) { const ok = DC.floorFree(ghost.x, ghost.y, ghost.id); c.save(); c.globalAlpha = 0.85; drawRack(c, { ...ghost, name: ghost.id ? DC.rack(ghost.id).name : 'New rack' }, { x: ghost.x, y: ghost.y, w: K.w, h: K.d }, { ghost: true }); c.restore(); c.strokeStyle = ok ? pal.violet : pal.feedB; c.lineWidth = 0.04; c.beginPath(); c.roundRect(ghost.x - 0.05, ghost.y - 0.05, K.w + 0.1, K.d + 0.1, 0.07); c.stroke(); const y = ghost.facing === 'down' ? ghost.y + K.d + 0.18 : ghost.y - 0.18; DC.text(c, 'front', ghost.x + K.w / 2, y, 0.14, { align: 'center', weight: 600, fill: pal.violet }); }
   };
   scene.frame = (dt) => { for (const r of DC.state.racks) { let m = roll[r.id]; if (!m) { m = roll[r.id] = { x: new DC.Spring(r.x, 90, 15), y: new DC.Spring(r.y, 90, 15) }; } m.x.to = r.x; m.y.to = r.y; m.x.step(dt); m.y.step(dt); } };
