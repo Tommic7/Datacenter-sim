@@ -49,7 +49,7 @@ func begin() -> void: game.happened.connect(_on)                   # once, when 
 func tick(hours: float, seconds: float) -> void: data.charge = …  # always the same small step
 func lock_reason(what: String) -> String: return ""                # or why `what` cannot be used yet
 ```
-`rules/part.gd` lists everything a part can do. Write your numbers as rules, so they can be tuned and tested without touching code.
+`rules/part.gd` lists everything a part can do. Write your numbers as rules, so they can be tuned and tested without touching code. Add the ones a player may like to change to `choices()`, in words.
 
 ### Changing something
 ```gdscript
@@ -84,13 +84,14 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 ### Machines, ports and cables are data
 - A server or switch is a case with parts in named places: `d.parts = { cpu1 = part, disk3 = part, bay2 = part }`. A part is `{ id, sort, wear, broken, ports }`. Shop machines are built from the same parts (`build` in their kind), so price, watts, ports and what it gives always add up. Never write those numbers beside a `build`.
 - `game.kind(d)` is the answer to what a machine is now: its kind, then what its parts add up to, then `d.spec` on top. `gives` can have `compute` (cores), `speed`, `storage`, `graphics`, `encryption`. `lacks` says why it could not start. A broken part gives nothing.
-- `game.bench` does the work: `buy_part sell_part take put set_port design quote refit`, `data.shelf` for parts in no machine. New sorts of part: `part_sorts()` in your own part.
+- `game.bench` does the work: `buy_part sell_part take put set_port design quote refit`, `data.shelf` for parts in no machine. New sorts of part: `part_sorts()` in your own part. `tune(machine, place, -3 to 3)` makes a processor or card frugal or fast. `game.part("chips")` lets the player design a processor: `look_at(side, cells)` tells everything about it before it is paid for.
 - **Ports.** A port in a bay belongs to the block in it, and its ref is `"x12:1"`: the block's id and the number. Moving the block takes its settings and cables along. Fixed ports stay `"d3:psu1"`. Never build a ref by hand: `game.gear.ref_of(d, port)`, or `game.gear.refs(d, "net")` (`net power manage`). `game.gear.owner(ref)` gives the machine. Never split a ref to get the machine's id.
 - Port settings (`name`, `network`, `speed`, `on`…) go through `game.bench.set_port(ref, name, value)` and come back in `game.gear.port(ref)`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.
 - Traffic passes through a machine whose `passes` is `"network"` (between all ports, a switch) or `"pairs"` (in at a port, out at its partner in `pairs`, a firewall).
 - A cable has a type, two ends, `paint`, `label`, `tidy`, and `spec` with `sort length stripe plug_a plug_b`. Leave them out for Automatic: the usual sort in the shortest length that reaches. `game.wiring` answers `rating(c)` (speed, reach), `length_of(c)`, `need(a, b)`, `slack_in(rack)` and `use_of(a, b)`; `plan(a, b, choice)` gives the price before `gear.connect_ports(a, b, choice)`. Presets: `save_preset`, `follow("feed A", preset)`.
 - Paint is `"#rrggbb"`, or `""` for a thing that follows the look. `game.looks` paints anything by id or port ref, finds everything `alike`, and keeps the company's name and logo.
+- `game.wiring.hand_made(a, b, [order, order])` joins two copper ports with wires in the order the player put them. `wire_speed(cable)` is what comes through.
 - `game.part("templates")` saves a finished rack and builds it again.
 
 ### Events

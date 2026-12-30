@@ -2,8 +2,9 @@ class_name BenchPart extends Part
 ## What machines are built from: a case, and parts in the named places of that case. Also the shelf for parts that are in no machine.
 ##
 ##   d.parts     place -> part, such as "cpu1", "disk3", "bay2". The same for ready-made machines and the player's own.
-##   a part      { id = "x12", sort = "cpu-8", wear = 0.0, broken = false, ports = {} }
+##   a part      { id = "x12", sort = "cpu-8", wear = 0.0, broken = false, ports = {}, tune = 0 }
 ##   a build     { case = "1u", guard = 1, parts = { cpu1 = "cpu-8", … } }, the recipe of a kind. `guard`: disks that may die without losing data.
+##               It can also have tune = { cpu1 = 2 }: processors and graphics cards run from -3 (frugal) to 3 (fast).
 ##
 ## Ports in a bay belong to the block in it, so a cable end is written "x12:1" and moves along with the block.
 ## The settings of a port (name, network, speed…) are kept on the block too, in part.ports["1"]. The case's own ports are "d3:psu1" and "d3:mgmt".
@@ -43,7 +44,8 @@ const SORTS := {
 	"plate" = { goes = "bay", name = "Cover plate", about = "Keeps air from leaking out.", price = 4, idle = 0.0, max = 0.0 },
 }
 
-var sorts: Dictionary = {} ## all of them, with those other parts of the game added
+var sorts: Dictionary = {} ## all of them, with those other parts of the game added and the player's own chips
+var _base: Dictionary = {} # without the player's own
 var _built: Dictionary = {} # machine id -> { sum, key }, so that only machines that changed are added up again
 
 func order() -> int: return -1
@@ -65,14 +67,22 @@ static func recipe(case: String, what: Dictionary, guard := 0) -> Dictionary:
 	return { case = case, guard = guard, parts = out }
 
 func begin() -> void:
-	sorts.clear()
+	_base.clear()
 	var blank := { goes = "", name = "", about = "", price = 0, idle = 0.0, max = 0.0, kg = 0.0, lock = "", ports = [] }
 	for more: Dictionary in [SORTS] + game.parts.values().map(func(p: Part) -> Dictionary: return p.part_sorts()):
-		for s: String in more: sorts[s] = blank.merged(more[s], true)
+		for s: String in more: _base[s] = blank.merged(more[s], true)
+	learn(game.state)
 	for k: Dictionary in game.catalog.all(): if k.build: _finish(k)
 
+## Know the player's own chips in this state. Called when one is made, and when a save is opened or undone.
+func learn(state: Dictionary) -> void:
+	sorts = _base.duplicate()
+	var chips := game.part("chips") as ChipsPart
+	if chips: sorts.merge(chips.sorts_in(state), true)
+	_built.clear()
+
 func sort(id: String) -> Dictionary: return sorts.get(id, {})
-func for_sale(goes := "") -> Array: return sorts.keys().filter(func(s: String) -> bool: return goes == "" or sorts[s].goes == goes)
+func for_sale(goes := "") -> Array: return sorts.keys().filter(func(s: String) -> bool: return sorts[s].get("shop", true) and (goes == "" or sorts[s].goes == goes))
 
 # ---------- adding up what a machine is ----------
 
@@ -89,7 +99,7 @@ func sum(build: Dictionary, parts: Dictionary) -> Dictionary:
 	var speed := INF
 	var disks: Array = []
 	var dead := 0
-	var graphics := 0
+	var graphics: Variant = 0
 	var locked := 0
 	var rebuild := 0.0
 	for place: String in parts:
@@ -102,13 +112,14 @@ func sum(build: Dictionary, parts: Dictionary) -> Dictionary:
 			disks.append(s)
 			if p.broken: dead += 1
 		if p.broken and s.goes != "bay": continue
+		var fast: float = 1.0 + p.tune * STEP
 		out.idle += s.idle
-		out.max += s.max
+		out.max += s.max if not p.tune else s.max * pow(fast, 3) # a little faster takes a lot more power
+		if s.get("graphics"): graphics += s.graphics if not p.tune else snappedf(s.graphics * fast, 0.01)
+		if s.get("encryption"): locked = s.encryption
 		match s.goes:
-			"cpu": cores += s.cores; speed = minf(speed, s.speed)
+			"cpu": cores += s.cores; speed = minf(speed, s.speed * fast)
 			"mem": fed += s.feeds
-			"card": graphics += s.graphics
-			"sec": locked = s.encryption
 			"ctl": rebuild = s.rebuild
 	var foot: float = (case.u - 1) * Catalog.U
 	var server: bool = out.passes == ""
@@ -139,7 +150,7 @@ func sum(build: Dictionary, parts: Dictionary) -> Dictionary:
 		out.cores = cores
 		out.rebuild = 0.0 if disks.is_empty() else rebuild * disks.reduce(func(n: float, s: Dictionary) -> float: return minf(n, s.rebuild), INF)
 		var gives := { compute = mini(cores, fed) }
-		if cores: gives.speed = speed
+		if cores: gives.speed = snappedf(speed, 0.01)
 		var smallest: int = 0 if disks.is_empty() else disks.reduce(func(n: int, s: Dictionary) -> int: return mini(n, s.tb), 1_000_000)
 		gives.storage = 0 if dead > build.guard or not rebuild else maxi(0, disks.size() - build.guard) * smallest
 		if graphics: gives.graphics = graphics
@@ -159,12 +170,12 @@ static func bay_at(case: String, n: int) -> Vector2:
 ## The kind with everything filled in, for the shop.
 func _finish(k: Dictionary) -> void:
 	var parts := {}
-	for place: String in k.build.parts: parts[place] = _part(k.build.parts[place], "x0")
+	for place: String in k.build.parts: parts[place] = _part(k.build.parts[place], "x0", k.build.get("tune", {}).get(place, 0))
 	k.merge(sum(k.build, parts), true)
 	k.parts = {}
 	for q: Dictionary in k.ports: for f: String in ["ref", "block"]: q.erase(f)
 
-func _part(s: String, id: String) -> Dictionary: return { id = id, sort = s, wear = 0.0, broken = false, ports = {} }
+func _part(s: String, id: String, tuned := 0) -> Dictionary: return { id = id, sort = s, wear = 0.0, broken = false, ports = {}, tune = tuned }
 
 ## game.kind asks this for a machine with parts.
 func kind_of(d: Dictionary, base: Dictionary) -> Dictionary:
@@ -180,8 +191,11 @@ func _guard(d: Dictionary, base: Dictionary) -> int: return d.get("guard", base.
 func build_of(d: Dictionary) -> Dictionary:
 	var base := game.catalog.kind(d.kind)
 	var out := {}
-	for place: String in d.get("parts", {}): out[place] = d.parts[place].sort
-	return { case = base.build.case, guard = _guard(d, base), parts = out } if base.build else {}
+	var tuned := {}
+	for place: String in d.get("parts", {}):
+		out[place] = d.parts[place].sort
+		if d.parts[place].tune: tuned[place] = d.parts[place].tune
+	return { case = base.build.case, guard = _guard(d, base), parts = out, tune = tuned } if base.build else {}
 
 # ---------- finding parts ----------
 
@@ -203,7 +217,7 @@ static func _homes(devices: Dictionary) -> Dictionary:
 ## Fresh parts for a machine of this kind. gear.add calls this.
 func parts_for(k: Dictionary) -> Dictionary:
 	var out := {}
-	for place: String in k.build.get("parts", {}): out[place] = _part(k.build.parts[place], game.new_id("x"))
+	for place: String in k.build.get("parts", {}): out[place] = _part(k.build.parts[place], game.new_id("x"), k.build.get("tune", {}).get(place, 0))
 	return out
 
 # ---------- what fits ----------
@@ -232,6 +246,9 @@ func wrong(build: Dictionary) -> String:
 		if not (place is String or place is StringName) or not build.parts[place] is String or place != "%s%d" % [goes(place), number(place)]: return "That is not a machine."
 		var why := misfit(build.case, place, build.parts[place], build.parts)
 		if why: return why
+	var tuned: Variant = build.get("tune", {})
+	if not tuned is Dictionary: return "That is not a machine."
+	for place: Variant in tuned: if not build.parts.has(place) or not can_tune(build.parts[place]) or not tuned[place] is int or absi(tuned[place]) > TUNES: return "That cannot be tuned like that."
 	var disks: int = build.parts.keys().filter(func(p: String) -> bool: return goes(p) == "disk").size()
 	if build.guard < 0 or build.guard > 2 or (build.guard and disks < build.guard + 1): return "It needs more disks to survive losing %s." % ("two" if build.guard == 2 else "one")
 	return ""
@@ -242,12 +259,29 @@ func locked(build: Dictionary, had := {}) -> String:
 	for place: String in build.parts:
 		var s: String = build.parts[place]
 		if not why and sorts[s].lock and s not in had.get("parts", {}).values(): why = game.lock_reason(sorts[s].lock)
+	if not why and build.get("tune", {}) != had.get("tune", {}): why = game.lock_reason("tool:tune")
 	return why
 
 # ---------- what the player does ----------
 
+const TUNES := 3
+const STEP := 0.07 ## how much faster one step of tuning is
+func can_tune(s: String) -> bool: return sorts[s].goes in ["cpu", "card"]
+## From -3, frugal, to 3, fast. Can be done while the machine runs, and costs nothing but power.
+func tune(machine: String, place: String, level: int) -> Dictionary:
+	var p: Dictionary = game.device(machine).get("parts", {}).get(place, {})
+	if not p or not can_tune(p.sort): return Game.no("That cannot be tuned.")
+	level = clampi(level, -TUNES, TUNES)
+	var why := game.lock_reason("tool:tune")
+	if why: return Game.no(why)
+	if level == p.tune: return Game.yes()
+	game.mark("tune %s %s" % [machine, place])
+	p.tune = level
+	game.touch("tune")
+	return Game.yes()
+
 func buy_part(s: String) -> Dictionary:
-	if not sorts.has(s): return Game.no("That is not for sale.")
+	if s not in for_sale(): return Game.no("That is not for sale.")
 	var why := game.lock_reason(sorts[s].lock) if sorts[s].lock else ""
 	if not why: why = game.money.cannot(sorts[s].price)
 	if why: return Game.no(why)
@@ -422,7 +456,7 @@ func refit(machine: String, build: Dictionary) -> Dictionary:
 	if not q.ok: return q
 	var d := game.device(machine)
 	var guard_now: int = build_of(d).guard
-	if q.buy.is_empty() and q.back.is_empty() and q.use.is_empty() and build.guard == guard_now: return q
+	if q.buy.is_empty() and q.back.is_empty() and q.use.is_empty() and build.guard == guard_now and build.get("tune", {}) == build_of(d).tune: return q
 	if d.on: return Game.no("Switch it off first.")
 	for place: String in q.back:
 		if goes(place) == "psu" and not build.parts.has(place) and game.gear.cable_at("%s:%s" % [d.id, place]): return Game.no("Unplug power supply %d first." % number(place))
@@ -439,6 +473,7 @@ func refit(machine: String, build: Dictionary) -> Dictionary:
 		data.shelf.erase(q.use[place])
 	for place: String in q.buy: d.parts[place] = _part(build.parts[place], game.new_id("x"))
 	d.guard = build.guard
+	for place: String in d.parts: d.parts[place].tune = build.get("tune", {}).get(place, 0)
 	game.touch("parts")
 	game.happened.emit("refit", { device = machine })
 	return q
@@ -484,6 +519,7 @@ func _good(raw: Variant, seen: Dictionary) -> Dictionary:
 	if not p.id.begins_with("x") or p.id.contains(":") or seen.has(p.id): return {}
 	seen[p.id] = true
 	p.wear = clampf(p.wear, 0.0, 1.0) if is_finite(p.wear) else 0.0
+	p.tune = clampi(p.tune, -TUNES, TUNES) if can_tune(p.sort) else 0
 	for n in p.ports.keys():
 		if not (n is String or n is StringName) or not p.ports[n] is Dictionary or n.to_int() < 1 or n.to_int() > sorts[p.sort].ports.size(): p.ports.erase(n); continue
 		for f in FIXED: p.ports[n].erase(f)

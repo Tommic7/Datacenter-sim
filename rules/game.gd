@@ -294,6 +294,7 @@ func _checked(raw: Dictionary) -> Dictionary:
 	if sections is Dictionary:
 		for p in out.parts: # a part added since this save was made starts fresh
 			if sections.get(p) is Dictionary: out.parts[p] = fill(sections[p], out.parts[p])
+	bench.learn(out)
 	for k in out.kinds.keys():
 		if not (k is String and out.kinds[k] is Dictionary and catalog.good(out.kinds[k])): out.kinds.erase(k)
 	return gear.checked(out)

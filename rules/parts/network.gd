@@ -60,7 +60,7 @@ func online(d: Dictionary) -> bool: return game.power.running(d) and reach().has
 func switches_of(d: Dictionary) -> Array: return reach().get(d.id, []).filter(func(id: String) -> bool: return game.kind(game.device(id)).passes != "")
 
 ## Why no signal gets through this cable, or "".
-func dark(_cable: Dictionary) -> String: return ""
+func dark(cable: Dictionary) -> String: return "Its wires are in the wrong order." if game.wiring.wire_speed(cable) == 0.0 else ""
 
 ## What this machine needs next, in one short sentence, or "".
 func needs(d: Dictionary) -> String:

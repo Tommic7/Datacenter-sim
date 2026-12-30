@@ -6,6 +6,7 @@ class_name WiringPart extends Part
 ##   a preset   a choice with a name. It can stand for a use, such as "feed A": new cables for that use then follow it.
 ##
 ## Sort, length, stripe and plug colours are kept in cable.spec, colour and label in cable.paint and cable.label.
+## A copper cable the player made has spec.wires = [order at end a, order at end b], see wire_speed.
 ## How fast a link really is, the network part decides. It can ask rating(cable) and length_of(cable).
 
 ## The first sort of a type is the usual one. price = start + metres * per_metre. speed in Gb/s, reach in metres.
@@ -116,6 +117,42 @@ func wrong(choice: Dictionary) -> String:
 	return ""
 static func clean_label(text: String) -> String: return text.strip_edges().left(18)
 
+# ---------- making your own ends ----------
+
+const PAIR := "ooggbbnn" ## orange, green, blue, brown: which pair each wire 0 to 7 is from. 0 white-orange, 1 orange, 2 white-green, 3 green, 4 blue, 5 white-blue, 6 white-brown, 7 brown
+const ORDERS := { "T568B" = "01245367", "T568A" = "23045167" } ## the two orders everyone uses. Position in the text is the pin
+const PLUG_COST := 1.0 ## for two plugs. The cable comes off a roll at half price
+
+## Gb/s through the wires, whatever the cable could do. 0 is dead, INF is no limit.
+func wire_speed(c: Dictionary) -> float: return speed_of(c.spec.wires[0], c.spec.wires[1]) if c.spec.get("wires") else INF
+## Pins 1, 2, 3 and 6 carry the slow signal, and all eight are needed for the fast one. Wires that belong together must share a pair.
+static func speed_of(a: String, b: String) -> float:
+	var swap := { 0: 2, 1: 5, 2: 0, 5: 1 } # one end A and the other B crosses two pairs, which modern ports sort out
+	var straight := range(8).filter(func(i: int) -> bool: return a[i] == b[i])
+	var crossed := range(8).filter(func(i: int) -> bool: return a[i] == b[swap.get(i, i)])
+	var right: Array = straight if straight.size() >= crossed.size() else crossed
+	if not [0, 1, 2, 5].all(func(i: int) -> bool: return i in right): return 0.0
+	var pairs := [[0, 1], [2, 5], [3, 4], [6, 7]].all(func(p: Array) -> bool: return PAIR[a[p[0]].to_int()] == PAIR[a[p[1]].to_int()])
+	return INF if right.size() == 8 and pairs else 0.1
+static func good_order(o: Variant) -> bool: return o is String and o.length() == 8 and range(8).all(func(i: int) -> bool: return o.contains(str(i)))
+
+## Join two copper ports with a cable made by hand. Cheaper, and exactly as good as the order of its wires.
+func hand_made(a: String, b: String, wires: Array, choice := {}) -> Dictionary:
+	if wires.size() != 2 or not wires.all(good_order): return Game.no("Put all eight wires in both plugs first.")
+	var why := game.gear.cannot_join(a, b)
+	if why: return Game.no(why)
+	if game.gear.port(a).type != "rj45": return Game.no("Only copper network cable can be made by hand.")
+	var p := plan(a, b, choice)
+	if not p.ok: return p
+	var cost := hand_price(p)
+	why = game.money.cannot(cost)
+	if why: return Game.no(why)
+	game.mark()
+	game.money.pay(cost, "Cable from the roll")
+	p.more.spec.wires = wires.duplicate()
+	return Game.yes({ cable = game.gear.join(a, b, p.more).id, speed = speed_of(wires[0], wires[1]) })
+func hand_price(p: Dictionary) -> int: return ceili(PLUG_COST + SORTS[p.more.spec.get("sort", "cat6a")].per_metre / 2.0 * p.length)
+
 # ---------- what the player does ----------
 
 ## Swap a cable for another sort or length. The old one is thrown away.
@@ -135,6 +172,7 @@ func change(id: String, choice: Dictionary) -> Dictionary:
 	for f: String in ["sort", "length"]:
 		if mine[f]: c.spec[f] = mine[f]
 		else: c.spec.erase(f)
+	if not same: c.spec.erase("wires")
 	game.touch("cable")
 	return p
 
@@ -187,4 +225,6 @@ func loaded() -> void:
 		for f: String in ["sort", "length", "stripe", "plug_a", "plug_b"]: if c.spec.has(f) and wrong({ f: c.spec[f] }) == "": spec[f] = c.spec[f]
 		if spec.get("sort") and spec.sort not in sorts_for(c.a, c.b): spec.erase("sort")
 		c.spec.merge(spec, true)
+		var w: Variant = c.spec.get("wires")
+		if w != null and not (w is Array and w.size() == 2 and w.all(good_order) and c.type == "copper"): c.spec.erase("wires")
 		for f: String in ["sort", "length", "stripe", "plug_a", "plug_b"]: if not spec.has(f): c.spec.erase(f)

@@ -16,6 +16,9 @@ func order() -> int: return 100
 ## Rules this part adds, with the numbers a normal game uses. Modes and the player can change them.
 func rules() -> Dictionary: return {}
 
+## Which of them the player may change one by one, in words. See LIST in rules/parts/ownrules.gd.
+func choices() -> Dictionary: return {}
+
 ## The section as it is in a new game.
 func fresh() -> Dictionary: return {}
 
