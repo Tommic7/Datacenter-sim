@@ -66,7 +66,7 @@
     for (const q of all) { const o = was.get(q.id); q.sx = new DC.Spring(o ? o.sx.x : q.x, 130, 20); q.sy = new DC.Spring(o ? o.sy.x : q.y, 130, 20); q.sx.to = q.x; q.sy.to = q.y; }
   }
   function route(e, nodes) { // right angles: down from the parent, along a lane, into the child
-    const a = nodes.get(e.a), b = nodes.get(e.b); if (!a || !b) return []; if (e.extra) { const y = Math.min(a.y, b.y) - 14; return [[a.x + a.w - 24, a.y], [a.x + a.w - 24, y], [b.x + b.w - 24, y], [b.x + b.w - 24, b.y]]; }
+    const a = nodes.get(e.a), b = nodes.get(e.b); if (!a || !b) return []; if (e.extra && (view.phone || Math.abs(a.x - b.x) < BW)) { const x = Math.max(...[...nodes.values()].filter((q) => q.y > Math.min(a.y, b.y) - BH && q.y < Math.max(a.y, b.y) + BH).map((q) => q.x + BW)) + 11, ya = a.y + BH / 2 + 8, yb = b.y + BH / 2 - 8; return [[a.x + BW, ya], [x, ya], [x, yb], [b.x + BW, yb]]; } if (e.extra) { const y = Math.min(a.y, b.y) - 14; return [[a.x + a.w - 24, a.y], [a.x + a.w - 24, y], [b.x + b.w - 24, y], [b.x + b.w - 24, b.y]]; }
     const off = (e.i - (e.of - 1) / 2) * Math.min(9, 100 / e.of), sx = a.x + a.w / 2 + off, sy = a.y + a.h, bx = b.x + b.w / 2, lane = sy + 9 + ((bx < sx ? e.i : e.of - 1 - e.i) % 6) * 5;
     if (Math.abs(bx - sx) < 1.5) return [[bx, sy], [bx, b.y]]; if (e.first) return [[sx, sy], [sx, lane], [bx, lane], [bx, b.y]];
     const gx = e.gut != null ? e.gut : b.x - 6 - (e.i % 4) * 4; return [[sx, sy], [sx, lane], [gx, lane], [gx, b.y + b.h / 2], [b.x, b.y + b.h / 2]];
@@ -89,8 +89,31 @@
     if (probe.leg < probe.path.length - 1) return; if (!probe.back && (probe.r.ok || probe.r.reply)) { probe.back = true; probe.leg = 0; probe.path = probe.r.ok ? [...probe.r.path].reverse().map((p, i, a) => ({ node: p.node, link: i ? a[i - 1].link : null })) : [probe.path[probe.path.length - 1]]; if (probe.path.length < 2) probe.over = true; return; } probe.over = true; DC.emit('probe-over', probe);
   }
   function life(dt) { // everyday traffic, so a working network looks alive
-    if (DC.settings.calm) { small = []; return; } if ((nextSmall -= dt) < 0) { nextSmall = 0.35 + Math.random() * 0.5; const n = N.now(), all = [...n.node.values()].filter((x) => (x.kind === 'host' || x.kind === 'client')), x = all[Math.floor(Math.random() * all.length)], r = x && N.ping(x.id); if (r && r.ok && small.length < 14 && r.path.length > 1) { const inn = Math.random() < 0.6, p = inn ? [...r.path].reverse().map((q, i, a) => ({ node: q.node, link: i ? a[i - 1].link : null })) : r.path; small.push({ path: p, leg: 0, k: 0 }); } }
+    if (DC.settings.calm) { small = []; return; } if ((nextSmall -= dt) < 0) { nextSmall = 0.35 + Math.random() * 0.5; const n = N.now(), all = [...n.node.values()].filter((x) => (x.kind === 'host' || x.kind === 'client')), x = !ride && all[Math.floor(Math.random() * all.length)], r = x && N.ping(x.id); if (r && r.ok && small.length < 14 && r.path.length > 1) { const inn = Math.random() < 0.6, p = inn ? [...r.path].reverse().map((q, i, a) => ({ node: q.node, link: i ? a[i - 1].link : null })) : r.path; small.push({ path: p, leg: 0, k: 0, from: inn ? 'internet' : x.id, to: inn ? x.id : 'internet', r }); } }
     for (const s of small) { s.k += dt / 0.42; if (s.k >= 1) { s.k = 0; s.leg++; } } small = small.filter((s) => s.leg < s.path.length - 1);
+  }
+  /* ---------- riding along with one packet: it waits at every stop until you have read the line ---------- */
+  let ride = null; Object.defineProperty(S, 'ride', { get: () => ride });
+  const dots = () => [...small.map((s) => ({ s, path: s.path, leg: s.leg, k: s.k, from: s.from, to: s.to, r: s.r })), ...DC.traffic.packets.map((p) => ({ path: p.path, leg: p.leg, k: p.k, from: p.job.from, to: p.job.to, r: { ok: true } }))];
+  const packetAt = (p) => { let best = null, bd = Math.max(10, p.reach * 0.7); for (const d of dots()) { const a = d.path[d.leg], b = d.path[d.leg + 1], q = b && between(a.node, b.node, b.link, d.k), m = q ? Math.hypot(q.x - p.x, q.y - p.y) : 1e9; if (m < bd) { bd = m; best = d; } } return best; };
+  S.follow = (d) => { // d: { from, to, path, why, reply } as ping returns it, and leg and k when it is already on its way
+    const stops = N.now().tell(d); if (!stops.length) return; S.endRide(true); S.show('map'); DC.select(null); probe = null; if (d.s) small = small.filter((x) => x !== d.s);
+    const going = d.k != null && stops[d.leg + 1]; ride = { from: d.from, to: d.to, stops, i: going ? d.leg + 1 : 0, k: going ? d.k : 1, speed: DC.state.speed, tested: !!d.tested }; DC.state.speed = 0; N.pace = 0.06; document.body.classList.add('riding'); aim(); DC.emit('ride', ride);
+  };
+  S.endRide = (quiet) => { if (!ride) return; const { from, speed, tested } = ride; ride = null; N.pace = 1; if (!DC.state.speed) DC.state.speed = speed; document.body.classList.remove('riding'); DC.emit('ride', null); if (quiet) return; if (tested) DC.select(from); if (DC.selected !== from || !compact()) DC.fit(); };
+  S.rideTo = (i) => { if (!ride) return; if (ride.k < 1) ride.k = 1; else { const on = i > ride.i; ride.i = Math.max(0, Math.min(ride.stops.length - 1, i)); ride.k = on && !DC.settings.calm ? 0 : 1; } aim(); DC.emit('ride', ride); };
+  const ridePos = () => { const b = ride.stops[ride.i], a = ride.stops[ride.i - 1], q = map.nodes.get(b.node), rest = q && { x: q.x + BW / 2, y: q.y }; return ride.k < 1 && a ? between(a.node, b.node, b.link, ride.k) || rest : rest; };
+  const aim = () => { const p = ridePos(); if (!p) return; const [w, h] = view.phone ? [350, 250] : DC.sideways() ? [330, 200] : [760, 460]; DC.fit({ x: p.x - w / 2, y: p.y - h * 0.45, w, h }, false, 4); };
+  function stepRide(dt) { if (!ride || ride.k >= 1) return; ride.k = Math.min(1, ride.k + dt / 0.9); aim(); if (ride.k === 1) DC.emit('ride', ride); }
+  function drawRide(c) {
+    const p = ride && ridePos(); if (!p) return; const bad = ride.k === 1 && ride.stops[ride.i].why, w = 30, h = 21; c.save(); c.translate(p.x, p.y); P.shadow(c, -w / 2, -h / 2, w, h, { height: 4, radius: 4 }); P.rect(c, 'plastic', -w / 2, -h / 2, w, h, { radius: 4, tint: bad ? pal.feedB : pal.violet });
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.lineCap = c.lineJoin = 'round'; c.beginPath(); if (bad) { c.moveTo(-5, -5); c.lineTo(5, 5); c.moveTo(5, -5); c.lineTo(-5, 5); } else { c.moveTo(-10, -5.5); c.lineTo(0, 2); c.lineTo(10, -5.5); } c.stroke(); c.restore();
+  }
+  /* a storm multiplies without end, so it is drawn from the clock and never simulated packet by packet */
+  let stormAt = null;
+  function drawStorm(c, n) {
+    if (!n.storm.on) { stormAt = null; return; } if (stormAt == null) stormAt = view.time; const age = view.time - stormAt, t = DC.settings.calm ? 0 : view.time, each = Math.floor(160 / Math.max(1, n.storm.links.size)); c.fillStyle = pal.feedB;
+    for (const e of map.edges.values()) { if (!n.storm.links.has(e.id) || !e.pts.length) continue; let len = 0; for (let i = 1; i < e.pts.length; i++) len += Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]); const m = Math.min(each, Math.ceil(len / 11), Math.ceil(2 ** Math.min(6, 1 + age * 1.4))); for (let i = 0; i < m; i++) { const f = (i * 0.618 + t * (0.9 + (i % 3) * 0.25) * 90 / Math.max(60, len)) % 1, p = along(e.pts, i % 2 ? f : 1 - f); c.beginPath(); c.arc(p.x + (i % 3 - 1) * 3, p.y + (i % 5 - 2) * 1.4, 2.7, 0, 7); c.fill(); } }
   }
   const disc = (c, u) => (p, r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(p.x, p.y, r * u, 0, 7); c.fill(); };
   function drawPackets(c, u) {
@@ -103,27 +126,27 @@
     const dot = disc(c, u);
     const end = probe && probe.over && !probe.r.ok && probe.r.path && probe.r.path[probe.r.path.length - 1]; if (end) { const q = S.mode === 'radio' ? N.place(end.node) : map.nodes.get(end.node); if (q) { const x = S.mode === 'radio' ? q.x : q.x + BW - 4, y = S.mode === 'radio' ? q.y - 0.32 : q.y + 4, r = 11 * u; dot({ x, y }, 11, pal.feedB); c.strokeStyle = '#fff'; c.lineWidth = 2.6 * u; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - r * 0.4, y - r * 0.4); c.lineTo(x + r * 0.4, y + r * 0.4); c.moveTo(x + r * 0.4, y - r * 0.4); c.lineTo(x - r * 0.4, y + r * 0.4); c.stroke(); } }
   }
-  const lit = () => new Set(probe && probe.r.path ? probe.r.path.map((p) => p.link).filter(Boolean) : []);
+  const lit = () => new Set(ride ? ride.stops.slice(1, ride.i + 1).map((p) => p.link) : probe && probe.r.path ? probe.r.path.map((p) => p.link).filter(Boolean) : []);
 
   function drawMap(c) {
     const n = N.now(), on = lit(), sel = DC.selected;
     if (map.apart) { c.strokeStyle = pal.line; c.lineWidth = 1.5; c.beginPath(); c.moveTo(map.box.x, map.apart.y); c.lineTo(map.box.x + map.box.w, map.apart.y); c.stroke(); DC.text(c, 'Not connected', map.box.x + 6, map.apart.y + 13, 12.5, { fill: pal.soft, weight: 600 }); }
     for (const e of [...map.edges.values()].sort((a, b) => on.has(a.id) - on.has(b.id))) {
       if (!e.pts.length) continue; const l = DC.cable(e.id), real = l && n.linkAt(l.a), up = e.id === 'wan' ? !!n.node.get(e.b) : String(e.id).startsWith('air:') ? true : real && n.live(real), v = real ? n.vlanLinks(real) : null, air = String(e.id).startsWith('air:'), line = e.id === 'wan' || (l && [l.a, l.b].some((r) => DC.owner(r).kind === 'carrier'));
-      const col = !up ? pal.feedB : line ? pal.carrier : air ? N.colour(n.vlanOf(n.iface(e.id.slice(4)))) : N.colour(v), w = v === 'trunk' || line ? 5.5 : 3.2; c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-      if (sel === e.id || on.has(e.id)) { trace(c, e.pts); c.strokeStyle = on.has(e.id) && !probe.r.ok ? pal.feedB : pal.violet; c.globalAlpha = 0.28; c.lineWidth = w + 9; c.stroke(); c.globalAlpha = 1; }
-      trace(c, e.pts); if (!up) c.setLineDash([7, 7]); else if (air) c.setLineDash([1, 7]); c.strokeStyle = col; c.lineWidth = air ? 4 : w; c.stroke(); if (v === 'trunk' && up && !line) { trace(c, e.pts); c.strokeStyle = pal.ground; c.lineWidth = 1.6; c.stroke(); } c.restore();
+      const idle = l && n.standby(e.id), col = !up ? pal.feedB : idle ? pal.steel : line ? pal.carrier : air ? N.colour(n.vlanOf(n.iface(e.id.slice(4)))) : N.colour(v), w = idle ? 3 : v === 'trunk' || line ? 5.5 : 3.2; c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      if (sel === e.id || on.has(e.id)) { trace(c, e.pts); c.strokeStyle = on.has(e.id) && probe && !probe.r.ok ? pal.feedB : pal.violet; c.globalAlpha = 0.28; c.lineWidth = w + 9; c.stroke(); c.globalAlpha = 1; }
+      trace(c, e.pts); if (!up || idle) c.setLineDash([7, 7]); else if (air) c.setLineDash([1, 7]); c.strokeStyle = col; c.lineWidth = air ? 4 : w; c.stroke(); if (v === 'trunk' && up && !line && !idle) { trace(c, e.pts); c.strokeStyle = pal.ground; c.lineWidth = 1.6; c.stroke(); } c.restore();
     }
-    drawPackets(c, 1);
+    drawPackets(c, 1); drawStorm(c, n);
     for (const q of map.nodes.values()) { c.save(); c.translate(q.sx.x, q.sy.x); drawNode(c, q, n); c.restore(); }
-    drawStop(c, 1);
+    drawStop(c, 1); drawRide(c);
     if (S.line) { const a = map.nodes.get(S.line.from), hit = S.line.to && map.nodes.get(S.line.to); c.strokeStyle = pal.violet; c.lineWidth = 3; c.setLineDash([2, 7]); c.lineCap = 'round'; c.beginPath(); c.moveTo(a.x + BW / 2, a.y + BH / 2); c.lineTo(hit ? hit.x + BW / 2 : S.line.x, hit ? hit.y + BH / 2 : S.line.y); c.stroke(); c.setLineDash([]); if (hit) { c.beginPath(); c.roundRect(hit.x - 4, hit.y - 4, BW + 8, BH + 8, 14); c.stroke(); } }
   }
   const health = (id, n) => { const x = n.node.get(id); if (id === 'internet') return n.wan() ? 1 : 0; if (x.kind === 'host' || x.kind === 'client') return (N.ping(id) || {}).ok ? 1 : 0; const d = DC.device(id); return x.up ? (DC.online(d) ? 1 : 0.5) : 0; };
   const clip = (c, s, w) => { if (c.measureText(s).width <= w) return s; while (s.length > 2 && c.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
   function drawNode(c, q, n) {
     const x = n.node.get(q.id), d = DC.device(q.id), net = q.id === 'internet'; if (!x && !net) return; P.shadow(c, 0, 0, BW, BH, { height: 5, radius: 11 }); c.fillStyle = pal.panel; c.beginPath(); c.roundRect(0, 0, BW, BH, 11); c.fill();
-    if (DC.selected === q.id) { c.strokeStyle = pal.violet; c.lineWidth = 3; c.beginPath(); c.roundRect(-1, -1, BW + 2, BH + 2, 12); c.stroke(); }
+    if (DC.selected === q.id || (ride && ride.k === 1 && ride.stops[ride.i].node === q.id)) { c.strokeStyle = pal.violet; c.lineWidth = 3; c.beginPath(); c.roundRect(-1, -1, BW + 2, BH + 2, 12); c.stroke(); }
     const h = health(q.id, n), good = h === 1; let name = net ? 'Internet' : x.name, sub = '', left = 14;
     if (net) { c.strokeStyle = pal.carrier; c.lineWidth = 2; const gx = BW - 26, gy = BH / 2; c.beginPath(); c.arc(gx, gy, 13, 0, 7); c.moveTo(gx - 13, gy); c.lineTo(gx + 13, gy); c.stroke(); c.beginPath(); c.ellipse(gx, gy, 5.5, 13, 0, 0, 7); c.stroke(); sub = good ? 'Line is up' : 'Nothing connected'; }
     else if (x.kind === 'client') { const k = N.cfg.clients.find((o) => o.id === q.id); if (k) N.icon(c, k.kind, 24, BH / 2, 30); left = 44; const a = n.addr.get(q.id); sub = N.air(q.id) ? a.ip || 'No address' : 'No signal'; }
@@ -195,21 +218,21 @@
   const canTest = (id) => { const x = N.now().node.get(id); return x && (x.kind === 'host' || x.kind === 'client'); };
   Object.assign(S, {
     show(mode) { if (S.mode === mode) return; S.mode = mode; S.zoom = mode === 'map' ? { min: 0.6, max: 7 } : { min: 0.7, max: 7 }; if (view.name === 'network') { DC.fit(null, true); DC.emit('net-mode', mode); } },
-    enter(o) { if (o.mode) S.mode = o.mode; sync(); DC.emit('net-mode', S.mode); }, leave() { S.line = null; probe = null; },
+    enter(o) { if (o.mode) S.mode = o.mode; sync(); DC.emit('net-mode', S.mode); }, leave() { S.line = null; probe = null; S.endRide(true); },
     home() { if (S.mode === 'radio') return { x: -0.5, y: -0.5, w: PLAN.w + 1, h: PLAN.h + 1 }; sync(); const b = map.box, w = Math.max(b.w, view.phone ? 370 : 980); if (view.phone) return { x: b.x - (w - b.w) / 2, y: b.y, w, h: b.h < w * 1.9 ? Math.max(b.h + 24, 420) : w * 1.5 }; if (DC.sideways()) { const q = map.nodes.get('internet'), cx = q ? q.x + BW / 2 : b.x + b.w / 2; return { x: cx - 220, y: b.y, w: 440, h: 215 }; } const h = Math.max(b.h, 560); return { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h }; },
     limits() { return S.mode === 'radio' ? { x: 0, y: 0, w: PLAN.w, h: PLAN.h } : map.box; },
     draw(c) { if (S.mode === 'radio') drawPlan(c); else drawMap(c); },
-    frame(dt) { sync(); stepProbe(dt); life(dt); for (const q of map.nodes.values()) { q.sx.step(dt); q.sy.step(dt); } },
+    frame(dt) { sync(); stepProbe(dt); stepRide(dt); life(dt * N.pace); for (const q of map.nodes.values()) { q.sx.step(dt); q.sy.step(dt); } },
     rect(id) { if (S.mode === 'radio') { const p = N.place(id); return p && { x: p.x - 0.4, y: p.y - 0.4, w: 0.8, h: 0.8 }; } const q = map.nodes.get(id); if (q) return q; const e = map.edges.get(id); if (!e || !e.pts.length) return null; const xs = e.pts.map((p) => p[0]), ys = e.pts.map((p) => p[1]); return { x: Math.min(...xs) - 10, y: Math.min(...ys) - 10, w: Math.max(...xs) - Math.min(...xs) + 20, h: Math.max(...ys) - Math.min(...ys) + 20 }; },
     tap(p) {
       if (S.mode === 'radio') { const t = thingAt(p); if (t) { DC.select(t.id); return; } const r = DC.state.racks.find((q) => p.x > q.x && p.x < q.x + DC.RACK.w && p.y > q.y && p.y < q.y + DC.RACK.d); DC.select(r ? r.id : null); return; }
-      const q = nodeAt(p, 4); if (q) { if (probe && probe.from !== q.id) probe = null; DC.select(q.id); return; } let best = null, bd = Math.max(8, p.reach); for (const e of map.edges.values()) if (DC.cable(e.id)) { const d = dist(p, e.pts); if (d < bd) { bd = d; best = e.id; } } probe = null; DC.select(best);
+      if (ride) return S.endRide(); const hit = !nodeAt(p) && packetAt(p); if (hit) return S.follow(hit); const q = nodeAt(p, 4); if (q) { if (probe && probe.from !== q.id) probe = null; DC.select(q.id); return; } let best = null, bd = Math.max(8, p.reach); for (const e of map.edges.values()) if (DC.cable(e.id)) { const d = dist(p, e.pts); if (d < bd) { bd = d; best = e.id; } } probe = null; DC.select(best);
     },
     dbl(p) { const q = S.mode === 'map' && nodeAt(p); if (!q || !DC.device(q.id) || !DC.device(q.id).rack) return false; DC.focus(q.id); return true; },
-    hover(p) { return S.mode === 'radio' ? (thingAt(p) ? 'move' : 'grab') : nodeAt(p) ? 'pointer' : 'grab'; },
+    hover(p) { return S.mode === 'radio' ? (thingAt(p) ? 'move' : 'grab') : nodeAt(p) || packetAt(p) ? 'pointer' : 'grab'; },
     grab(p) {
       if (S.mode === 'radio') { const t = thingAt(p); if (!t) return null; const off = { x: p.x - t.x, y: p.y - t.y }; return { start() { DC.mark(); DC.select(t.id); }, move(q) { N.move(t.id, q.x - off.x, q.y - off.y); }, up() { DC.changed('network'); } }; }
-      const q = nodeAt(p); if (!q || !canTest(q.id) || (p.touch && DC.selected !== q.id)) return null; // drag from one machine to another to test the way between them
+      const q = !ride && nodeAt(p); if (!q || !canTest(q.id) || (p.touch && DC.selected !== q.id)) return null; // drag from one machine to another to test the way between them
       return { start() { DC.select(q.id); S.line = { from: q.id, x: p.x, y: p.y }; }, move(m) { const t = nodeAt(m, 6); S.line = { from: q.id, x: m.x, y: m.y, to: t && t.id !== q.id && (t.id === 'internet' || canTest(t.id) || t.id === (N.now().router || {}).id) ? t.id : null }; }, up(m, stop) { const l = S.line; S.line = null; if (!stop && l.to) N.askTest(l.from, N.now().router && l.to === N.now().router.id ? 'router' : l.to); } };
     },
   });

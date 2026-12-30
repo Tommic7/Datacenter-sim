@@ -8,6 +8,7 @@ const NET = (() => {
   const netOf = (n, p) => (n & mask(p)) >>> 0, castOf = (n, p) => (netOf(n, p) | ~mask(p)) >>> 0;
   const inNet = (ip, base, p) => netOf(ip, p) === netOf(base, p);
   const cidr = (s) => { const [a, b] = String(s || '').trim().split('/'), ip = parse(a), p = /^\d{1,2}$/.test(b || '') ? +b : NaN; return ip == null || !(p >= 8 && p <= 30) ? null : { ip: fmt(ip), prefix: p }; };
+  const cap = (s) => s.replace(/^./, (x) => x.toUpperCase());
   /* what is wrong with this address for a device, or null */
   const badHost = (s, p) => {
     const n = parse(s); if (n == null) return 'An address is four numbers from 0 to 255 with dots between, like 10.0.10.21.';
@@ -22,7 +23,8 @@ const NET = (() => {
               down: () => what to do about it when it is not running }
      links  { id, a: 'node:port', b, out, bad }
      ifaces { id, node, name, ports: [refs] } and, for Wi-Fi devices, air: { ap, snr, rate } or null
-     cfg    { nets: [{ id, name, ip, prefix, dhcp }], port: { ref: vlan|'trunk' }, host: { iface: { mode, ip, prefix, gw } } } */
+     cfg    { nets: [{ id, name, ip, prefix, dhcp }], port: { ref: vlan|'trunk' }, host: { iface: { mode, ip, prefix, gw } }, guard: false turns loop protection off }
+     label  optional (ref) => what a port is called */
   const INTERNET = 'internet';
   function build(w) {
     const node = new Map(w.nodes.map((n) => [n.id, n])), at = new Map(), nOf = (ref) => node.get(ref.slice(0, ref.indexOf(':')));
@@ -43,6 +45,23 @@ const NET = (() => {
     }
     const portsOf = new Map(); for (const l of w.links) for (const r of [l.a, l.b]) { const id = r.slice(0, r.indexOf(':')); if (!portsOf.has(id)) portsOf.set(id, []); portsOf.get(id).push(r); }
     const ifOn = new Map(); for (const i of w.ifaces) for (const r of i.ports || []) ifOn.set(r, i);
+    /* Loops. Switches copy a broadcast out of every other port and nothing in the frame counts hops, so a ring of cables
+       keeps it going forever. Grow a tree from the router over every bridge and network: cables left over close a ring.
+       Loop protection holds those back. Without it, everything the ring touches floods. */
+    const rings = [], held = new Set(), storm = { on: false, links: new Set(), nodes: new Set(), ring: null }, hold = (l, a, b) => l.id + '>' + (a < b ? a + '>' + b : b + '>' + a);
+    (() => {
+      const vlans = new Set([10, ...w.cfg.nets.map((v) => v.id), ...w.nodes.map((n) => n.vlan).filter(Boolean), ...Object.values(w.cfg.port).filter((v) => typeof v === 'number')]), next = new Map(), add = (a, b, l) => { if (!next.has(a)) next.set(a, []); next.get(a).push({ to: b, l }); };
+      for (const l of w.links) if (live(l) && bridge(nOf(l.a)) && bridge(nOf(l.b))) for (const v of vlans) { const q = cross(l.a, v); if (typeof q !== 'number') continue; const a = nOf(l.a).id + '|' + v, b = nOf(l.b).id + '|' + q; add(a, b, l); if (a !== b) add(b, a, l); }
+      const seen = new Set(), used = new Set(), wet = new Set(), first = router ? router.id + '|' : '|';
+      for (const s of [...next.keys()].sort((a, b) => b.startsWith(first) - a.startsWith(first))) {
+        if (seen.has(s)) continue; const all = [s]; let ring = null; seen.add(s);
+        for (let i = 0; i < all.length; i++) for (const { to, l } of [...next.get(all[i])].sort((a, b) => (b.l.mbps || 0) - (a.l.mbps || 0))) { const k = hold(l, all[i], to); if (used.has(k)) continue; used.add(k); if (!seen.has(to)) { seen.add(to); all.push(to); continue; } ring = ring || l; rings.push(l.id); if (w.cfg.guard !== false) held.add(k); }
+        if (ring && w.cfg.guard === false) { storm.on = true; storm.ring = storm.ring || ring; for (const k of all) wet.add(k); }
+      }
+      for (const k of wet) { const cut = k.lastIndexOf('|'), id = k.slice(0, cut), v = +k.slice(cut + 1); storm.nodes.add(id); for (const r of portsOf.get(id) || []) if (cross(r, v) != null) storm.links.add(at.get(r).id); }
+    })();
+    /* a cable that carries nothing for now, because another way already does the job */
+    const standby = (id) => { const l = w.links.find((x) => x.id === id); if (!l || !held.size) return false; const mine = [...held].filter((k) => k.startsWith(id + '>')).length; let all = 0; for (const v of new Set([10, ...w.cfg.nets.map((n) => n.id)])) if (cross(l.a, v) != null) all++; return mine > 0 && mine >= all; };
     /* Everything one broadcast reaches. Keys are 'node|vlan' or 'if:id', values say how we got there. */
     function flood(start) {
       const seen = new Map(), q = [], put = (k, prev, link, node) => { if (!seen.has(k)) { seen.set(k, { prev, link, node }); q.push(k); } };
@@ -56,7 +75,7 @@ const NET = (() => {
           if (i.air && node.get(i.air.ap) && node.get(i.air.ap).up) put(i.air.ap + '|plain', k, 'air:' + i.id, i.air.ap); continue;
         }
         const cut = k.lastIndexOf('|'), id = k.slice(0, cut), raw = k.slice(cut + 1), vlan = raw === 'plain' ? raw : +raw, n = node.get(id);
-        for (const r of portsOf.get(id) || []) { const v = cross(r, vlan); if (v != null) enter(peer(r), v, k, at.get(r).id); }
+        for (const r of portsOf.get(id) || []) { const v = cross(r, vlan), l = at.get(r); if (v != null && !(held.size && held.has(hold(l, k, peer(r).slice(0, peer(r).indexOf(':')) + '|' + v)))) enter(peer(r), v, k, l.id); }
         if (n.kind === 'ap') for (const i of w.ifaces) if (i.air && i.air.ap === id) put('if:' + i.id, k, 'air:' + i.id, i.node);
       }
       return seen;
@@ -167,11 +186,14 @@ const NET = (() => {
     function hop(link) {
       if (link === 'wan') return { ms: 9, keep: wan() ? 1 : 0, mbps: 10000 };
       if (String(link).startsWith('air:')) { const i = iface(link.slice(4)), a = i && i.air, ap = a && node.get(a.ap); return a && ap && ap.up ? { ms: 1.5 + 60 / Math.max(6, a.rate), keep: a.snr < 6 ? .6 : a.snr < 12 ? .9 : 1, mbps: a.rate } : { ms: 0, keep: 0, mbps: 0 }; }
-      const l = w.links.find((x) => x.id === link); return { ms: .06, keep: !live(l) ? 0 : l.bad ? .82 : 1, mbps: (l && l.mbps) || 1000 };
+      const l = w.links.find((x) => x.id === link); return { ms: .06, keep: !live(l) ? 0 : storm.links.has(link) ? .02 : l.bad ? .82 : 1, mbps: (l && l.mbps) || 1000 };
     }
     /* There and back. to is an iface id, 'router' or 'internet'. */
+    const flooded = () => { const l = storm.ring, a = nOf(l.a).name, b = nOf(l.b).name; return why('storm', a === b ? `A cable runs from ${a} straight back into it. Messages meant for everyone go round forever and multiply, so nothing else gets through.` : `${a} and ${b} are part of a ring of cables. Messages meant for everyone go round it forever and multiply, so nothing else gets through.`, 'Pull one cable out of the ring, or turn on loop protection.', { link: l.id }); };
+    const drowned = (path) => { const i = path.findIndex((p) => (p.link && storm.links.has(p.link)) || storm.nodes.has(p.node)); return i < 0 ? null : { ok: false, why: flooded(), path: path.slice(0, i + 1) }; };
     function ping(fromId, toId) {
       const from = iface(fromId); if (!from) return null; let out, back = null, target = null;
+      if (storm.on && toId !== fromId && !wiring(from)) { const seen = reach({ iface: from }), k = [...seen.keys()].find((x) => storm.nodes.has(seen.get(x).node) && storm.links.has(seen.get(x).link)); if (k) return drowned(walk(seen, k)); }
       if (toId === INTERNET) out = send(from, '198.51.100.7', INTERNET);
       else if (toId === 'router') { const v = net(vlanOf(from)) || w.cfg.nets[0]; out = send(from, v.ip, null); }
       else {
@@ -181,11 +203,42 @@ const NET = (() => {
         else { out = send(from, t.ip, target); if (out.ok) { back = send(target, addr.get(from.id).ip, from); if (!back.ok) return { ok: false, reply: true, why: { ...back.why, text: `The message reached ${nm(target)}, but the answer never came back. ${back.why.text}` }, path: out.path }; } }
       }
       if (!out.ok) return { ok: false, why: out.why, path: out.path || [] };
+      if (storm.on) { const d = drowned(out.path); if (d) return d; }
       let ms = .1, keep = 1; for (const p of out.path) if (p.link) { const h = hop(p.link); ms += h.ms; keep *= h.keep; }
       return { ok: true, path: out.path, ms, loss: 1 - keep };
     }
+    /* The same journey in words, one line per stop: [{ node, link, text, why }]. from and to are iface ids, 'internet' or 'router'. */
+    function tell({ from, to, path, why: bad, reply }) {
+      const a = iface(from), b = iface(to), A = (a && addr.get(from)) || {}, B = (b && addr.get(to)) || {}, stops = [], last = path.length - 1, end = to === INTERNET ? 'the internet' : to === 'router' ? router.name : b ? nm(b) : 'it';
+      const hopOf = (i) => path.slice(i + 1).find((p) => { const n = node.get(p.node); return !n || !['switch', 'ap'].includes(n.kind); }), called = (p) => (!p ? end : p.node === INTERNET ? 'the internet' : node.get(p.node).name), v = a && vlanOf(a), home = v != null && net(v);
+      const lost = b && (!B.ip || B.from === 'self'), dest = to === INTERNET ? null : to === 'router' ? (net(v) || w.cfg.nets[0]).ip : B.ip, usable = A.ip && A.from !== 'self' && !badHost(A.ip, A.prefix), local = usable && dest && inNet(parse(dest), parse(A.ip), A.prefix), port = (i) => { const l = w.links.find((x) => x.id === path[i + 1].link), r = l && [l.a, l.b].find((x) => nOf(x).id === path[i].node), t = r && w.label && w.label(r); return t ? `, on ${t}` : ''; };
+      const start = () => {
+        if (!a) return `Someone on the internet wants something from ${end}. The message arrives over the street line.`;
+        if (!usable) return `${nm(a)} wants to reach ${end}.`;
+        const me = `${nm(a)} is ${A.ip}, on the network ${fmt(netOf(parse(A.ip), A.prefix))}/${A.prefix}.`; if (lost) return `${me} ${cap(end)} has no working address, so there is nowhere to send this.`; if (local) return `${me} ${cap(end)} is ${dest}, on that same network, so it needs no router.`;
+        return `${me} ${dest ? `${cap(end)} is ${dest}, somewhere else` : 'The internet is somewhere else'}, ${A.gw ? `so the message goes to its gateway, ${A.gw}.` : 'and it has no gateway to hand the message to.'}`;
+      };
+      path.forEach((p, i) => {
+        const n = node.get(p.node); let t; if (i === 0) t = start();
+        else if (bad && i === last) t = bad.code === 'storm' ? `${n.name} is swamped. The same few messages race round and round.` : reply ? `The message arrived. Now ${called(p)} tries to answer.` : `The message gets as far as ${called(p)}.`;
+        else if (i === last) t = to === INTERNET ? 'It is out of the building and on the internet. The answer comes back the same way.' : to === 'router' ? `${router.name} sees its own address on it and answers.` : `${end} sees its own address, ${B.ip}, and opens the message.`;
+        else if (p.node === INTERNET) t = 'It is out on the internet.';
+        else if (n.kind === 'ap') t = String(p.link).startsWith('air:') ? `${n.name} catches it from the air and puts it on its cable.` : `${n.name} sends it out by radio for ${called(path[i + 1])}.`;
+        else if (n.kind === 'switch') t = `${n.name} doesn’t read addresses. It only remembers which port leads to ${called(hopOf(i))}${port(i)}.`;
+        else if (n.kind === 'patch') t = !a && i < 3 ? `${n.name} joins the street line to your own cables.` : `${n.name} joins your cables to the line in the street.`;
+        else if (to === INTERNET) t = `${n.name} knows no network of yours for this, so it uses the line outside. It swaps the private address ${A.ip} for its public one.`;
+        else { const x = b && net(vlanOf(b)); t = `${n.name} reads the address, ${dest}. That belongs to ${x ? `the ${x.name} network` : 'one of your networks'}, so it sends it that way.`; }
+        const l = p.link && hop(p.link); if (l && l.keep < 1 && l.keep > .1) t += ` About ${Math.round((1 - l.keep) * 100)}% of messages get lost on the way here.`; stops.push({ node: p.node, link: p.link, text: t });
+      });
+      /* Before sending anything a machine asks out loud who has the next address. Show that question reaching the switch when nobody answers it. */
+      if (bad && last === 0 && a && !lost && !wiring(a) && A.from !== 'none' && !badHost(A.ip, A.prefix) && !['nogw', 'gwoutside'].includes(bad.code)) {
+        const seen = reach({ iface: a }), k = [...seen.keys()].find((x) => { const n = node.get(seen.get(x).node); return n && bridge(n); }), ask = A.from === 'self' ? 'can give it an address' : `has ${local ? dest : A.gw}`;
+        if (k) for (const p of walk(seen, k).slice(1)) { const n = node.get(p.node); stops.push({ node: p.node, link: p.link, text: n.kind === 'ap' ? `${n.name} passes the question on: who ${ask}?` : `${cap(nm(a))} first has to ask who ${ask}. ${n.name} copies that question to every port in ${home ? `the ${home.name} network` : 'its network'}.` }); }
+      }
+      if (bad && stops.length) stops[stops.length - 1].why = bad; return stops;
+    }
     const vlanLinks = (l) => { const a = mode(l.a), b = mode(l.b); return a === 'trunk' || b === 'trunk' ? 'trunk' : typeof a === 'number' ? a : typeof b === 'number' ? b : null; };
-    return { node, router, addr, ping, hop, mode, auto, vlanOf, vlanLinks, wiring, live, peer, linkAt: (r) => at.get(r), portsOf: (id) => portsOf.get(id) || [], wan, iface, net };
+    return { node, router, addr, ping, hop, mode, auto, vlanOf, vlanLinks, wiring, live, peer, linkAt: (r) => at.get(r), portsOf: (id) => portsOf.get(id) || [], wan, iface, net, storm, rings, standby, tell };
   }
   return { parse, fmt, mask, netOf, castOf, inNet, cidr, badHost, build, INTERNET };
 })();

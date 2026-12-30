@@ -90,6 +90,10 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 
 `DC.net.now()` is the current network; `DC.net.ping(fromId, toId | 'router' | 'internet')` returns `{ok, ms, path}` or `{ok: false, why: {code, text, fix, at}}`. `DC.online(device)` means it can really reach the internet. Change things with `DC.net.setHost / setPort / setNet / setAp`, move access points and people with `DC.net.move(id, x, y)`, and use `DC.net.breakIt()` and `DC.net.mend()` for faults. Until a router is cabled to the carrier panel, the carrier's box runs one network with automatic addresses, so a first server just works. The rule `manualAddresses: true` makes servers start without an address.
 
+`DC.net.now().tell({from, to, ...ping})` puts a journey into words, one line per stop, and `DC.net.scene.follow({from, to, ...ping})` rides along with it: the clock stops, the view follows, and Next moves on. Players start it by tapping a moving packet or with Follow the message under a test.
+
+Rings of cables are found in `net.js`: `rings`, `standby(cableId)` and `storm`. With `DC.net.setGuard(false)` a ring floods every cable it touches, and pulling one cable out of it cures that.
+
 `DC.ether` is the one shared radio space and `DC.traffic` moves real bytes; both report through `DC.on('data', ({event, job, packet}) => {})`. `DC.netDevices()` lists `{id, name, x, y}` in metres, `DC.radioWalls()` all walls, and `DC.addRadioWalls(() => walls)` adds more. `DC.plan` is the storey around the room.
 
-Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, an access point uses one band at a time, and two cables between the same switches do no harm.
+Simplified or guessed: the floor plan and its walls are made up, wall losses are typical survey figures, waves are drawn about ten times longer than real ones, and an access point uses one band at a time. Loop protection is one switch for the whole network and works per network at once, where real switches take a few seconds. A storm blocks everything it touches completely, and is drawn from the clock instead of simulated packet by packet.

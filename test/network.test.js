@@ -32,3 +32,9 @@ test('every way of breaking the network really breaks it and can be put back', (
 });
 test('a jammer on the same channel costs Wi-Fi its signal', () => { const { ap } = full(); N.move(ap.id, 9.5, 2.5); N.setAp(ap.id, { band: 2, ch: 6 }); const before = N.air('w1').snr; DC.ether.add({ id: 'test-jam', x: 9.7, y: 2.4, mhz: 2437, width: 20, pw: 10 }); for (let i = 0; i < 5; i++) DC.step(0.1); const after = N.air('w1'); DC.ether.remove('test-jam'); assert.ok(!after || after.snr < before - 10); });
 test('people in the building are listed for the Lab', () => { full(); const l = DC.netDevices(); assert.ok(l.some((d) => d.id === 'w1')); assert.ok(l.every((d) => Number.isFinite(d.x))); assert.ok(DC.radioWalls().length > 10); });
+test('a second cable between switches is harmless with loop protection and floods without it', () => {
+  const { a, sw, poe } = full(), c = ok(act.connect(sw.id + ':p20', poe.id + ':p15')).cable; assert.ok(DC.online(a)); assert.ok(N.now().standby(c.id)); N.setGuard(false); assert.equal(why(a.id, 'internet'), 'storm'); assert.equal(DC.online(sw), false); assert.match(DC.needs(sw), /ring of cables/); ok(act.unplug(c.id)); assert.ok(DC.online(a)); assert.equal(DC.needs(sw), '');
+});
+test('the ring can be a practice fault, and pulling the cable counts as fixing it', () => {
+  let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 200; i++) { full(); const { fault: f } = ok(N.breakIt(rnd)); if (f.kind !== 'loop') continue; ok(act.unplug(DC.cableAt(f.to.a).id)); for (let k = 0; k < 6; k++) DC.step(0.1); assert.equal(N.cfg.fault, null); return; } assert.fail('never came up');
+});
