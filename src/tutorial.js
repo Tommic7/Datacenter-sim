@@ -1,7 +1,7 @@
 /* The tutorial: a small datacenter of its own, so the player's real one is never touched. */
 (function () {
   'use strict';
-  const DC = window.DC, view = DC.view, U = DC.U, phone = () => view.phone, scene = () => DC.scenes.rack;
+  const DC = window.DC, view = DC.view, U = DC.U, phone = () => view.phone || DC.sideways(), scene = () => DC.scenes.rack;
   const RULES = { ...MODE.rulesOf('real'), delivery: 2, startCash: 24000, graceHours: Infinity, offerEvery: 1e9, breakerWatts: 3680, boot: 15, outages: 0, faultRate: 0, maxFaults: 0, breakers: false, technician: 0 };
   let running = false;
 
@@ -26,18 +26,19 @@
   /* bring the ports of one cable into view, from behind. A phone is too narrow for both ends of a long one, so it
      shows the first end, and moves to the other once the cable is in hand */
   const around = (refs) => { const b = refs.map((r) => scene().rect(r)).filter(Boolean); if (!b.length) return null; const x = Math.min(...b.map((q) => q.x)), y = Math.min(...b.map((q) => q.y)), X = Math.max(...b.map((q) => q.x + q.w)), Y = Math.max(...b.map((q) => q.y + q.h)); return { x: x - 24, y: y - 30, w: X - x + 48, h: Y - y + 60 }; };
-  const near = (ref) => { const q = scene().rect(ref); if (q) DC.fit({ x: q.x + q.w / 2 - 130, y: q.y + q.h / 2 - 70, w: 260, h: 140 }); };
-  const tooWide = (box) => phone() && view.w / (box.w + 28) < 0.75;
+  let close = false; // showing one end only
+  const near = (ref) => { const q = scene().rect(ref); close = true; if (q) DC.fit({ x: q.x + q.w / 2 - 130, y: q.y + q.h / 2 - 70, w: 260, h: 140 }); };
+  const tooWide = (box) => { const i = view.inset; return phone() && Math.min((view.w - i.l - i.r) / (box.w + 28), (view.h - i.t - i.b) / (box.h + 28)) < 0.75; };
   const frame = (...refs) => {
     const s = scene(); DC.openSheet(null); DC.go('rack', { rack: rack(), stay: true }); if (s.face !== 'rear') s.turn('rear'); if (phone()) DC.select(null);
-    refs = refs.filter(Boolean); const box = around(refs); if (!box) DC.fit(); else if (tooWide(box)) near(refs[0]); else DC.fit(box);
+    refs = refs.filter(Boolean); close = false; const box = around(refs); if (!box) DC.fit(); else if (tooWide(box)) near(refs[0]); else DC.fit(box);
   };
   /* point at the first end of a cable, then at the other once it is in hand */
   let aim = null;
   const next = (a, b) => () => {
     const from = a(), armed = scene().armed; if (view.name !== 'rack' || !from) return null;
     const to = b(), held = !!armed && armed.split(':')[0] === from.split(':')[0], ref = held ? to : from;
-    if (ref !== aim) { aim = ref; const box = to && around([from, to]); if (box && tooWide(box)) near(ref); } return ref;
+    if (ref !== aim) { aim = ref; const box = to && around([from, to]); if (box && (close || tooWide(box))) near(ref); } return ref;
   };
   const look = (d) => { DC.openSheet(null); if (phone() || d.rack) DC.focus(d.id); else { DC.go('rack', { rack: rack() }); DC.select(d.id); DC.fit(); } };
   const lift = (get, t, p) => ({ t, p: () => (phone() ? `${p} Press Fit in ${DC.rack(rack()).name}.` : `${p} Drag it into a free space in the rack, or press Fit in ${DC.rack(rack()).name}.`), at: () => (view.name === 'rack' && DC.selected !== get().id ? get().id : null), el: () => (DC.selected === get().id ? '#card [data-act=mount]' : null), go: () => look(get()), done: () => !!get().rack, help: () => fit(get()) });
