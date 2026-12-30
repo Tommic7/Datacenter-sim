@@ -15,6 +15,7 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/model.js` | every player action, power, network reach, customers |
 | `src/physics.js` | springs, ropes and falling boxes |
 | `src/view.js` | canvas, camera, touch and mouse, palette, paint helpers, scene registry |
+| `src/materials.js` | textures, shading, surface roughness and light |
 | `src/art.js` | how each machine looks |
 | `src/scene-room.js`, `src/scene-rack.js` | the two places |
 | `src/ui.js`, `css/game.css` | everything around the canvas |
@@ -43,4 +44,8 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 
 **Interface**: `DC.addTool`, `DC.addSheet`, `DC.addPanelPart(id => node)`, `DC.addSetting({name, label, about})`, `DC.say(text)`, `DC.el`, `DC.button`. Buttons in the page carry `data-act`, `data-dock` or `data-tool`.
 
-**Drawing** is Canvas 2D. Fill physical surfaces with `DC.paint.rect(c, material, x, y, w, h, {radius, tint, raise})` and `DC.paint.shadow(...)`, so textures and shading apply. Colours are in `DC.pal` and change with day and night. Machine faces are kept as sprites; call `DC.clearSprites()` if your change affects them.
+**Drawing** is Canvas 2D. Fill physical surfaces with `DC.paint.rect(c, material, x, y, w, h, {radius, tint, raise, seed})`, `DC.paint.path(c, material, path2d, bounds, {tint, raise})` and `DC.paint.shadow(c, x, y, w, h, {height})`, so textures and shading apply. Draw cables with `DC.paint.cable(c, trace, width, colour)`, where `trace(c)` begins and lays the centre line. Colours are in `DC.pal` and change with day and night. Machine faces are kept as sprites; call `DC.clearSprites()` if your change affects them.
+
+**Materials** are in `src/materials.js`: `steel enamel aluminium galvanised plastic gloss rubber glass copper brass mesh honeycomb floor floorvent concrete wall ceiling pcb cardboard hole`. `tint` is the part's real colour. Textures, shading and roughness only add light and dark on top, and with all three switched off the part is exactly that flat colour, so everything must read well without them. `raise` above 0 stands out, below 0 is a recess such as a port. Give parts that repeat side by side a different `seed`. To add a material, add an entry to `MATERIALS`; the comment above it explains the fields. A scene drawn in metres instead of millimetres needs `metres: true`.
+
+**Light**: `DC.light(sceneName)` returns `{ambient: [r, g, b], lights: [{x, y, radius, color, power, glow}]}` in the scene's units, or null for none. Replace it to change the light, for a blackout say. `glow` adds a halo, for lamps.
