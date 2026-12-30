@@ -93,6 +93,11 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 ```
 `sense()` and `deed()` in that file list every field. How rules behave is one test each in `tests/test_auto.gd`.
 
+### Robots and the sandbox
+`rules/parts/robots.gd`: a robot does what the player could do, through the same actions, only slower, and only jobs the player has done by hand. Teach it another with `game.part("robots").job("swap disk", { learn = "part_swapped", steps = …, step = …, hurts = … })`; `job()` lists the fields. `send(job, device)` returns `ask = true` when something that works would stop, so the screen can ask first.
+
+`rules/parts/sandbox.gd`: `open_copy(slot)` plays on in a copy and only reads the real save, `rewind(seconds)` goes back about a minute at most, `bend(rule, value)` changes a law of nature, `to_code()` and `from_code(text)` share a layout. Any part can offer a law with `law(rule, label, least, most, step)`.
+
 ### Machines, ports and cables are data
 - `game.kind(d)` is what a machine is made of: size, watts, ports, what it gives. It is its kind from the shop, with the machine's own `d.spec` on top. So one server can have other ports or chips than another: change `d.spec`, then `touch`.
 - Designs made by the player: `game.catalog.design(spec)` checks one, keeps it in the save and gives its id.
