@@ -18,6 +18,9 @@ const MODE = (function (root) {
     outages: 1,          // grid failures per hour of play
     genFail: .15,        // GUESS: chance that one generator does not start in a blackout
     faultRate: 1, maxFaults: 3, spares: true, autoRepair: false, warnEarly: false,
+    // cables and customers (the foundation)
+    tugOut: true,        // a hard pull on a hanging cable takes its plug out
+    rhythm: true,        // customers are busier at some hours
     // the interface
     autoCable: false,    // a mounted machine is cabled and switched on at once
     technician: 30,      // euro per cable, 0 = cabling help is free and instant
@@ -26,7 +29,7 @@ const MODE = (function (root) {
     money: true, customers: true, time: true,
   };
   const LIST = {
-    easy: { n: 'Easy', d: 'Machines cable themselves and switch on. Breakers never trip and customers never leave.', rules: { delivery: 1, boot: 5, startCash: 40000, graceHours: Infinity, breakerWatts: Infinity, breakers: false, throttle: false, batteryMinutes: 15, outages: 0, genFail: 0, faultRate: .4, maxFaults: 1, spares: false, warnEarly: true, autoCable: true, technician: 0, oneStep: true, detail: false } },
+    easy: { n: 'Easy', d: 'Machines cable themselves and switch on. Breakers never trip and customers never leave.', rules: { delivery: 1, boot: 5, tugOut: false, startCash: 40000, graceHours: Infinity, breakerWatts: Infinity, breakers: false, throttle: false, batteryMinutes: 15, outages: 0, genFail: 0, faultRate: .4, maxFaults: 1, spares: false, warnEarly: true, autoCable: true, technician: 0, oneStep: true, detail: false } },
     real: { n: 'Realistic', d: 'Overload a strip and its breaker opens. Deliveries take a day. Run every cable yourself, or pay a technician.', rules: {} },
   };
   const store = (v) => { try { if (v) root.localStorage.setItem(KEY, v); return root.localStorage.getItem(KEY); } catch { return null; } };
