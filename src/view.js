@@ -40,6 +40,8 @@
   /* draw something over (or under) another scene: DC.addLayer('room', (c, view) => {...}, { under: true }) */
   DC.addLayer = (scene, draw, o = {}) => { const l = { scene, draw, ...o }; layers.push(l); return () => layers.splice(layers.indexOf(l), 1); };
 
+  DC.sideways = () => window.innerHeight <= 480 && window.innerWidth > window.innerHeight; // a phone held sideways, same test as css/game.css
+  DC.phoneSize = () => window.innerWidth < 760 && !DC.sideways();
   const area = () => { const i = view.inset; return { x: i.l, y: i.t, w: Math.max(60, view.w - i.l - i.r), h: Math.max(60, view.h - i.t - i.b) }; };
   const camFor = (box, pad = 14) => { const a = area(), s = Math.min((a.w - pad * 2) / box.w, (a.h - pad * 2) / box.h); return { s, x: box.x + box.w / 2 - (a.x + a.w / 2) / s, y: box.y + box.h / 2 - (a.y + a.h / 2) / s }; };
   const home = () => camFor(scenes[view.name].home());
@@ -95,7 +97,7 @@
   /* near an edge while holding something: slide the view so the hand can keep going */
   function edgePan(dt) { if (!view.held || !view.pointer) return; const p = view.pointer, a = area(), m = 34; const dx = p.sx < a.x + m ? -1 : p.sx > a.x + a.w - m ? 1 : 0, dy = p.sy < a.y + m ? -1 : p.sy > a.y + a.h - m ? 1 : 0; if (!dx && !dy) return; view.x += dx * 340 * dt / view.s; view.y += dy * 340 * dt / view.s; keepIn(); p.x = view.x + p.sx / view.s; p.y = view.y + p.sy / view.s; view.held.move(p); }
 
-  function resize() { const r = canvas.getBoundingClientRect(); if (!r.width) return; view.dpr = Math.min(3, window.devicePixelRatio || 1); view.w = r.width; view.h = r.height; view.phone = window.innerWidth < 760; canvas.width = Math.round(r.width * view.dpr); canvas.height = Math.round(r.height * view.dpr); DC.emit('resize'); if (view.name && view.framed) DC.fit(view.framed.box, true, view.framed.pad); }
+  function resize() { const r = canvas.getBoundingClientRect(); if (!r.width) return; view.dpr = Math.min(3, window.devicePixelRatio || 1); view.w = r.width; view.h = r.height; view.phone = DC.phoneSize(); canvas.width = Math.round(r.width * view.dpr); canvas.height = Math.round(r.height * view.dpr); DC.emit('resize'); if (view.name && view.framed) DC.fit(view.framed.box, true, view.framed.pad); }
   /* the interface tells the camera which edges it covers */
   DC.setInset = (i) => { const o = view.inset; if (view.held) return; /* never move the floor under a hand */
     if (['t', 'r', 'b', 'l'].every((k) => Math.abs(o[k] - i[k]) < 2)) return; view.inset = i; if (view.name && view.framed) DC.fit(view.framed.box, false, view.framed.pad); };

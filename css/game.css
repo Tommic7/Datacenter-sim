@@ -66,17 +66,32 @@ ul{list-style:none;padding:0}
 .foot{border-top:1px solid var(--line);padding-top:16px}
 
 @media (min-width:760px) and (max-width:1179px){#hint{top:70px}#card{top:124px;max-height:calc(100vh - 228px)}}
-@media (max-width:759px){
+@media (max-width:759px) and (min-height:481px),(max-width:759px) and (orientation:portrait){
  #top{padding:10px 10px 0 14px;padding-top:max(10px,env(safe-area-inset-top));gap:8px}#money{flex-direction:column;gap:0;align-items:flex-start;line-height:1.1;padding:4px 14px;margin-left:-4px;border-radius:16px}#cash{font-size:18px}#date{font-size:13px}
  #speed button{min-width:38px;padding:0 7px;height:38px;font-size:15px}#speed button:first-child{padding:0 9px}
  #menu button{width:38px}
- #dock{left:0;right:0;bottom:0;transform:none;max-width:none;border-radius:0;padding:4px 6px max(4px,env(safe-area-inset-bottom));box-shadow:0 -1px 0 var(--line)}
- #dock button{flex:1 0 64px;flex-direction:column;gap:1px;justify-content:center;height:54px;padding:0 4px;font-size:13px}#dock b{position:absolute;top:4px;left:calc(50% + 8px)}
+ #dock{left:0;right:0;bottom:0;transform:none;max-width:none;border-radius:0;padding:4px 3px max(4px,env(safe-area-inset-bottom));box-shadow:0 -1px 0 var(--line)}
+ #dock button{flex:1 0 auto;min-width:46px;flex-direction:column;gap:1px;justify-content:center;height:54px;padding:0 3px;font-size:12.5px}#dock b{position:absolute;top:4px;left:calc(50% + 8px)}
  #tools{left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:2px}#tools button{height:44px;flex:none}.carded #tools{display:none}#tools [data-tool=fit]{margin-left:auto}
  #hint{top:62px;width:calc(100vw - 20px);justify-content:space-between;border-radius:14px;line-height:1.25}#hint button{border-radius:11px}
  #card{left:0;right:0;top:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:auto;max-height:46vh;border-radius:18px 18px 0 0}
  #card header{padding:8px 8px 0 18px}#card .body{padding:0 18px 10px;gap:8px}#card footer{padding:4px 18px 12px}
  #sheet{left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));transform:none;width:auto;max-height:calc(100dvh - 130px);border-radius:20px 20px 0 0}#sheet .body{padding:4px 18px 20px}
  .goods{grid-template-columns:1fr}#say{top:126px;width:max-content}
+}
+@media (max-width:379px) and (orientation:portrait){#top{padding-left:10px;gap:5px}#money{padding:4px 9px}#cash{font-size:16px}#date{font-size:12px}#speed button{min-width:32px;padding:0 4px!important}#menu button{width:34px}}
+/* a phone held sideways: the places move to the left edge, cards and sheets use the full height */
+@media (max-height:480px) and (orientation:landscape){
+ :root{--rail:calc(78px + env(safe-area-inset-left))}
+ #top{left:var(--rail);padding:8px max(10px,env(safe-area-inset-right)) 0 10px;gap:8px}#money{padding-top:4px;padding-bottom:4px}
+ #speed button{min-width:38px;padding:0 9px}
+ #dock{left:0;top:0;bottom:0;transform:none;flex-direction:column;width:var(--rail);max-width:none;border-radius:0;padding:4px 4px 4px max(4px,env(safe-area-inset-left));overflow:hidden auto;box-shadow:1px 0 0 var(--line)}
+ #dock button{flex:1 0 46px;height:auto;max-height:64px;flex-direction:column;gap:1px;justify-content:center;padding:0 2px;font-size:12.5px}#dock b{position:absolute;top:2px;left:calc(50% + 8px)}
+ #tools{left:auto;right:env(safe-area-inset-right);bottom:0;flex-direction:row;max-width:calc(56vw - 44px);overflow-x:auto;scrollbar-width:none;padding:14px 10px 10px}#tools button{height:44px;flex:none}.carded #tools{display:none}
+ #hint{top:auto;bottom:10px;left:calc(var(--rail) + 10px);transform:none;max-width:calc(44vw - 48px);border-radius:14px;line-height:1.2;font-size:15px;padding-left:12px}#hint button{border-radius:11px;padding:0 10px}
+ .carded #hint{max-width:calc(100vw - var(--rail) - 334px)}
+ #card{top:60px;bottom:8px;right:max(8px,env(safe-area-inset-right));width:306px;max-height:none!important}#card header{padding:6px 6px 0 18px}#card .body{flex:1;padding:0 18px 8px;gap:8px}#card footer{padding:4px 14px 10px}
+ #sheet{left:calc(var(--rail) + 8px);right:max(8px,env(safe-area-inset-right));top:8px;bottom:8px;transform:none;width:auto;max-height:none!important}#sheet header{padding-top:6px}
+ #say{top:60px;left:calc(50% + 39px)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
