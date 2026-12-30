@@ -14,7 +14,7 @@
   const rackAt = (p) => DC.state.racks.find((r) => { const b = box(r); return p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h; });
   const tileAt = (p) => (p.x < 0 || p.y < 0 || p.x >= R.w || p.y >= R.h ? null : { x: Math.floor(p.x / T), y: Math.floor(p.y / T) });
   const scene = {
-    label: 'Room', zoom: { min: 0.7, max: 8 },
+    label: 'Room', metres: true, zoom: { min: 0.7, max: 8 },
     home: () => ({ x: -0.45, y: -0.45, w: R.w + 0.9, h: R.h + 0.9 }), limits: () => ({ x: 0, y: 0, w: R.w, h: R.h }),
     rect(id) { const r = DC.rack(id); if (r) return box(r); const f = fixtures.find((q) => q.id === id); if (f) return f; if (id && id.startsWith('tile:')) { const [x, y] = id.slice(5).split(','); return { x: x * T, y: y * T, w: T, h: T }; } return null; },
     leave() { ghost = null; },
