@@ -94,4 +94,5 @@ ul{list-style:none;padding:0}
  #sheet{left:calc(var(--rail) + 8px);right:max(8px,env(safe-area-inset-right));top:8px;bottom:8px;transform:none;width:auto;max-height:none!important}#sheet header{padding-top:6px}
  #say{top:60px;left:calc(50% + 39px)}
 }
+@media (max-height:480px) and (max-width:640px) and (orientation:landscape){#money{flex-direction:column;gap:0;align-items:flex-start;line-height:1.1;padding:4px 12px}#cash{font-size:17px}#date{font-size:12.5px}#speed button{min-width:34px;padding:0 6px}#menu button{width:40px}.carded #hint{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
