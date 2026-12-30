@@ -17,9 +17,9 @@ Plain scripts, loaded in order by `index.html`, all under one global, `DC`. No m
 | `src/view.js` | canvas, camera, touch and mouse, palette, paint helpers, scene registry |
 | `src/materials.js` | textures, shading, surface roughness and light |
 | `src/art.js` | how each machine looks |
+| `src/sound.js` | everything you hear, worked out from the state of the game. See `docs/sound.md` |
 | `src/scene-room.js`, `src/scene-rack.js` | the two places |
 | `src/ui.js`, `css/game.css` | everything around the canvas |
-| `src/sound.js` | everything you hear, worked out from the state of the game. See `docs/sound.md` |
 
 ## Adding to the game
 
