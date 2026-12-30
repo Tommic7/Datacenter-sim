@@ -9,7 +9,7 @@ const MODE = (function (root) {
     // money and customers (core.js)
     delivery: 24,        // hours
     startCash: 18000,    // GUESS
-    graceHours: 24,
+    graceHours: 72,      // GUESS: long enough to boot a machine or wait for a spare part
     breakerWatts: 2300,  // a 10 A strip, common in small rooms
     // the simulation (plant.js)
     speed: 5,            // GUESS: heat, batteries and booting run this many times faster than life
