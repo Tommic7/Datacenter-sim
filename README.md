@@ -49,3 +49,23 @@ Put new code in a new file in `src/`, and add it to `index.html` just before `sr
 **Materials** are in `src/materials.js`: `steel enamel aluminium galvanised plastic gloss rubber glass copper brass mesh honeycomb floor floorvent concrete wall ceiling pcb cardboard hole`. `tint` is the part's real colour. Textures, shading and roughness only add light and dark on top, and with all three switched off the part is exactly that flat colour, so everything must read well without them. `raise` above 0 stands out, below 0 is a recess such as a port. Give parts that repeat side by side a different `seed`. To add a material, add an entry to `MATERIALS`; the comment above it explains the fields. A scene drawn in metres instead of millimetres needs `metres: true`.
 
 **Light**: `DC.light(sceneName)` returns `{ambient: [r, g, b], lights: [{x, y, radius, color, power, glow}]}` in the scene's units, or null for none. Replace it to change the light, for a blackout say. `glow` adds a halo, for lamps.
+
+## Power, cooling and breakdowns
+
+| File | What it does |
+| --- | --- |
+| `src/plant.js` | the one simulation of feeds, batteries, generators, breakers, air, wear and repair. Pure rules, plain JSON state |
+| `src/plant-game.js` | describes the room to it, runs it on the clock, keeps it in the save, answers `DC.running`, `DC.loads`, `DC.draw`, `DC.needs` |
+| `src/service.js`, `src/power.js` | the opened server and the power room, as scenes that only need a canvas |
+| `src/air.js` | the air in the room, for the airflow view |
+| `src/plant-ui.js` | puts all of that in the game: scenes, tools, fixtures, warnings, card facts |
+
+**Modes** tune it through the rules: `speed breakers heat throttle batteryMinutes outages genFail faultRate maxFaults spares autoRepair warnEarly setpoint`. Defaults are in `PLANT.TUNE`.
+
+**Events**: `DC.on('plant', (e) => {})` gets `{type, target, kind, slot}`. Types: `part-warning part-dead part-pulled part-fitted repaired rebuilt data-lost restored machine-dark machine-up machine-hot machine-overheated breaker-tripped breaker-opened breaker-reset grid-lost grid-back generator-on generator-stuck generator-empty battery-empty ups-failed cooler-failed filter-clogged heatwave delivered`.
+
+**For other files**: `DC.plantFaults()` lists every fault with `start stop over`, `DC.plantTargets(kind)` names what each can hit, `DC.plant.alerts()` is the sorted list of problems, `DC.showAlert(alert)` goes to one, `DC.plant.act({do, target, ...})` is every repair, `DC.act.orderPart(kind)` buys a spare, `DC.openLid(deviceId)` opens a server, `DC.roomTemp()` is the average air temperature at the racks. In the opened server and the power room, `DC.screenRect` takes `disk/3`, `spare/fan`, `bin/0`, `gen/0`, `feed/A`, `cooler/c1` and `breaker/<rack>/A`.
+
+**A new machine** can say what is inside it with `parts: {disk, fan, dimm, psu, raid}` in `DC.addKind`.
+
+`node test/play-plant.js` breaks things and mends them in a real browser.
