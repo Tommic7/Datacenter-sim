@@ -12,6 +12,7 @@ func fill(into: VBoxContainer) -> void:
 	var modes := Modes.LIST.keys().map(func(m: String) -> Array: return [m, Modes.LIST[m].name])
 	_part(into, "How you play", Kit.choice(modes, game.state.mode, func(m: String) -> void: game.set_mode(m)))
 	into.add_child(Kit.words(Modes.LIST[game.state.mode].about))
+	into.add_child(Kit.flow([Kit.button("Change single rules", func() -> void: App.open_sheet("own_rules")), Kit.button("Your company", func() -> void: App.open_sheet("company"))]))
 	into.add_child(Kit.button("Start a new game", func() -> void: App.open_sheet("new_game")))
 
 func _to(name: String) -> Callable: return func(v: Variant) -> void: Player.change(name, v)

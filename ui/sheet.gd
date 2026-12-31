@@ -12,3 +12,4 @@ func in_dock() -> bool: return true
 func badge() -> int: return 0
 ## Put controls from Kit in `into`. Called again whenever the game changes while the sheet is open.
 func fill(_into: VBoxContainer) -> void: pass
+func beside() -> bool: return false ## true: the view stays in use while this is open, so it keeps room on a phone

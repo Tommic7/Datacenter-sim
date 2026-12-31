@@ -45,6 +45,8 @@ func drop(id: String) -> Dictionary:
 ## Is this design still needed for a template? Asked before it is thrown away.
 func uses(kind: String) -> bool: return data.list.values().any(func(t: Dictionary) -> bool: return t.machines.any(func(m: Dictionary) -> bool: return m.kind == kind))
 
+## Without the cables: they are measured when they are hung.
+func price(t: Dictionary) -> int: return t.machines.reduce(func(n: int, m: Dictionary) -> int: return n + _price(m), game.room.rack_price(t.units))
 func _price(m: Dictionary) -> int:
 	if not m.build: return game.catalog.kind(m.kind).price
 	return m.build.parts.values().reduce(func(n: int, s: String) -> int: return n + game.bench.sort(s).price, BenchPart.CASES[m.build.case].price)
@@ -64,7 +66,7 @@ func build(id: String, at: Vector2, facing := "down", room := "") -> Dictionary:
 	if not t: return Game.no("That template is gone.")
 	var why := locked(t)
 	if not why and not game.room.is_free(Rect2(at, RoomPart.RACK), "", room): why = "A rack does not fit there."
-	var cost: int = t.machines.reduce(func(n: int, m: Dictionary) -> int: return n + _price(m), game.room.rack_price(t.units))
+	var cost := price(t)
 	if not why: why = game.money.cannot(cost)
 	if why: return Game.no(why)
 	game.mark()

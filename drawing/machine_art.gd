@@ -40,7 +40,9 @@ static func tape(p: Pen, d: Dictionary, r: Rect2) -> void:
 	p.text(d.name, r.get_center(), r.size.y * 0.66, Color("#2b2f38"), 0, 600, r.size.x - 4)
 
 static func ports(p: Pen, k: Dictionary) -> void:
-	for q: Dictionary in k.ports: socket(p, q, Vector2(q.x, q.y))
+	for q: Dictionary in k.ports:
+		if q.get("paint"): p.rect(&"plastic", Rect2(Vector2(q.x, q.y), Catalog.PORT[q.type].size).grow(1.7), Look.paint(q, Look.c.metal), 1.6) # the player's own ring
+		socket(p, q, Vector2(q.x, q.y))
 
 ## An empty connector, top-left at `at`.
 static func socket(p: Pen, q: Dictionary, at: Vector2) -> void:

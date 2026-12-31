@@ -186,6 +186,13 @@ func fill(into: VBoxContainer) -> void: into.add_child(Kit.words("Nobody yet."))
 ```
 Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
 
+### The workbench, paint and own chips
+
+- `views/bench` shows a machine from the front, the rear and inside, `App.stage.go("bench", { machine = id })`, or a design that is not built yet, `{ plan = build }`. Things on it are called `place/cpu1` and `shelf/x12`.
+- `views/chip` is the drawing board of an own processor.
+- `App.stage.brush = func(id: String) -> bool` lends the view to a tool: every tap and stroke calls it with whatever is touched, until it is set back to `Callable()`. The Paint sheet uses it. Such a sheet returns true from `beside()`, so a phone keeps room for the view.
+- `Swatches.pick(colour, run)` is the choice of a colour, with every other colour behind "Any colour".
+
 ### Draw in a view
 ```gdscript
 var rack: RackView = App.stage.views.rack

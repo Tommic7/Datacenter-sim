@@ -147,6 +147,7 @@ func sum(build: Dictionary, parts: Dictionary) -> Dictionary:
 		q.label = "%s %d" % [("network port" if server else "port") if word == "port" else word, counts[word]]
 	if server:
 		out.drives = disks.size()
+		out.disk_places = case.places.disk ## how many the front has room for, full or empty
 		out.cores = cores
 		out.rebuild = 0.0 if disks.is_empty() else rebuild * disks.reduce(func(n: float, s: Dictionary) -> float: return minf(n, s.rebuild), INF)
 		var gives := { compute = mini(cores, fed) }
@@ -368,6 +369,46 @@ func put(id: String, machine: String, place: String) -> Dictionary:
 
 func _cables(p: Dictionary) -> Array: return game.cables().filter(func(c: Dictionary) -> bool: return c.a.get_slice(":", 0) == p.id or c.b.get_slice(":", 0) == p.id)
 func _plugged(p: Dictionary) -> bool: return not sorts[p.sort].ports.is_empty() and not _cables(p).is_empty()
+
+## Put this sort of part in a place, in one go and one undo: the best one on the shelf, or else a new one.
+## What was there goes on the shelf. Gives { cost }.
+func fit(machine: String, place: String, s: String) -> Dictionary:
+	var d := game.device(machine)
+	if not d or not game.catalog.kind(d.kind).build: return Game.no("This has no parts you can change.")
+	var old: Dictionary = d.parts.get(place, {})
+	var have := build_of(d)
+	have.parts.erase(place)
+	var why := misfit(have.case, place, s, have.parts)
+	if not why: why = _in_the_way(d, place)
+	if not why and old and _plugged(old): why = "Unplug its cables first."
+	if why: return Game.no(why)
+	var spare := _best_first().filter(func(p: Dictionary) -> bool: return p.sort == s and not p.broken)
+	if not spare:
+		why = "That is not for sale." if s not in for_sale() else game.lock_reason(sorts[s].lock) if sorts[s].lock else ""
+		if not why: why = game.money.cannot(sorts[s].price)
+		if why: return Game.no(why)
+	game.mark()
+	if not spare: game.money.pay(sorts[s].price, sorts[s].name)
+	var p: Dictionary = spare[0] if spare else _part(s, game.new_id("x"))
+	data.shelf.erase(p.id)
+	if old: data.shelf[old.id] = old
+	d.parts[place] = p
+	game.touch("parts")
+	if old: game.happened.emit("part_out", { device = machine, place = place, part = old.id })
+	game.happened.emit("part_in", { device = machine, place = place, part = p.id })
+	return Game.yes({ cost = 0 if spare else sorts[s].price })
+
+## What a player should know before they build it, worst first.
+func worries(k: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if k.lacks: out.append(k.lacks)
+	if k.sort != "network":
+		if k.gives.compute < k.cores: out.append("There is memory for %d of its %d cores." % [k.gives.compute, k.cores])
+		if k.drives and not k.rebuild: out.append("Its disks need a disk controller.")
+		elif k.drives and not k.build.guard: out.append("Losing one disk loses the data.")
+	if not k.ports.any(func(p: Dictionary) -> bool: return p.role == "net"): out.append("It has no network port.")
+	if not k.lacks and k.ports.filter(func(p: Dictionary) -> bool: return p.role == "power").size() == 1: out.append("It has one power cord, so it stops when that feed does.")
+	return out
 
 ## Settings of one port in a block: name, paint, network, speed, on, or anything else. null puts a setting back.
 func set_port(ref: String, name: String, value: Variant) -> Dictionary:
