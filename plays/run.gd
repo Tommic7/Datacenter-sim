@@ -14,7 +14,7 @@ func _go() -> void:
 	app.slot = "" # nothing is saved
 	root.add_child(load("res://main.tscn").instantiate())
 	await process_frame
-	app.game.start()
+	app.game.start("realistic", true, { place = "room", customers = false, start_cash = 24000, locks = false }) # plays of the real beginning start their own game
 	var play: Object = load("res://plays/%s.gd" % args[0]).new()
 	play.tree = self
 	if "sideways" in args:
