@@ -156,6 +156,13 @@ story.clear("batt " + feed)                           # when it is over, so the 
 - Whoever owns customers says `customer_off { customer, name, machines, why }`, `customer_on { customer }` and `customer_left { customer, name }`. `why` is a sentence for when no machine explains it.
 - `tripped` carries `device`, `watts` (what it carried) and `starting` (ids of machines that were starting).
 
+### Lost data
+People ask for help with four disks that no longer open: `game.part("recover")`, jobs in `rules/recover/jobs.gd`, bench in `views/recover/`, reached from the Calls sheet. Nobody is in a hurry, and nothing the player does can lose data.
+
+The disks hold real bytes, the way a real set of four does: each stripe is three blocks and one check block (their XOR), and the check block moves one disk along every stripe. So one missing block per stripe is worked out from the other three, disks in the wrong place give a jumbled picture, and a disk that dropped out years earlier spoils the sum until it is left out. `file(job)` puts together whatever has been read. Dust hides rings until it is wiped, scratches take them for good, and a burnt circuit board needs one from the same model and revision.
+
+A new job is one entry in the list; `tests/test_recover.gd` checks that each can be solved and needs all it offers. `game.happened` gets `recovered` with `job`, `name` and `what`.
+
 ### Places
 A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, open floor tiles, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
 

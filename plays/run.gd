@@ -14,6 +14,9 @@ func _go() -> void:
 	root.add_child(load("res://main.tscn").instantiate())
 	await process_frame
 	app.game.start()
+	# Only the frames of a picture are drawn, which is much faster without a graphics card. It needs --fixed-fps
+	# (tools/play.sh gives it), and it must go if the game ever gets GPU particles.
+	RenderingServer.render_loop_enabled = false
 	var play: Object = load("res://plays/%s.gd" % args[0]).new()
 	play.tree = self
 	if "sideways" in args:
