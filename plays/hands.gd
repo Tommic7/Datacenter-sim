@@ -17,6 +17,8 @@ func run() -> void:
 	if touch: # small on a phone: first the machine, then its button
 		App.select(pc)
 		await wait(0.5)
+		App.stage.look_at_box(view.box_of(g.device(pc)).grow(5), false)
+		await wait(0.3)
 	await tap(spot.call("power"))
 	ok(g.device(pc).on, "the power button switches it on")
 	g.run_seconds(6)
