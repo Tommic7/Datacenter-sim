@@ -7,8 +7,13 @@ class_name PartArt extends RefCounted
 ## A sort nobody drew gets a plain box with its name.
 
 const BLOCK := Vector2(40, 38)
+const DRAWN := ["cpu", "mem", "disk", "fan", "psu", "card", "ctl", "sec", "bay"]
+
+## Sorts that are not drawn here may be drawn by InsideArt.part(pen, sort, box, part), with their size from InsideArt.size(sort).
+static func _others() -> Script: return load("res://drawing/inside_art.gd") if ResourceLoader.exists("res://drawing/inside_art.gd") else null
 
 static func size(s: Dictionary) -> Vector2:
+	if not s.goes in DRAWN and _others() and _others().get_script_method_list().any(func(m: Dictionary) -> bool: return m.name == "size"): return _others().size(s)
 	match s.goes:
 		"cpu": return Vector2(76, 58)
 		"mem": return Vector2(133.4, 31.3)
@@ -32,6 +37,7 @@ static func sides(s: Dictionary) -> Array:
 ## `turn` is how far a fan or an arm has moved, in radians.
 static func draw(p: Pen, sort: Dictionary, r: Rect2, part := {}, side := "top", turn := 0.0) -> void:
 	var s := sort.merged({ id = part.get("sort", "") })
+	if not s.goes in DRAWN and _others(): _others().part(p, s, r, part); return
 	var z := size(s)
 	var k := minf(r.size.x / z.x, r.size.y / z.y)
 	p.push(r.get_center() - z * k / 2, Vector2(k, k))
@@ -88,7 +94,7 @@ static func board(p: Pen, r: Rect2, seed := 1.0) -> void:
 		var long := inner.size.x * (0.15 + 0.3 * MachineArt.dice(seed + i * 3.7))
 		var step := (2.6 if MachineArt.dice(seed + i * 9.1) > 0.5 else -2.6) * (1 if i > 0 and i < n - 1 else 0)
 		var end := Vector2(minf(x + long + absf(step), inner.end.x), y + step)
-		p.to.draw_polyline(PackedVector2Array([Vector2(x, y), Vector2(x + long * 0.5, y), Vector2(x + long * 0.5 + absf(step), y + step), end]), Look.c.trace, maxf(0.35, p.px * 0.7), true)
+		p.path(PackedVector2Array([Vector2(x, y), Vector2(x + long * 0.5, y), Vector2(x + long * 0.5 + absf(step), y + step), end]), Look.c.trace, maxf(0.35, p.px * 0.7))
 		for at: Vector2 in [Vector2(x, y), end]:
 			p.circle(at, 0.65, Look.c.brass)
 			p.circle(at, 0.28, Look.c.hole)
@@ -270,7 +276,7 @@ static func _platters(p: Pen, turn: float, z: Vector2) -> void:
 			var half := 0.42 * (1 - i / 14.0)
 			for q in 9: fan.append(mid + Vector2.from_angle(side + lerpf(-half, half, q / 8.0)) * 45.6)
 			p.to.draw_colored_polygon(fan, Color(1, 1, 1, 0.045))
-	for r: float in [44.6, 18.4]: p.to.draw_arc(mid, r, 0, TAU, 90, Color(Look.c.shadow, 0.16), maxf(0.4, p.px), true)
+	for r: float in [44.6, 18.4]: p.arc(mid, r, 0, TAU, Color(Look.c.shadow, 0.16), 0.4)
 	p.circle(mid, 15.5, Look.shade(Look.c.solder, -0.12))
 	p.circle(mid, 13.6, Look.shade(Look.c.solder, 0.14))
 	for i in 6: MachineArt.screw(p, mid + Vector2.from_angle(i * TAU / 6 + 0.3) * 9.6, Look.c.solder)
