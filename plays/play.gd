@@ -20,12 +20,12 @@ func resize(w: int, h: int) -> void:
 
 func shot(name: String) -> void:
 	await wait(0.05)
-	var drawn := RenderingServer.render_loop_enabled
 	RenderingServer.render_loop_enabled = true
-	for i in 5: await RenderingServer.frame_post_draw
+	for i in 4: await tree.process_frame
+	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("res://shots")
 	tree.root.get_texture().get_image().save_png("res://shots/%s%s.png" % [prefix, name])
-	RenderingServer.render_loop_enabled = drawn
+	RenderingServer.render_loop_enabled = false
 
 func _send(e: InputEvent) -> void:
 	Input.parse_input_event(e)
@@ -92,9 +92,15 @@ func press(text: String) -> void:
 	var scroll := b.get_parent()
 	while scroll and not scroll is ScrollContainer: scroll = scroll.get_parent()
 	if scroll:
-		scroll.ensure_control_visible(b)
-		await tree.process_frame
-		b = find_button(text) # the panel may have been filled again meanwhile
+		for i in 12: # the panel may be filled again meanwhile, and long text settles over a few frames
+			scroll.ensure_control_visible(b)
+			await tree.process_frame
+			b = find_button(text)
+			if b == null: break
+			if i > 1 and tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)): break
+			scroll = b.get_parent()
+			while scroll and not scroll is ScrollContainer: scroll = scroll.get_parent()
+			if not scroll: break
 		if b == null: wrong.append("'%s' stays there" % text); return
 	ok(tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)), "'%s' is on the screen" % text)
 	await tap(b.get_global_rect().get_center() * tree.root.content_scale_factor)

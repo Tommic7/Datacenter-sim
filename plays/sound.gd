@@ -1,3 +1,4 @@
+# real time
 extends Play
 ## Listens to the real game: what plays, how loud it comes out, and what the player sees of it.
 ## The recording of the whole play lands in shots/sound.wav.

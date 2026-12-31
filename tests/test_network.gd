@@ -239,3 +239,47 @@ func test_fixing_a_practice_fault_yourself_counts() -> void:
 		ok("mended" in log, "noticed")
 		return
 	ok(false, "a loop never came up")
+
+func test_the_access_point_tells_every_step_and_does_it() -> void:
+	var b := base()
+	var g: Game = b[0]
+	var w: WirelessPart = g.part("wireless")
+	var ap := g.gear.add("ap")
+	w.hang(ap.id)
+	var steps := []
+	for i in 10:
+		var n := w.next_step(ap.id)
+		if not n.button: break
+		steps.append(n.step)
+		yes(w.do_step(ap.id), n.step)
+		g.run_seconds(6)
+	same(steps[0], "buy", "it starts with the switch that powers it")
+	ok(steps.size() < 8, "it comes to an end: %s" % [steps])
+	ok(g.network.online(ap), "and then it works: " + g.network.needs(ap))
+	ok(not w.do_step(ap.id).ok, "nothing left to do")
+
+func test_the_wrong_switch_is_seen_and_the_cable_moved() -> void:
+	var b := base()
+	var g: Game = b[0]
+	var ap := g.gear.add("ap")
+	g.part("wireless").hang(ap.id)
+	yes(g.gear.connect_ports(g.network.ports(ap)[0], g.network.ports(b[1]).filter(func(r: String) -> bool: return g.gear.port(r).type == "rj45" and not g.gear.cable_at(r))[0]))
+	add(g, "poe")
+	same(g.part("wireless").next_step(ap.id).step, "move", "a plain switch gives no power")
+	yes(g.part("wireless").do_step(ap.id))
+	g.run_seconds(6)
+	ok(g.network.online(ap), "it works on the other one")
+
+func test_a_cable_from_box_to_box_picks_its_own_ports() -> void:
+	var f := full()
+	var hang: PatchingPart = f.g.part("patching")
+	f.g.gear.unplug_all(f.ap.id)
+	var no := hang.between(f.ap.id, f.a.id)
+	ok(not no.ok and "PoE" in no.why, "an access point does not go on a server: %s" % no.why)
+	same(no.get("ap", ""), f.ap.id, "and it says which one needs help")
+	ok(not hang.between(f.ap.id, f.sw.id).ok, "nor on a switch without power")
+	var good := yes(hang.between(f.poe.id, f.ap.id))
+	yes(f.g.gear.connect_ports(good.from, good.to))
+	ok(f.net.online(f.ap), "the ports it picks work")
+	yes(hang.between(f.b.id, f.poe.id), "a server's second port")
+	ok(not hang.between("nothing", f.a.id).ok, "a thing that is not there")

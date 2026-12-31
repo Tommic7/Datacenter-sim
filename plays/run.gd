@@ -4,6 +4,7 @@ extends SceneTree
 func _initialize() -> void: _go.call_deferred()
 
 func _go() -> void:
+	RenderingServer.render_loop_enabled = false # only shot() draws, which is many times faster without a graphics card. Needs --fixed-fps, and has to go if the game ever gets GPU particles
 	var args := OS.get_cmdline_user_args()
 	var player := root.get_node("Player")
 	player.keep = false
@@ -15,9 +16,6 @@ func _go() -> void:
 	root.add_child(load("res://main.tscn").instantiate())
 	await process_frame
 	app.game.start()
-	# Only the frames of a picture are drawn, which is much faster without a graphics card. It needs --fixed-fps
-	# (tools/play.sh gives it), and it must go if the game ever gets GPU particles.
-	RenderingServer.render_loop_enabled = args[0] == "sound"
 	var play: Object = load("res://plays/%s.gd" % args[0]).new()
 	play.tree = self
 	if "sideways" in args:

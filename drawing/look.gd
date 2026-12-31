@@ -121,6 +121,7 @@ static func use(look: String) -> void:
 
 ## The player's paint on a thing, or the colour it has by itself.
 static func paint(thing: Dictionary, own: Color) -> Color: return Color.from_string(thing.get("paint", ""), own) if thing.get("paint") else own
+static func net(id: int) -> Color: return Color.from_ok_hsl(fposmod(0.62 + id * 0.0619, 1.0), 0.62, 0.68 if night else 0.52) ## the dot of a network
 static func bright(x: Color) -> bool: return x.srgb_to_linear().get_luminance() > 0.19
 ## Dark text on a light part, light text on a dark one.
 static func ink_on(x: Color) -> Color: return Color("#1d2027") if x.srgb_to_linear().get_luminance() > 0.19 else Color("#f6f7f9")
