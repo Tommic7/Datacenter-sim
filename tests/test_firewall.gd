@@ -196,6 +196,7 @@ func test_16_wear_comes_from_heat() -> void:
 	var p: FirewallPart = g.part("firewall")
 	g.run_hours(2000)
 	same(p.wear(one.id), 0.0, "cool air: none")
+	g.set_rule("heat", false) # exactly the temperature we ask for
 	g.room.get_room().target = 37.0
 	g.run_hours(500)
 	near(p.wear(one.id), 0.5, "halfway", 0.02)

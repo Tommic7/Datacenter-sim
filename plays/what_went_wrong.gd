@@ -46,6 +46,7 @@ func run() -> void:
 	ok(App.selected == sw and not App.sheet, "tapping a line leads to the machine")
 	await shot("story-6-there")
 	# two separate faults, one of them from an overloaded breaker with a long line
+	g.set_rule("instant_trip", true)
 	g.room.get_room().amps = 1.0
 	g.run_seconds(1)
 	var more: String = g.gear.add("compute").id

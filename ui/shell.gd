@@ -177,6 +177,7 @@ func _build_tools() -> VBoxContainer:
 func _fill_panel() -> void:
 	_stale = false
 	if _undo: _undo.disabled = not App.game.can_undo()
+	if _panel and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _stale = true; return # never take a button away from under a finger
 	var typing := get_viewport().gui_get_focus_owner()
 	if _panel and typing is LineEdit and _panel.is_ancestor_of(typing) and not typing.text == typing.get_meta("was", typing.text): _stale = true; return
 	if _panel:

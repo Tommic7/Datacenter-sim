@@ -5,7 +5,7 @@ var bot: RobotsPart
 var fresh := "" ## a server in the rack without cables
 
 func room(robot := true) -> void:
-	g = working()
+	g = working({ start_battery_kw = 0.0 })
 	bot = g.part("robots")
 	bot.data.known = {}
 	fresh = g.gear.add("compute").id

@@ -33,6 +33,9 @@ var power: PowerPart
 var network: NetworkPart
 var air: AirPart
 var faults: FaultsPart
+var supply: SupplyPart
+var hardware: HardwarePart
+var alerts: AlertsPart
 var bench: BenchPart
 var wiring: WiringPart
 var looks: LooksPart

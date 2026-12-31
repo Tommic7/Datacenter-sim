@@ -8,7 +8,7 @@ func _go() -> void:
 	var player := root.get_node("Player")
 	player.keep = false
 	player._all = player.DEFAULTS.duplicate()
-	player.change("night", "day")
+	player.change("look", "daylight")
 	var app := root.get_node("App")
 	app.slot = "" # nothing is saved
 	root.add_child(load("res://main.tscn").instantiate())
