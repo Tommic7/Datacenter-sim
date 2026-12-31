@@ -5,8 +5,7 @@ func order() -> int: return 1000
 func in_dock() -> bool: return false
 
 func fill(into: VBoxContainer) -> void:
-	_part(into, "Look", Kit.choice(Look.LOOKS.keys().map(func(l: String) -> Array: return [l, Look.LOOKS[l].name]), Player.get_set("look"), _to("look")))
-	_part(into, "Light", Kit.choice([["auto", "Follow the device"], ["day", "Day"], ["night", "Night"]], Player.get_set("night"), _to("night")))
+	_part(into, "Look", LookPicker.new())
 	_part(into, "Drawing", Kit.flow([Kit.toggle("Shading", Player.get_set("shading"), _to("shading")), Kit.toggle("Less movement", Player.get_set("calm"), _to("calm"))]))
 	_part(into, "Size of text and buttons", Kit.choice([[0.9, "Small"], [1.0, "Normal"], [1.15, "Large"], [1.3, "Larger"]], Player.get_set("text"), _to("text")))
 	if game.state.mode == "sandbox": into.add_child(Kit.words("You are in the sandbox. Nothing here changes your own game."))

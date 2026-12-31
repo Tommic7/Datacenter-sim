@@ -66,7 +66,7 @@ static func dots(bytes: PackedByteArray) -> Texture2D:
 	if not _pictures.has(key):
 		if _pictures.size() > 200: _pictures.clear()
 		var rows := maxi(1, ceili(b.size() / 3.0))
-		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 %d"><g fill="none" stroke="#fff" stroke-width=".92" stroke-linecap="round">' % [24, rows, rows]
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 %d"><g fill="none" stroke="#fff" stroke-width="1.15" stroke-linecap="round">' % [24, rows, rows]
 		for y in rows: # dots side by side run together, so lines look drawn
 			for x in 24:
 				if not _bit(b, x, y): continue

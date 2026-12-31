@@ -10,10 +10,12 @@ const BODY := Rect2(-SIDE, -56, W + SIDE * 2, 112) ## the frame, without the uni
 
 var rack_id := ""
 var face := "rear"
+var seen := "rear" ## what is drawn: the old side until the rack is halfway round
 var from := "" ## the port whose partner is being chosen
 var time := 0.0
 
-var _swing := Spring.new(1, 120, 17)
+var hands := RackHands.new(self)
+var _swing := Spring.new(1, 40) # a rack is heavy
 var _pile := Pile.new()
 var _ropes: Dictionary = {} # cable id -> Rope
 var _falling: Array = [] # cables just pulled out: { rope, colour, d, life }
@@ -44,7 +46,7 @@ func _ready() -> void:
 	game.changed.connect(_on_changed)
 	game.restored.connect(_reset)
 	game.happened.connect(_on_happened)
-	App.selected_changed.connect(func() -> void: from = "" if App.selected != from else from; _wires.queue_redraw(); _loose.queue_redraw())
+	App.selected_changed.connect(func() -> void: from = "" if App.selected != from else from; _wires.queue_redraw(); _loose.queue_redraw(); _back.queue_redraw())
 
 # ---------- which rack ----------
 
@@ -80,15 +82,18 @@ func turn(to := "", quick := false) -> void:
 	if to == face: return
 	face = to
 	from = ""
-	if not quick:
+	if quick or Player.get_set("calm"): seen = face
+	else:
 		_swing.x = -1.0
 		_swing.v = 0.0
 	_swing.goal = 1.0
 	redraw()
 	App.view_changed.emit()
 
+## Is there anything on the trolley?
+func _loaded() -> bool: return not game.gear.loose().is_empty() or not hands.lying().is_empty()
 func home() -> Rect2:
-	var loose := not game.gear.loose().is_empty()
+	var loose := _loaded()
 	var h := height() + 172
 	if upright(): return Rect2(-SIDE - 24, -76, W + SIDE * 2 + 48, h + (340 if loose else 0))
 	return Rect2(-SIDE - 24, -76, W + SIDE * 2 + (720 if loose else 48), h)
@@ -154,6 +159,7 @@ func pick(p: Vector2, reach: float) -> String:
 	for d: Dictionary in here() + game.gear.loose() + (strips() if face == "rear" else []):
 		if box_of(d).has_point(p): return d.id
 	for o: Dictionary in _beside(): if o.box.has_point(p): return o.rack
+	if _cooler() and _cooler().box.has_point(p): return _cooler().id
 	return ""
 
 func _port_near(p: Vector2, reach: float, fine: Callable) -> String:
@@ -173,6 +179,10 @@ func _port_near(p: Vector2, reach: float, fine: Callable) -> String:
 # ---------- hands ----------
 
 func tap(p: Vector2, reach: float) -> void:
+	if not from:
+		var h := hands.at(p, reach)
+		if h.has("press"): h.press.call(); return
+		if h.has("part") and not game.device(h.device).parts.has(h.part): _offer(h); return
 	var id := pick(p, reach)
 	if from: # choosing where the other end goes
 		var to := _port_near(p, reach + 6, func(r: String) -> bool: return game.gear.cannot_join(from, r) == "")
@@ -180,6 +190,16 @@ func tap(p: Vector2, reach: float) -> void:
 	if id and game.rack(id) and id != rack_id: go_to(id); return
 	from = id if ":" in id and not game.gear.cable_at(id) else ""
 	App.select(game.gear.cable_at(id).id if ":" in id and game.gear.cable_at(id) else id)
+
+## An empty bay was tapped: put in a disk that lies ready.
+func _offer(h: Dictionary) -> void:
+	for d: Dictionary in hands.lying():
+		var name: String = game.bench.sort(d.sort).name
+		var have := game.bench.build_of(game.device(h.device))
+		if game.bench.misfit(have.case, h.part, d.sort, have.parts): continue
+		App.say("This bay is empty.", "Put in the %s" % name.to_lower(), func() -> void: App.did(game.bench.put(d.id, h.device, h.part)))
+		return
+	App.say("This bay is empty.")
 
 ## Walk along to the rack beside this one.
 func go_to(id: String) -> void:
@@ -217,6 +237,19 @@ func grab(p: Vector2, reach: float) -> bool:
 			if not _ropes.has(id): return false
 			_held = { cable = id, rope = _ropes[id], i = _ropes[id].nearest(p) }
 			return true
+	var disk := ""
+	var h := hands.at(p, 0.0)
+	if h.has("part") and game.device(h.device).parts.has(h.part): disk = game.device(h.device).parts[h.part].id
+	for l: Dictionary in hands.lying(): if _pile.boxes.has(l.id) and _pile.boxes[l.id].box.grow(minf(reach, 12)).has_point(p): disk = l.id
+	if disk:
+		var sort: String = game.bench.get_part(disk).sort
+		var box: Rect2 = h.box if h.has("part") else _pile.boxes[disk].box
+		App.felt.emit("grab", disk, 0.4)
+		_pile.add(disk, box)
+		_pile.boxes[disk].held = true
+		_held = { disk = disk, sort = sort, offset = p - box.position, last = p, v = Vector2.ZERO, to = {}, from = h if h.has("part") else {} }
+		_still.queue_redraw()
+		return true
 	var d := game.device(pick(p, reach))
 	if not d or game.kind(d).fixed or (face == "rear" and d.rack and reach > 12): return false # a finger behind the rack pans
 	if d.rack and game.gear.cables_of(d.id):
@@ -231,6 +264,14 @@ func grab(p: Vector2, reach: float) -> bool:
 	_still.queue_redraw()
 	return true
 
+func hover(p: Vector2, reach: float) -> void:
+	var h := hands.at(p, reach)
+	var shape := Input.CURSOR_ARROW
+	if h.has("press"): shape = Input.CURSOR_POINTING_HAND
+	elif h.has("part"): shape = Input.CURSOR_DRAG if game.device(h.device).parts.has(h.part) else Input.CURSOR_POINTING_HAND
+	elif pick(p, reach): shape = Input.CURSOR_POINTING_HAND
+	Input.set_default_cursor_shape(shape)
+
 func drag(p: Vector2) -> void:
 	if _held.has("rope") and _held.has("port"):
 		_held.to = _port_near(p, 26, func(r: String) -> bool: return game.gear.cannot_join(_held.port, r) == "")
@@ -243,11 +284,18 @@ func drag(p: Vector2) -> void:
 			_held.rope.let_go()
 			_held = {}
 			App.did(game.gear.unplug(id), "You pulled it out.")
+	elif _held.has("disk"):
+		_held.to = hands.bay_for(p, _held.sort)
+		if _held.from and _held.from.box.has_point(p): _held.to = _held.from
+		_held.v = _held.v.lerp((p - _held.last) * 60, 0.3)
+		_held.last = p
+		_pile.boxes[_held.disk].box.position = _held.to.box.position if _held.to else p - _held.offset
 	elif _held.has("machine"):
 		var b: Dictionary = _pile.boxes[_held.machine]
 		_held.v = _held.v.lerp((p - _held.last) * 60, 0.3)
 		_held.last = p
-		b.box.position = p - _held.offset
+		_held.goal = p - _held.offset
+		if Player.get_set("calm"): b.box.position = _held.goal
 	_loose.queue_redraw()
 
 func drop(p: Vector2) -> void:
@@ -259,15 +307,31 @@ func drop(p: Vector2) -> void:
 			if App.did(r): _ropes[r.cable] = _facing_right_way(h.rope, r.cable)
 		else: _let_fall(h.rope, "copper", Look.c.accent)
 	elif h.has("cable"): h.rope.let_go()
+	elif h.has("disk"):
+		var fine := p.is_finite()
+		if h.from and (not fine or h.to == h.from): pass # back where it was
+		elif fine and h.to:
+			if App.did(game.bench.put(h.disk, h.to.device, h.to.part)): App.felt.emit("click", h.disk, 0.6)
+		elif h.from: App.did(game.bench.take(h.from.device, h.from.part))
+		if game.bench.data.shelf.has(h.disk):
+			var box: Rect2 = _pile.boxes[h.disk].box
+			if h.from: # carry it over to the trolley and let it drop there
+				var t := trolley()
+				box.position = Vector2(clampf(box.position.x, t.x - 20, t.x + W - 80), minf(box.position.y, t.y - 300))
+			box.size = RackHands.size_of(h.sort)
+			_pile.boxes[h.disk].merge({ box = box, held = false, v = (h.v as Vector2).limit_length(1500) }, true)
+		else: _pile.boxes.erase(h.disk)
+		_sync()
 	elif h.has("machine"):
 		var d := game.device(h.machine)
 		var b: Dictionary = _pile.boxes[h.machine]
 		b.held = false
+		if h.has("goal") and p.is_finite(): b.box.position = h.goal
 		b.v = (h.v as Vector2).limit_length(2500)
 		var slot := _slot_for(b.box, d)
 		if slot >= 0 and p.is_finite():
 			if App.did(game.gear.mount(d.id, rack_id, slot)):
-				_slide[d.id] = Spring.new(1, 150, 20)
+				_slide[d.id] = Spring.new(1, game.kind(d).kg)
 				_slide[d.id].goal = 0.0
 		elif d.rack and p.is_finite() and not Rect2(BODY.position, BODY.size + Vector2(0, height())).has_point(b.box.get_center()): App.did(game.gear.unmount(d.id, b.box.position - trolley()))
 		if d.rack: _pile.boxes.erase(d.id)
@@ -322,20 +386,27 @@ func _sync() -> void:
 		for b: Dictionary in _pile.boxes.values(): top = minf(top, b.box.position.y)
 		var at: Vector2 = t + d.at if d.get("at") is Vector2 else Vector2(t.x + MachineArt.dice(int(d.id)) * 40, top - size.y - 200)
 		_pile.add(d.id, Rect2(at, size))
-	for id: String in _pile.boxes.keys(): if not loose.has(id) and _held.get("machine") != id: _pile.boxes.erase(id)
+	for l: Dictionary in hands.lying():
+		loose[l.id] = true
+		if not _pile.boxes.has(l.id): _pile.add(l.id, Rect2(Vector2(t.x + MachineArt.dice(int(l.id)) * 380, _pile.floor_y - 260), RackHands.size_of(l.sort)))
+	for id: String in _pile.boxes.keys(): if not loose.has(id) and id not in [_held.get("machine"), _held.get("disk")]: _pile.boxes.erase(id)
 	for id: String in _ropes.keys(): if not game.cable(id): _ropes.erase(id)
 	for id: String in _slide.keys(): if not game.device(id): _slide.erase(id)
 
 func _process(dt: float) -> void:
 	time += dt
 	if _swing.step(dt) or _turning.scale.x != 1:
-		var s := maxf(0.02, absf(_swing.x))
+		var s := clampf(absf(_swing.x), 0.02, 1.04)
+		if seen != face and _swing.x >= 0: seen = face; redraw()
 		_turning.scale = Vector2(s, 1)
 		_turning.position = Vector2(W / 2 * (1 - s), 0)
-	if _pile.step(dt) or _held.has("machine"): _loose.queue_redraw()
+	if _held.has("goal"): # a heavy machine trails a little behind the hand
+		var b: Dictionary = _pile.boxes[_held.machine]
+		b.box.position = b.box.position.lerp(_held.goal, 1 - exp(-dt * clampf(160.0 / game.kind(game.device(_held.machine)).kg, 7, 40)))
+	if _pile.step(dt) or _held.has("machine") or _held.has("disk"): _loose.queue_redraw()
 	for id: String in _slide.keys():
 		_still.queue_redraw()
-		if not _slide[id].step(dt): _slide.erase(id)
+		if not _slide[id].step(dt): _slide.erase(id); App.felt.emit("click", id, game.kind(game.device(id)).get("kg", 10.0) / 30.0) # home on the rails
 	var moved := false
 	for id: String in _ropes:
 		var c := game.cable(id)
@@ -361,11 +432,34 @@ func _draw_back(p: Pen) -> void:
 	var wall := Color.from_string(paint.get("wall", ""), Look.c.wall)
 	p.rect(&"wall", Rect2(-9000, -9000, 20000, 9000 + f), wall)
 	p.rect(&"floor", Rect2(-9000, f, 20000, 6000), Color.from_string(paint.get("floor", ""), Look.c.floor))
-	p.rect(&"enamel", Rect2(-9000, f - 46, 20000, 46), Look.shade(wall, 0.1 if Look.night else -0.16)) # skirting board
-	p.rect(&"enamel", Rect2(-9000, f - 3, 20000, 3), Look.shade(wall, -0.3))
+	p.rect(&"enamel", Rect2(-9000, f - 46, 20000, 46), Look.shade(wall, 0.1 if Look.night else -0.16) if paint.get("wall") else Look.c.skirting) # skirting board
+	p.rect(&"enamel", Rect2(-9000, f - 3, 20000, 3), Look.shade(wall, -0.3) if Look.k.outline == 0 else Look.c.outline)
 	for x in range(-3000, 4200, 600): p.line(Vector2(x + 58, f), Vector2(W / 2 + (x + 58 - W / 2) * 1.55, f + 330), Look.c.line, 2.5)
 	for y: float in [150.0, 330.0]: p.line(Vector2(-9000, f + y), Vector2(11000, f + y), Look.c.line, 2.5)
+	if Look.c.grid.a > 0: # drawing paper, one square for every rack unit
+		for i in range(-60, 90): p.line(Vector2(i * U, -3000), Vector2(i * U, f), Color(Look.c.grid, 0.9 if i % 4 == 0 else 0.4), 1.2)
+		for i in range(-60, units() + 2): p.line(Vector2(-2700, i * U), Vector2(4000, i * U), Color(Look.c.grid, 0.9 if i % 4 == 0 else 0.4), 1.2)
+	if Look.k.pool > 0 and p.shading: p.light(Vector2(W / 2, height() * 0.35), 1500, Color(Look.c.lamp, 0.4 * Look.k.pool)) # the one lamp left on
+	_draw_cooler(p)
 	for o: Dictionary in _beside(): _draw_other(p, o)
+
+## The air handler of this room stands left of the first rack: the temperature, and louvres where the cold air comes out.
+func _cooler() -> Dictionary:
+	var all: Dictionary = game.room.room_of(rack_id).get("coolers", {})
+	if all.is_empty() or _beside().any(func(o: Dictionary) -> bool: return o.box.position.x < 0): return {}
+	return { id = all.values()[0].id, box = Rect2(-SIDE - 560, floor_y() - 1080, 470, 1080) }
+func _draw_cooler(p: Pen) -> void:
+	var o := _cooler()
+	if not o: return
+	var r: Rect2 = o.box
+	var colour := Look.paint(game.room.cooler(o.id), Look.c.face)
+	p.rect(&"enamel", r, colour, 12, 2, 20)
+	p.rect(&"enamel", Rect2(r.position.x, r.end.y - 30, r.size.x, 30), Look.shade(colour, -0.4), 2)
+	p.rect(&"glass", Rect2(r.position + Vector2(40, 60), Vector2(r.size.x - 80, 150)), Look.c.screen, 8, -1)
+	p.text("%d°C" % roundi(game.air.room(rack().get("room", ""))), r.position + Vector2(r.size.x / 2, 135), 84, Look.c.screen_ink, 0, 600)
+	p.text(game.room.cooler(o.id).name, r.position + Vector2(40, 260), 30, Look.ink_on(colour), -1, 600, r.size.x - 80)
+	for i in 14: p.rect(&"steel", Rect2(r.position + Vector2(40, 330 + i * 48), Vector2(r.size.x - 80, 32)), Look.shade(colour, -0.12), 4, -1)
+	if App.selected == o.id: _ring(p, r)
 
 ## The racks that stand left and right of this one in the same room.
 func _beside() -> Array:
@@ -374,7 +468,7 @@ func _beside() -> Array:
 	var i := row.find(rack())
 	var out := []
 	for side: int in [-1, 1]:
-		if i + side < 0 or i + side >= row.size() or (side == 1 and not upright() and not game.gear.loose().is_empty()): continue
+		if i + side < 0 or i + side >= row.size() or (side == 1 and not upright() and _loaded()): continue
 		var h: float = row[i + side].units * U
 		out.append({ rack = row[i + side].id, box = Rect2(-SIDE + side * (BODY.size.x + 64), floor_y() - 78 - h - 56, BODY.size.x, h + 112) })
 	return out
@@ -384,7 +478,7 @@ func _draw_other(p: Pen, o: Dictionary) -> void:
 	rack_id = o.rack
 	p.push(o.box.position - BODY.position)
 	_draw_frame(p)
-	for d: Dictionary in here() + (strips() if face == "rear" else []): _draw_machine(p, d, origin(d))
+	for d: Dictionary in here() + (strips() if seen == "rear" else []): _draw_machine(p, d, origin(d))
 	p.pop()
 	rack_id = was
 	p.rect(&"wall", o.box, Color(Look.c.wall, 0.45), 12)
@@ -395,32 +489,32 @@ func _draw_frame(p: Pen) -> void:
 	var w := BODY.size.x
 	var colour := Look.paint(rack(), Look.c.frame)
 	for x: float in [x0 + 59, x0 + w - 59]:
-		p.circle(Vector2(x, h + 65), 13, Color("#20242d"))
-		p.circle(Vector2(x, h + 65), 4.5, Color("#8a919f"))
+		p.circle(Vector2(x, h + 65), 13, Look.c.castor)
+		p.circle(Vector2(x, h + 65), 4.5, Look.c.hub)
 	p.rect(&"enamel", Rect2(x0, -56, w, h + 112), colour, 12, 2, 20)
 	p.rect(&"hole", Rect2(x0 + 16, -14, w - 32, h + 28), Look.c.deep, 5, -2)
 	for i in range(0, units(), 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
 	for x: float in [-22.0, W + 2]:
 		p.rect(&"steel", Rect2(x, -10, 20, h + 20), Look.c.rail, 2, 0.7)
-		if p.px < 1.6: for i in units() * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.hole, 1)
-	if face == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
+		if p.px < 1.6: for i in units() * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
+	if seen == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
 	var ink := Look.ink_on(colour)
 	p.text(rack().name, Vector2(x0 + 24, -34), 22, ink, -1, 600, 400)
-	p.text(face, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
+	p.text(seen, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
 	for i in range(0, units(), 1 if p.px < 1 else 2): p.text(str(units() - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
 
 func _draw_machine(p: Pen, d: Dictionary, at: Vector2, side := "") -> void:
 	var k := game.kind(d)
 	var art := MachineArt.of(k)
 	p.push(at)
-	if (side if side else face) == "front": art.front(p, game, d, k)
+	if (side if side else seen) == "front": art.front(p, game, d, k)
 	else: art.rear(p, game, d, k)
 	p.pop()
 
 func _draw_still(p: Pen) -> void:
 	if not rack(): return
 	_draw_frame(p)
-	for d: Dictionary in here() + (strips() if face == "rear" else []):
+	for d: Dictionary in here() + (strips() if seen == "rear" else []):
 		if _held.get("machine") == d.id: continue
 		var out: float = _slide[d.id].x if _slide.has(d.id) else 0.0
 		if out: # on its way in: a little larger and lower, with its shadow
@@ -430,7 +524,7 @@ func _draw_still(p: Pen) -> void:
 			_draw_machine(p, d, -size / 2)
 			p.pop()
 		else: _draw_machine(p, d, origin(d))
-	if face == "rear":
+	if seen == "rear":
 		for c: Dictionary in _cables(): for ref: String in [c.a, c.b]:
 			var at: Variant = port_at(ref)
 			if at == null: continue
@@ -439,11 +533,11 @@ func _draw_still(p: Pen) -> void:
 
 func _draw_lights(p: Pen) -> void:
 	if not rack(): return
-	for d: Dictionary in here() + (strips() if face == "rear" else []):
+	for d: Dictionary in here() + (strips() if seen == "rear" else []):
 		if _held.get("machine") == d.id or _slide.has(d.id): continue
 		var k := game.kind(d)
 		p.push(origin(d))
-		MachineArt.of(k).lights(p, game, d, k, face, time)
+		MachineArt.of(k).lights(p, game, d, k, seen, time)
 		p.pop()
 		if d.id == App.selected: _ring(p, box_of(d))
 
@@ -485,40 +579,32 @@ func _tidy_line(c: Dictionary, a: Vector2, b: Vector2) -> PackedVector2Array:
 	out.append(b)
 	return out
 
-func _jacket(p: Pen, line: PackedVector2Array, d: float, colour: Color) -> void:
-	p.path(line, Color(Look.shade(colour, -0.45), colour.a), d + 1.6)
-	p.path(line, colour, d)
-	if p.shading and p.px < 1.2:
-		var light := PackedVector2Array()
-		for q in line: light.append(q - Vector2(d, d) * 0.16)
-		p.to.draw_polyline(light, Color(Look.shade(colour, 0.35), colour.a * 0.7), d * 0.28, true)
-
 func _draw_wires(p: Pen) -> void:
-	if not rack() or face != "rear": return
+	if not rack() or seen != "rear": return
 	for c: Dictionary in _cables():
 		var line := _line_of(c)
 		var colour := Look.cable(game, c)
 		if c.id == App.selected: p.path(line, Color.WHITE, Catalog.CABLE[c.type].d + 7)
-		_jacket(p, line, Catalog.CABLE[c.type].d, Color(colour, _dim(c)))
+		p.cable(line, Catalog.CABLE[c.type].d, Color(colour, _dim(c)))
 		if c.label:
 			for ref: String in [c.a, c.b]:
 				var at: Variant = port_at(ref)
 				if at != null: _flag(p, at + Vector2(0, 16), c.label)
-	for f: Dictionary in _falling: _jacket(p, f.rope.curve(), f.d, Color(f.colour, minf(1, f.life * 2)))
+	for f: Dictionary in _falling: p.cable(f.rope.curve(), f.d, Color(f.colour, minf(1, f.life * 2)))
 	if _held.has("port"):
 		var type := Catalog.cable_for(game.gear.port(_held.port).type, game.gear.port(_held.to).type) if _held.to else ""
 		var d: float = Catalog.CABLE[type].d if type else { c14 = 8.0, c13 = 8.0, rj45 = 5.6 }.get(game.gear.port(_held.port).type, 3.2)
-		_jacket(p, _held.rope.curve(), d, Look.cable(game, { type = type, a = _held.port, b = _held.to }) if type else Look.c.accent)
+		p.cable(_held.rope.curve(), d, Look.cable(game, { type = type, a = _held.port, b = _held.to }) if type else Look.c.accent)
 
 func _flag(p: Pen, at: Vector2, text: String) -> void:
 	var w := Pen.width(text, 7, 600) + 6
-	p.rect(&"plastic", Rect2(at - Vector2(w / 2, 5), Vector2(w, 10)), Color("#fbfbf8"), 1.5)
-	p.text(text, at, 7, Color("#2b2f38"), 0, 600)
+	p.rect(&"plastic", Rect2(at - Vector2(w / 2, 5), Vector2(w, 10)), Look.c.tape, 1.5)
+	p.text(text, at, 7, Look.c.tape_ink, 0, 600)
 
 ## Rings around the ports that fit the cable in the player's hand.
 func _draw_hints(p: Pen) -> void:
 	var start: String = _held.port if _held.has("port") else from
-	if start and face == "rear" and game.gear.port(start):
+	if start and seen == "rear" and game.gear.port(start):
 		var pulse := 1.0 if Player.get_set("calm") else 0.7 + 0.3 * sin(time * 5)
 		for d: Dictionary in here() + strips(): for q: Dictionary in game.kind(d).ports:
 			var ref := GearPart.ref_of(d, q)
@@ -546,10 +632,18 @@ func _draw_loose(p: Pen) -> void:
 			var r := Rect2(0, slot * U, W, game.kind(d).u * U)
 			p.rect(&"glass", r, Color(Look.c.accent, 0.25), 3)
 			p.outline(r, Look.c.accent, 2.5 * p.px, 3)
-	if not game.gear.loose().is_empty(): _draw_trolley(p)
+	if _loaded(): _draw_trolley(p)
+	if _held.has("disk"):
+		if _held.from: p.rect(&"hole", _held.from.box, Look.c.deep, 2.2, -1)
+		if _held.to: p.outline(_held.to.box.grow(2 * p.px), Look.c.accent, 2.5 * p.px, 3)
 	for b: Dictionary in _pile.boxes.values():
 		var d := game.device(b.id)
-		if not d: continue
+		if not d:
+			var part := game.bench.get_part(b.id)
+			if not part: continue
+			p.rect(&"hole", b.box, Color.TRANSPARENT, 2, 0, 12.0 if b.held else 3.0)
+			hands.draw_disk(p, b.box, part.sort)
+			continue
 		p.rect(&"hole", b.box, Color.TRANSPARENT, 2, 0, 22.0 if b.held else 5.0)
 		_draw_machine(p, d, b.box.position, "front")
 		p.push(b.box.position)
@@ -563,11 +657,11 @@ func _draw_trolley(p: Pen) -> void:
 	var f := trolley().y
 	var y := f - 92
 	for q: float in [x + 52, x + w - 52]:
-		p.circle(Vector2(q, f - 27), 27, Color("#20242d"))
-		p.circle(Vector2(q, f - 27), 10, Color("#8a919f"))
+		p.circle(Vector2(q, f - 27), 27, Look.c.castor)
+		p.circle(Vector2(q, f - 27), 10, Look.c.hub)
 	p.path(PackedVector2Array([Vector2(x + w - 14, y - 4), Vector2(x + w + 26, y - 330), Vector2(x + w + 2, y - 352)]), Look.c.trolley, 13)
 	p.rect(&"enamel", Rect2(x + 24, y + 12, w - 48, 26), Look.c.trolley, 4, 1, 10)
-	p.rect(&"rubber", Rect2(x, y, w, 15), Color("#4a505d"), 5, 1)
+	p.rect(&"rubber", Rect2(x, y, w, 15), Look.c.deck, 5, 1)
 
 func tools() -> Array:
 	var out := [{ id = "turn", label = "See rear" if face == "front" else "See front", icon = "turn", run = turn }]

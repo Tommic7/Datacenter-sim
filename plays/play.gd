@@ -78,6 +78,7 @@ func find_button(text: String) -> Button:
 		if b.is_visible_in_tree() and not b.is_queued_for_deletion() and (b.text == text or b.name == text.validate_node_name()): return b
 	return null
 func press(text: String) -> void:
+	await wait(0.05) # let a card that just changed be filled
 	var b := find_button(text)
 	ok(b, "there is a button '%s'" % text)
 	if b == null: return

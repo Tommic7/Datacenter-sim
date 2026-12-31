@@ -63,7 +63,7 @@ func run() -> void:
 	await tap(on_screen(rack))
 	await press("Open it")
 	await press("settings")
-	await press("Night")
+	await press("After hours")
 	await shot("9-settings")
 	await press("Blueprint")
 	App.close_sheet()
