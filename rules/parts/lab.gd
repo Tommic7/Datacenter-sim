@@ -15,6 +15,7 @@ var flying: Array[Dictionary] = [] # { wire, m, k }: k goes from 0 to 1. Not sav
 var clock := 0.0
 var full := false ## messages were dropped
 var chance := RandomNumberGenerator.new()
+var radio: LabRadio
 var _now: Dictionary = {} # gadget id -> what it is doing, not saved
 
 func order() -> int: return 92
@@ -22,7 +23,9 @@ func fresh() -> Dictionary: return { things = {}, wires = {} } ## things: { id, 
 
 func begin() -> void:
 	Gadgets.add_to(self)
-	game.changed.connect(func(why: String) -> void: if why in ["new", "restore"]: _now.clear(); flying.clear())
+	LabPost.add_to(self)
+	radio = LabRadio.new(self)
+	game.changed.connect(func(why: String) -> void: if why in ["new", "restore"]: _now.clear(); flying.clear(); radio.clear())
 
 ## Add a gadget.
 ##   name, group, about, settings   see Gadgets. A setting has a sort: choice, number, words, hex, disks, machine, sensor, action
@@ -100,7 +103,7 @@ func _make(kind: String, at: Vector2, settings: Dictionary, room := "") -> Dicti
 		var usual: Variant = s.usual
 		if s.sort in ["machine", "sensor", "action"]:
 			var o := options(s.sort)
-			if o: usual = o[0].id
+			if o: usual = o[mini(s.get("nth", 0), o.size() - 1)].id
 		g.p[s.k] = _fit(s, settings.get(s.k, usual), usual)
 	_put(g, at)
 	data.things[g.id] = g
@@ -211,6 +214,7 @@ func tick(_hours: float, seconds: float) -> void:
 		now(g).got = f.m
 		now(g).blink = clock
 		gadgets[g.kind].take.call(g, f.m, w.a)
+	radio.step(seconds)
 	for g: Dictionary in data.things.values(): if gadgets[g.kind].has("tick"): gadgets[g.kind].tick.call(g, seconds)
 
 # ---------- saves ----------
@@ -256,6 +260,11 @@ const EXAMPLES := {
 	order = { name = "Squeeze or scramble first?", about = "One order makes it short, the other does not", things = [["note", .08, .5, { "text": "tick tick tick tick tick tick tick tick tick tick" }], ["squeeze", .3, .3], ["cipher", .5, .3], ["screen", .7, .3], ["cipher", .3, .7], ["squeeze", .5, .7], ["screen", .7, .7]], wires = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 6]] },
 	remix = { name = "Hear what a picture sounds like", about = "The same bytes, played as notes", things = [["draw", .15, .4], ["cast", .4, .4], ["speaker", .65, .3], ["screen", .65, .65]], wires = [[0, 1], [1, 2], [0, 3]] },
 	watch = { name = "An alarm for a dead feed", about = "A sensor, a rule and a lamp", things = [["sensor", .12, .4, { "what": "feed p1:A" }], ["only", .34, .4, { "op": "has", "v": "off" }], ["lamp", .6, .3, { "mode": "flash" }], ["speaker", .6, .6]], wires = [[0, 1], [1, 2], [1, 3]] },
+	jam = { name = "Get past a jammer", about = "One radio stays on its channel. The other hops with a key", things = [["draw", .1, .5], ["tx", .33, .28], ["rx", .62, .28], ["screen", .88, .28], ["tx", .33, .75, { "hop": "fox" }], ["rx", .62, .75, { "hop": "fox" }], ["screen", .88, .75], ["jam", .5, .93, { "pw": 20 }]], wires = [[0, 1], [2, 3], [0, 4], [5, 6]] },
+	aim = { name = "Aim a weak signal", about = "Barely any power. Turn the dish until it gets through", things = [["note", .1, .8, { "text": "Can you read this?" }], ["tx", .33, .8, { "band": 5500, "pw": -60, "beam": 12, "aim": 0 }], ["rx", .8, .25, { "band": 5500, "beam": 60, "aim": 225 }], ["screen", .8, .55]], wires = [[0, 1], [2, 3]] },
+	space = { name = "Talk by satellite", about = "Up to space and back in a quarter of a second. One dish still has to find it", things = [["note", .1, .3, { "text": "Hello from space" }], ["sat", .36, .3, { "aim": 180 }], ["sat", .62, .3, { "aim": 172 }], ["screen", .88, .3]], wires = [[0, 1], [2, 3]] },
+	spy = { name = "Find a hidden radio", about = "A scanner tunes the receiver by itself", things = [["clock", .1, .3, { "every": 4 }], ["tx", .35, .3, { "ch": 6 }], ["scan", .35, .75], ["rx", .62, .75], ["screen", .88, .75]], wires = [[0, 1], [2, 3], [3, 4]] },
+	post = { name = "Send a real file", about = "It travels over your own cables, packet by packet", things = [["draw", .1, .3], ["send", .35, .3], ["screen", .62, .3], ["inbox", .35, .75], ["screen", .62, .75]], wires = [[0, 1], [1, 2], [3, 4]] },
 }
 func example(name: String, room := "", instead := false) -> Array: ## the ids, in the order of the list. One undo takes it all away. instead: clear the floor first
 	if not EXAMPLES.has(name) or data.things.size() + EXAMPLES[name].things.size() > MOST: return []

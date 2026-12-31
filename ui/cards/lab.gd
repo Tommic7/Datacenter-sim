@@ -15,7 +15,10 @@ func fill(into: VBoxContainer, id: String) -> void:
 	var k: Dictionary = lab.gadgets[g.kind]
 	into.add_child(Kit.words(k.about + "."))
 	if k.has("act"): into.add_child(Kit.button(k.act[0], lab.act.bind(id), "Main"))
-	for s: Dictionary in k.settings: _setting(into, g, s)
+	for s: Dictionary in k.settings:
+		if s.has("when") and g.p[s.when[0]] != s.when[1] or s.has("unless") and g.p[s.unless[0]] == s.unless[1]: continue
+		_setting(into, g, s)
+	if lab.now(g).get("heard"): into.add_child(Dots.new(lab, id))
 	if g.kind in ["screen", "seal", "guard", "bad", "cipher", "squeeze", "cast", "rx"]: into.add_child(Face.new(lab, id))
 	if k.sends and not lab.wires_from(id): into.add_child(Kit.words("Drag from the socket on its right to join it to another gadget."))
 	into.add_child(Kit.button("Remove it", func() -> void: lab.remove(id); App.select("")))
@@ -25,6 +28,7 @@ func _setting(into: VBoxContainer, g: Dictionary, s: Dictionary) -> void:
 	var put := func(v: Variant) -> void: lab.change(g.id, s.k, v)
 	match s.sort:
 		"choice": into.add_child(_part(s.name, Kit.choice(s.list, now, put)))
+		"number" when s.get("turns"): into.add_child(Kit.slider(s.name, now, 0, 359, 1, func(v: float) -> String: return "%d°" % v, func(v: float) -> void: put.call(int(v))))
 		"number": into.add_child(Kit.stepper(s.name, "%d%s" % [now, " " + s.unit if s.unit else ""], func(by: int) -> void: put.call(now + by * _step(now, by))))
 		"words":
 			var f := Kit.field(now, s.name, put)
@@ -50,6 +54,31 @@ static func _step(v: int, by: int) -> int: ## larger numbers move in larger step
 	var a := absi(v + (by if (v > 0) == (by < 0) else 0))
 	return 100 if a >= 1000 else 10 if a >= 100 else 5 if a >= 30 else 1
 func _part(name: String, c: Control) -> VBoxContainer: return Kit.column([Kit.label(name, 15, 600, true), c], 6)
+
+## What a receiver really heard. Every dot is a few bits: near one of the marks they are clear, in between it has to guess.
+class Dots extends Control:
+	var lab: LabPart
+	var id: String
+	func _init(l: LabPart, g: String) -> void: lab = l; id = g; custom_minimum_size = Vector2(0, 200); size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	func _process(_dt: float) -> void: queue_redraw()
+	func _draw() -> void:
+		var p := Pen.new(self)
+		p.rect(&"glass", Rect2(Vector2.ZERO, size), Look.c.deep, 14)
+		var ink: Color = Look.shade(Look.c.live, 0.45)
+		var h: Dictionary = lab.now(lab.thing(id)).get("heard", {}) if lab.thing(id) else {}
+		if not h: return
+		var r := minf(size.x * 0.5, size.y) / 2 - 16
+		var mid := Vector2(r + 18, size.y / 2)
+		p.line(mid - Vector2(r, 0), mid + Vector2(r, 0), Color(ink, 0.25), 1)
+		p.line(mid - Vector2(0, r), mid + Vector2(0, r), Color(ink, 0.25), 1)
+		for d: Array in h.dots: p.circle(mid + (Vector2(d[0], -d[1]) * r * 0.62).limit_length(r), 2.6, Color(ink, 0.8) if d[2] else Look.c.feed_b)
+		var x := mid.x + r + 20
+		var room := size.x - x - 12
+		var facts := [["Signal above noise", "%.0f dB" % h.snr], ["Wrong bits", "%d of %d" % [h.flips, h.bytes.size() * 8]]]
+		if h.rssi: facts.insert(0, ["Strength", "%.0f dBm" % h.rssi])
+		for i in facts.size():
+			p.text(facts[i][0], Vector2(x, 34 + i * 54), 13, Color(ink, 0.7), -1, 500, room)
+			p.text(facts[i][1], Vector2(x, 54 + i * 54), 19, ink, -1, 600, room)
 
 ## The last message, large, with its first bytes: the same data in two ways.
 class Face extends Control:

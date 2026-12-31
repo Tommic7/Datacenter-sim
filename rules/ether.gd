@@ -18,29 +18,39 @@ func remove(id: String) -> void: list.erase(id)
 static func wall_loss(sort: String, mhz: float) -> float:
 	var w: Dictionary = Wifi.WALL[sort]
 	return w[2] * pow(mhz / 2437.0, minf(log(w[5] / w[2]) / log(5500.0 / 2437.0), 1.2))
-## dBm arriving at x, y.
-func level(e: Dictionary, x: float, y: float) -> float:
+## What an antenna adds towards something `off` degrees from where it points, in dB. beam is its width in degrees, 0 for all round.
+## A narrow beam is a strong one, and behind it there is next to nothing.
+static func gain(beam: float, off: float) -> float:
+	if beam <= 0: return 0.0
+	var best := 10.0 * Wifi.log10(26000.0 / (beam * beam))
+	return best - minf(12.0 * pow(off / beam, 2.0), best + 15.0)
+## Degrees from the top of the plan, clockwise, between where something points and where b is.
+static func off_aim(aim: float, a: Vector2, b: Vector2) -> float: return absf(rad_to_deg(angle_difference(deg_to_rad(aim), (b - a).angle() + PI / 2)))
+## dBm arriving at x, y. An emitter may have { aim, beam }, and so may whoever listens: ear.
+func level(e: Dictionary, x: float, y: float, ear := {}) -> float:
 	var a := Vector2(e.x, e.y)
 	var b := Vector2(x, y)
 	var p: float = e.pw - Wifi.path_loss(e.mhz, a.distance_to(b))
+	if e.get("beam", 0): p += gain(e.beam, off_aim(e.aim, a, b))
+	if ear.get("beam", 0): p += gain(ear.beam, off_aim(ear.aim, b, a))
 	for w: Array in Wifi.through(a, b, walls): p -= wall_loss(w[4], e.mhz)
 	return p
 ## Total milliwatts falling inside a slice of spectrum { mhz, width }, leaving out one emitter.
-func power(x: float, y: float, slice: Dictionary, skip := "") -> float:
+func power(x: float, y: float, slice: Dictionary, skip := "", ear := {}) -> float:
 	var mw := 0.0
 	for e: Dictionary in list.values():
 		if not e.on or e.id == skip: continue
 		var lap := minf(slice.mhz + slice.width / 2.0, e.mhz + e.width / 2.0) - maxf(slice.mhz - slice.width / 2.0, e.mhz - e.width / 2.0)
-		if lap > 0: mw += Wifi.milliwatts(level(e, x, y)) * minf(1.0, lap / e.width)
+		if lap > 0: mw += Wifi.milliwatts(level(e, x, y, ear)) * minf(1.0, lap / e.width)
 	return mw
 ## How well x, y hears an emitter: thermal noise in its bandwidth, a 6 dB receiver, and everyone else on the frequency.
 ## { rssi, snr, jammed }, or {} when it is silent.
-func hear(id: String, x: float, y: float) -> Dictionary:
+func hear(id: String, x: float, y: float, ear := {}) -> Dictionary:
 	var e: Dictionary = list.get(id, {})
 	if not e or not e.on: return {}
 	var ground := Wifi.milliwatts(-174.0 + 10.0 * Wifi.log10(e.width * 1e6) + 6.0)
-	var others := power(x, y, e, id)
-	var p := level(e, x, y)
+	var others := power(x, y, e, id, ear)
+	var p := level(e, x, y, ear)
 	return { rssi = p, snr = p - 10.0 * Wifi.log10(ground + others), jammed = others > ground }
 ## The signals at a spot, strongest first, for a spectrum display.
 func scan(x: float, y: float) -> Array:
@@ -51,13 +61,15 @@ func scan(x: float, y: float) -> Array:
 ## Send bytes from an emitter to x, y. Each group of bits becomes a point, noise moves the point, and the receiver reads
 ## the nearest one. Nothing is scripted: a weak or jammed signal garbles the message by itself.
 ## { bytes, flips, ok, ber, dots: [[i, q, read right]] } on top of what hear gives, or {}.
-func send(id: String, x: float, y: float, bytes: PackedByteArray, mod := "qpsk", show := 256) -> Dictionary:
-	var h := hear(id, x, y)
-	if not h: return {}
+func send(id: String, x: float, y: float, bytes: PackedByteArray, mod := "qpsk", show := 256, ear := {}) -> Dictionary:
+	var h := hear(id, x, y, ear)
+	return h.merged(noisy(bytes, h.snr, mod, show)) if h else {}
+## The same for any link of which the signal-to-noise ratio is known: { bytes, flips, ok, ber, dots }.
+func noisy(bytes: PackedByteArray, snr: float, mod := "qpsk", show := 256) -> Dictionary:
 	var out := PackedByteArray()
 	out.resize(bytes.size())
 	var dots := []
-	var sd := sqrt(pow(10.0, -h.snr / 10.0) / 2.0)
+	var sd := sqrt(pow(10.0, -snr / 10.0) / 2.0)
 	var b: int = MOD[mod].bits
 	var flips := 0
 	var steps := [-3.0, -1.0, 3.0, 1.0]
@@ -90,5 +102,5 @@ func send(id: String, x: float, y: float, bytes: PackedByteArray, mod := "qpsk",
 				d >>= 1
 			if dots.size() < show: dots.append([i, q, r == g])
 			s -= b
-	return h.merged({ bytes = out, flips = flips, ok = flips == 0, ber = float(flips) / maxf(1, bytes.size() * 8), dots = dots })
+	return { bytes = out, flips = flips, ok = flips == 0, ber = float(flips) / maxf(1, bytes.size() * 8), dots = dots }
 static func _near(v: float) -> int: return 0 if v < -2 else 1 if v < 0 else 3 if v < 2 else 2

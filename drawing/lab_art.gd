@@ -123,6 +123,37 @@ static func face(p: Pen, lab: LabPart, g: Dictionary, r: Rect2) -> void:
 	var ink: Color = Look.shade(Look.c.live, 0.45)
 	var mid := r.get_center()
 	match g.kind:
+		"scan":
+			var w := r.size.x / 8
+			var top: int = n.get("top", 0)
+			for i in 8:
+				var high: float = clampf(((n.bars[i] if n.has("bars") else -130.0) + 135) / 120.0, 0.04, 1.0)
+				var c: Color = Look.c.warn if i + 1 == top else ink
+				p.rect(&"glass", Rect2(r.position.x + (i + 0.16) * w, r.end.y - r.size.y * high, w * 0.68, r.size.y * high), c, w * 0.2)
+		"jam":
+			var line := PackedVector2Array()
+			for i in 61: # noise that never repeats while it is on
+				var t := i / 60.0
+				var a: float = (sin(t * 61 + lab.clock * 23) * sin(t * 37 - lab.clock * 11) + 0.6 * sin(t * 97 + lab.clock * 41)) * sin(t * PI) if g.p.on else 0.0
+				line.append(Vector2(r.position.x + r.size.x * t, mid.y + a * r.size.y * 0.32))
+			p.path(line, Look.c.feed_b if g.p.on else Color(ink, 0.35), r.size.y * 0.055)
+		"oven":
+			if g.p.on: p.lamp(mid, r.size.y * 0.42, Look.c.warn, 0.8)
+			var turn := lab.clock * 0.9 if g.p.on else 0.4
+			p.push(mid + Vector2(0, r.size.y * 0.28), Vector2(1, 0.4))
+			p.circle(Vector2.ZERO, r.size.y * 0.55, Color(1, 1, 1, 0.16))
+			p.to.draw_arc(Vector2.ZERO, r.size.y * 0.55, 0, TAU, 48, Color(1, 1, 1, 0.35), r.size.y * 0.03, true)
+			p.pop()
+			var cup := mid + Vector2(cos(turn) * r.size.y * 0.3, r.size.y * (0.16 + sin(turn) * 0.1)) # a cup going round
+			p.rect(&"enamel", Rect2(cup - Vector2(0.13, 0.3) * r.size.y, Vector2(0.26, 0.36) * r.size.y), Look.c.face, r.size.y * 0.07)
+			p.to.draw_arc(cup + Vector2(0.14, -0.13) * r.size.y, r.size.y * 0.08, -PI / 2, PI / 2, 16, Look.c.face, r.size.y * 0.04, true)
+		"sat":
+			var s := r.size.y / 2
+			var good := clampf((n.get("snr", -30.0) + 6) / 21.0, 0, 1)
+			var arc := func(k: float, c: Color, w: float) -> void: p.to.draw_arc(mid + Vector2(0, s * 0.55), s * 1.25, PI * 1.2, PI * (1.2 + 0.6 * k), 40, c, w, true)
+			arc.call(1.0, Color(ink, 0.25), s * 0.16)
+			if good > 0: arc.call(good, Look.c.live if good > 0.6 else Look.c.warn, s * 0.16)
+			p.text("%d°" % g.p.aim, mid + Vector2(0, s * 0.3), s * 0.72, ink, 0, 600)
 		"note", "button": message(p, Bits.text(g.p.text), r, ink)
 		"draw": message(p, { type = "picture", bytes = g.p.pic.hex_decode() }, r, ink)
 		"melody": message(p, { type = "tune", bytes = g.p.notes.hex_decode() }, r, ink)
@@ -179,7 +210,7 @@ static func gadget(p: Pen, lab: LabPart, g: Dictionary, b: Rect2, raised := fals
 	p.rect(&"glass", glass, Look.c.deep, 5 * u, -1.2 * u)
 	face(p, lab, g, glass.grow_individual(-6 * u, -5 * u, -6 * u, -5 * u))
 	var n := lab.now(g)
-	if n.get("say"): p.text(n.say, b.position + Vector2(50, 67) * u, 5.4 * u, Color(ink, 0.75), 0, 500, 90 * u)
+	if n.get("say") or g.kind in ["tx", "rx"]: p.text(n.get("say", tuned(g)), b.position + Vector2(50, 67) * u, 5.4 * u, Color(ink, 0.75), 0, 500, 90 * u)
 	var fresh := clampf(1.0 - (lab.clock - n.get("blink", -9.0)) * 2.0, 0.0, 1.0)
 	if k.has("act"):
 		var knob := knob_at(b)
@@ -189,3 +220,40 @@ static func gadget(p: Pen, lab: LabPart, g: Dictionary, b: Rect2, raised := fals
 	elif fresh > 0: p.lamp(b.position + Vector2(92, 9.5) * u, 1.9 * u, Look.c.live, fresh)
 	else: p.circle(b.position + Vector2(92, 9.5) * u, 1.9 * u, Look.shade(body, -0.25))
 static func knob_at(b: Rect2) -> Vector2: return b.position + Vector2(90.5, 9.2) * b.size.x / 100.0
+
+## The place a radio gadget is tuned to, in words.
+static func tuned(g: Dictionary) -> String:
+	if g.p.get("hop") and g.p.band: return "%s, hopping" % LabRadio.BANDS[g.p.band].name
+	return "%s, channel %d" % [LabRadio.BANDS[g.p.band].name, g.p.ch] if g.p.get("band") else "%d MHz" % g.p.get("mhz", 0)
+
+## A free-standing wall between two points.
+static func wall(p: Pen, sort: String, a: Vector2, b: Vector2) -> void:
+	var c: Color = { glass = Look.shade(Look.c.live, 0.55), dry = Look.c.face, brick = Look.shade(Look.c.copper, 0.0), conc = Look.c.wall }.get(sort)
+	if sort == "brick": c = Look.c.warn.lerp(Look.c.hole, 0.35)
+	var t := 130.0
+	var r := Rect2(a.min(b) - Vector2.ONE * t / 2, (b - a).abs() + Vector2.ONE * t)
+	p.rect(&"glass" if sort == "glass" else &"concrete", r, Color(c, 0.55) if sort == "glass" else c, 16, 14, 70)
+	if sort != "brick": return
+	var up := absf(b.y - a.y) > absf(b.x - a.x)
+	var long := maxf(r.size.x, r.size.y)
+	var x := 210.0
+	while x < long - 40: # joints between the bricks
+		var q := r.position + (Vector2(0, x) if up else Vector2(x, 0))
+		p.line(q, q + (Vector2(t, 0) if up else Vector2(0, t)), Look.shade(c, 0.35), 9)
+		x += 210
+
+## An antenna that points somewhere: a panel or a dish, seen from above.
+static func antenna(p: Pen, at: Vector2, aim: float, size: float, dish: bool) -> void:
+	p.push(at, Vector2.ONE, deg_to_rad(aim))
+	p.line(Vector2.ZERO, Vector2(0, -size * 0.75), Look.c.frame, size * 0.13)
+	if dish:
+		var bowl := PackedVector2Array()
+		for i in 25: var k := i / 12.0 - 1; bowl.append(Vector2(k * size * 0.75, -size * (0.62 + 0.4 * k * k)))
+		p.path(bowl, Look.shade(Look.c.face, -0.25), size * 0.2)
+		p.path(bowl, Look.c.face, size * 0.13)
+		p.line(Vector2(0, -size * 0.62), Vector2(0, -size * 1.15), Look.c.frame, size * 0.07)
+		p.circle(Vector2(0, -size * 1.17), size * 0.1, Look.c.accent)
+	else:
+		p.rect(&"enamel", Rect2(-size * 0.6, -size * 0.95, size * 1.2, size * 0.24), Look.c.face, size * 0.1, 2, 8)
+		p.circle(Vector2(0, -size * 0.83), size * 0.05, Look.c.accent)
+	p.pop()

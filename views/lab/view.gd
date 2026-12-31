@@ -7,6 +7,9 @@ var _gadgets: Layer
 var _pulled := {} # a wire on its way: { a, to, at }
 var _moved := "" # the gadget in the hand
 var _offset := Vector2.ZERO
+var _waves: Layer
+var _turned := "" # the gadget whose antenna is in the hand
+var _reach := {} # emitter id -> { key, rays }: how strong it is all around, worked out once
 var _sound: AudioStreamPlayer
 var lab: LabPart:
 	get: return game.part("lab")
@@ -18,6 +21,7 @@ func in_dock() -> bool: return game.state.mode == "sandbox"
 
 func _ready() -> void:
 	super()
+	_waves = add_layer(_draw_waves, 6, true)
 	_wires = add_layer(_draw_wires, 7, true)
 	_gadgets = add_layer(_draw_gadgets, 8, true)
 	_sound = AudioStreamPlayer.new()
@@ -33,6 +37,9 @@ func all() -> Array: return lab.data.things.values().filter(func(g: Dictionary) 
 ## A gadget is as wide as looks right in this room, so a closet is as easy to work in as a hall.
 func wide() -> float: return clampf(room().get("w", 7.2) * M / 7.6, 300, 950)
 func box_of(g: Dictionary) -> Rect2:
+	if g.kind == "wall":
+		var e := LabRadio.ends(g)
+		return Rect2(e[0] * M, Vector2.ZERO).expand(e[1] * M).grow(75)
 	var size := Vector2(wide(), wide() * 0.72)
 	return Rect2(Vector2(g.x, g.y) * M - size / 2, size)
 func out_of(g: Dictionary) -> Vector2: var b := box_of(g); return Vector2(b.end.x, b.get_center().y)
@@ -91,6 +98,9 @@ func free_place() -> Vector2:
 
 # ---------- hands ----------
 
+func aims(g: Dictionary) -> bool: return g.kind == "sat" or g.p.get("beam", 0) > 0
+func handle(g: Dictionary) -> Vector2: return Vector2(g.x, g.y) * M + Vector2.UP.rotated(deg_to_rad(g.p.aim)) * wide() * 1.05
+
 func tap(p: Vector2, reach: float) -> void:
 	var g := gadget_at(p, reach)
 	if g and lab.gadgets[g.kind].has("act") and (App.selected == g.id or LabArt.knob_at(box_of(g)).distance_to(p) < maxf(wide() * 0.08, reach * 0.5)):
@@ -100,6 +110,8 @@ func tap(p: Vector2, reach: float) -> void:
 	super(p, reach)
 
 func grab(p: Vector2, reach: float) -> bool:
+	for g: Dictionary in all():
+		if aims(g) and handle(g).distance_to(p) < maxf(wide() * 0.22, minf(reach, wide() * 0.4)): _turned = g.id; return true
 	for g: Dictionary in all():
 		if lab.gadgets[g.kind].sends and out_of(g).distance_to(p) < maxf(wide() * 0.13, minf(reach, wide() * 0.3)):
 			_pulled = { a = g.id, to = "", at = p }
@@ -112,14 +124,20 @@ func grab(p: Vector2, reach: float) -> bool:
 	App.select("")
 	return true
 func drag(p: Vector2) -> void:
-	if _pulled:
+	if _turned:
+		var g := lab.thing(_turned)
+		lab.change(g.id, "aim", posmod(roundi(rad_to_deg((p / M - Vector2(g.x, g.y)).angle()) + 90), 360))
+	elif _pulled:
 		var g := gadget_at(p, wide() * 0.2)
 		_pulled.to = g.id if g and not lab.cannot_wire(_pulled.a, g.id) else ""
 		_pulled.at = p
 	elif _moved: lab.move(_moved, p / M - _offset)
 	else: super(p)
 func drop(p: Vector2) -> void:
-	if _pulled:
+	if _turned:
+		_turned = ""
+		game.end_group()
+	elif _pulled:
 		var w := _pulled
 		_pulled = {}
 		if not p.is_finite(): return
@@ -160,10 +178,68 @@ func _draw_wires(p: Pen) -> void:
 		p.lamp(at, r, c)
 		p.circle(at - Vector2.ONE * r * 0.3, r * 0.28, Color(1, 1, 1, 0.65))
 
+## Waves run out from everything that transmits. Each ring is as clear as the signal really is there: weaker with distance,
+## dimmer behind a wall, and gone where an antenna does not point.
+const RAYS := 90
+func _draw_waves(p: Pen) -> void:
+	if not in_dock(): return
+	var here: Array = lab.radio.air(room().get("id", "")).list.values()
+	for e: Dictionary in here:
+		if not e.on: continue
+		var rays := _rays(e)
+		var sender := lab.thing(e.id.trim_prefix("lab "))
+		var c: Color = Look.c.live if sender and sender.kind == "tx" else Look.c.warn if sender and sender.kind == "oven" else Look.c.feed_b
+		var ground := -168.0 + 10.0 * Wifi.log10(e.width * 1e6)
+		var gap := clampf(300.0 / e.mhz * 1.6, 0.28, 0.75) # longer waves for lower frequencies, not to scale
+		var far := maxf(room().w, room().h) * 1.25
+		var r := fposmod(lab.clock * 1.6, gap) + 0.2
+		while r < far:
+			var line := PackedVector2Array()
+			var colours := PackedColorArray()
+			var any := false
+			for i in RAYS + 1:
+				var ray: Dictionary = rays[i % RAYS]
+				var level: float = ray.start - 22.0 * Wifi.log10(maxf(0.5, r))
+				for w: Vector2 in ray.walls: if w.x < r: level -= w.y
+				var a := clampf((level - ground) / 90.0, 0.0, 1.0) * clampf((far - r) / far * 1.6, 0, 1)
+				if a > 0.02: any = true
+				line.append((Vector2(e.x, e.y) + ray.way * r) * M)
+				colours.append(Color(c, a * 0.75))
+			if any: p.to.draw_polyline_colors(line, colours, maxf(16, 1.6 * p.px), true)
+			r += gap
+func _rays(e: Dictionary) -> Array:
+	var walls: Array = game.part("wireless").walls(room().get("id", ""))
+	var key := [e.x, e.y, e.mhz, e.pw, e.get("aim", 0), e.get("beam", 0), walls.hash()]
+	if _reach.has(e.id) and _reach[e.id].key == key: return _reach[e.id].rays
+	var at := Vector2(e.x, e.y)
+	var rays := []
+	for i in RAYS:
+		var way := Vector2.RIGHT.rotated(TAU * i / RAYS)
+		var ray := { way = way, start = e.pw - Wifi.path_loss(e.mhz, 1.0), walls = [] }
+		if e.get("beam", 0): ray.start += Ether.gain(e.beam, Ether.off_aim(e.aim, at, at + way))
+		for w: Array in walls:
+			var hit: Variant = Geometry2D.segment_intersects_segment(at, at + way * 40, Vector2(w[0], w[1]), Vector2(w[2], w[3]))
+			if hit: ray.walls.append(Vector2(at.distance_to(hit), Ether.wall_loss(w[4], e.mhz)))
+		rays.append(ray)
+	_reach[e.id] = { key = key, rays = rays }
+	return rays
+
 func _draw_gadgets(p: Pen) -> void:
 	if not in_dock(): return
 	for g: Dictionary in all():
 		var b := box_of(g)
+		if g.kind == "wall":
+			var e := LabRadio.ends(g)
+			LabArt.wall(p, g.p.mat, e[0] * M, e[1] * M)
+			if g.id == App.selected: p.outline(b.grow(4 * p.px), Look.c.accent, 3 * p.px, 30)
+			continue
+		if aims(g):
+			var mid := b.get_center()
+			LabArt.antenna(p, mid.lerp(handle(g), 0.45), g.p.aim, wide() * 0.24, g.kind == "sat" or g.p.beam < 30)
+			var h := handle(g)
+			if g.id in [App.selected, _turned] or p.px * 44 < wide() * 0.5:
+				p.circle(h, wide() * 0.085, Color(Look.c.accent, 0.2))
+				p.circle(h, wide() * 0.045, Look.c.accent)
 		LabArt.gadget(p, lab, g, b, g.id == _moved)
 		if g.id == App.selected or (_pulled and _pulled.to == g.id): p.outline(b.grow(4 * p.px), Look.c.accent, 3 * p.px, wide() * 0.09 + 4 * p.px)
 
