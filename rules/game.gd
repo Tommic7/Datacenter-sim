@@ -37,6 +37,8 @@ var supply: SupplyPart
 var hardware: HardwarePart
 var alerts: AlertsPart
 var bench: BenchPart
+var inside: InsidePart
+var front: FrontPart
 var wiring: WiringPart
 var looks: LooksPart
 

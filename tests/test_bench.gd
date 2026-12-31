@@ -172,3 +172,21 @@ func test_adding_up_is_quick() -> void:
 	g.mark()
 	ok(Time.get_ticks_usec() - t < 60000, "keeping an undo took %d us" % (Time.get_ticks_usec() - t))
 	print("   150 machines: undo copy %d us" % (Time.get_ticks_usec() - t))
+
+func test_two_parts_change_places() -> void:
+	var g := new_game({ start_cash = 1000000.0 })
+	var a: String = g.gear.buy("compute").device
+	var b: String = g.gear.buy("compute").device
+	var one: String = g.device(a).parts.cpu1.id
+	var two: String = g.device(b).parts.cpu1.id
+	ok(g.bench.swap(one, b, "cpu1").ok, "swapped")
+	same(g.device(b).parts.cpu1.id, one, "in the other machine")
+	same(g.device(a).parts.cpu1.id, two, "and the other one came back")
+	ok(g.bench.take(b, "cpu1").ok, "to the shelf")
+	ok(g.bench.swap(one, a, "cpu1").ok, "from the shelf")
+	same(g.device(a).parts.cpu1.id, one, "it is in")
+	ok(g.bench.data.shelf.has(two), "the old one lies on the shelf")
+	ok(not g.bench.swap(two, a, "disk1").ok, "a processor is no disk")
+	ok(g.bench.data.shelf.has(two), "and nothing moved")
+	g.undo()
+	same(g.device(a).parts.cpu1.id, two, "undone in one step")

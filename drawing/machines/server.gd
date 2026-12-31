@@ -31,7 +31,7 @@ static func card(k: Dictionary, n: int) -> Rect2:
 	var last := places(k) - (n - 1) * 3
 	return slot(k, last - 3).merge(slot(k, last - 1))
 
-static func tape_at(k: Dictionary) -> Rect2: return Rect2(22, 7, 66, 14) if k.u == 1 else Rect2(399, k.u * U - 22, 62, 14)
+static func tape_at(k: Dictionary) -> Rect2: return FrontArt.tape_at(k.u)
 static func light_at(k: Dictionary) -> Vector2: return Vector2(W - 8, k.u * U / 2 - (0.0 if k.u == 1 else 24.5))
 static func latch_of(k: Dictionary) -> Color: return Look.c.get("latch_" + k.latch, Look.c.latch_compute)
 
@@ -39,22 +39,31 @@ func front(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	var h: float = k.u * U
 	var paint := face_of(d, Look.c.dark_face if k.latch == "gpu" else Look.c.face)
 	plate(p, h, paint)
-	p.vents(Rect2(22, 26, 66, 11) if k.u == 1 else Rect2(400, 10, 60, h - 38))
-	button(p, light_at(k), paint)
-	if k.kg >= HEAVY: handles(p, h, paint)
 	var have := inside(d, k)
+	var f := FrontPart.of(d, k)
+	var shown: bool = have.has("screen1") and not FrontArt.has_cover(f) # with a cover it sits on that
+	if k.u > 1: p.vents(Rect2(400, 42 if shown else 10, 60, h - (70 if shown else 38)))
+	elif not shown: p.vents(Rect2(22, 26, 66, 11))
+	FrontArt.handles(p, h, paint, f, k.kg >= HEAVY)
+	button(p, light_at(k), paint)
 	var cards := 0
-	for place: String in have: if BenchPart.goes(place) == "card":
-		cards = maxi(cards, BenchPart.number(place))
-		var r := card(k, BenchPart.number(place))
+	for place: String in have: if BenchPart.goes(place) in ["card", "loop"]:
+		cards = maxi(cards, (BenchPart.number(place) if place != "loop1" else 0) + (1 if have.has("loop1") else 0))
+		var r := front_of(k, have, place)
 		p.rect(&"plastic", r, Look.c.bay, 3, 0.7)
-		_fan_in(p, r, 0.4, k)
+		if place == "loop1": InsideArt.radiator(p, r.grow(-3.4))
+		else: _fan_in(p, r, 0.4, k)
 	for i in places(k) - cards * 3:
 		var b := slot(k, i)
 		if not have.has("disk%d" % (i + 1)): # a blank, so air cannot leak through
 			p.rect(&"plastic", b, Look.shade(paint, -0.07), 2.2, 0.3)
 			continue
 		disk(p, b, latch_of(k))
+	tape(p, d, tape_at(k))
+	FrontArt.cover(p, d, k, f, paint, true)
+
+## What stands behind the front instead of disks: the pump's radiator last, graphics cards before it.
+static func front_of(k: Dictionary, have: Dictionary, place: String) -> Rect2: return card(k, 1) if place == "loop1" else card(k, BenchPart.number(place) + (1 if have.has("loop1") else 0))
 
 ## One disk in its carrier.
 static func disk(p: Pen, b: Rect2, colour: Color) -> void:
@@ -96,15 +105,22 @@ func lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, face: String, t: floa
 		if state == "starting": p.lamp(at, 2.3, green, 0.5 + 0.5 * sin(t * 6))
 		else: p.lamp(at, 2.3, green if on else Look.c.warn if state in ["dark", "broken"] else Look.c.off)
 		var have := inside(d, k)
+		var f := FrontPart.of(d, k)
+		var behind: bool = FrontArt.shut(d, f) and not FrontArt.moving(d) # then only a glow comes through the holes
 		for place: String in have:
 			var n := BenchPart.number(place)
-			var broken: bool = have[place] is Dictionary and have[place].get("broken", false)
+			var broken: bool = have[place] is Dictionary and have[place].get("broken", false) and not have[place].get("unsure", false)
 			match BenchPart.goes(place):
 				"disk":
 					var b := slot(k, n - 1)
-					p.lamp(b.end - Vector2(5, 4.6), 1.9 if broken else 1.3, Look.c.warn if broken else green if on else Look.c.off, beat(n + d.slot * 3, t, g.power.busy(d)) if on and not broken else 1.0)
-				"card": if d.get("id"): _fan_in(p, card(k, n), 0.4 + spin(g, d, t), k)
-		tape(p, d, tape_at(k))
+					var level := beat(n + d.slot * 3, t, g.power.busy(d)) if on and not broken else 1.0
+					var tone: Color = Look.c.warn if broken else green if on else Look.c.off
+					if not behind: p.lamp(b.end - Vector2(5, 4.6), 1.9 if broken else 1.3, tone, level)
+					elif tone != Look.c.off: p.light(b.end - Vector2(5, 4.6), 8.0 if broken else 6.0, Color(tone, 0.75 * level))
+				"card": if d.get("id") and not behind: _fan_in(p, front_of(k, have, place), 0.4 + spin(g, d, t), k)
+		var paint := face_of(d, Look.c.dark_face if k.latch == "gpu" else Look.c.face)
+		FrontArt.cover(p, d, k, f, paint, false)
+		if have.has("screen1") and (not FrontArt.has_cover(f) or behind): FrontArt.screen(p, FrontArt.screen_at(k.u), g.front.says(d), f, on or App.view == "bench")
 	else:
 		for i: Dictionary in g.power.inlets(d):
 			var q := g.gear.port(i.ref)

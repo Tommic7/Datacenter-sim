@@ -123,7 +123,7 @@ func trouble(d: Dictionary) -> String:
 func trouble_text(d: Dictionary) -> String:
 	return { repair = "Needs a repair", heat = "Too hot to run", parts = game.kind(d).lacks.trim_suffix("."), data = "Lost its data, needs its backup", restoring = "Copying its backup back" }.get(trouble(d), "")
 ## How much of its full speed a machine gives, 0 to 1. Heat and dead memory slow it down.
-func work(d: Dictionary) -> float: return (0.6 if game.air.slow(d.id) else 1.0) * game.hardware.memory(d) if running(d) else 0.0
+func work(d: Dictionary) -> float: return (0.6 if game.air.slow(d.id) else 1.0) * game.hardware.memory(d) * game.inside.pace(d) if running(d) else 0.0
 
 ## The feeds this machine gets power from right now: ["p1:A"], ["p1:A", "p1:B"] or [].
 func feeds_of(d: Dictionary) -> Array:
@@ -286,7 +286,7 @@ func _weigh() -> void:
 		if inlets(d).any(func(i: Dictionary) -> bool: return i.from != "" and not tripped(game.gear.owner(i.from).id)): _wanted[game.rack(d.rack).room] = _wanted.get(game.rack(d.rack).room, 0.0) + base
 		var w := 0.0
 		match condition(d):
-			"running": w = (base if not game.air.slow(d.id) else base * 0.6) * game.air.fans(d.id) + game.network.given(d)
+			"running": w = (base if not game.air.slow(d.id) else base * 0.6) * game.air.fans(d.id) - game.inside.saved(d) + game.network.given(d)
 			"starting": w = k.max if not data.waiting.has(d.id) else 0.0
 			"broken": w = base * 0.5 if trouble(d) in ["data", "restoring"] else 0.0
 		if w <= 0.0: continue

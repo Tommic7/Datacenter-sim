@@ -126,6 +126,13 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 - `game.wiring.hand_made(a, b, [order, order])` joins two copper ports with wires in the order the player put them. `wire_speed(cable)` is what comes through.
 - `game.part("templates")` saves a finished rack and builds it again.
 
+### Inside a machine
+- `game.inside` knows every cooler, paste and water loop: `hottest(d)` gives `{ place, degrees }`, `chip(d, place)` the degrees of one, `slowed(d)` the chips that hold back because they are too hot. Heat follows from watts, the cooler, how well the paste covers, the air of the room and what the front cover lets through. `to_water(d)` is the part of the heat, in watts, that goes into water.
+- Paste is a map of dabs on the lid. `views/socket` shows it up close: squeeze, press the cooler on, look, wipe. A cooler put on without that gets a thin even layer, so nobody has to.
+- `game.front` holds the front of a server: `now(d)` gives cover, holes, handles, latch and screen, `says(d)` what the screen reads. Fronts are drawn by `FrontArt`, coolers, hoses and dust by `InsideArt`.
+- `game.part("salvage")` is broken machines for sale, always three, and two of them the same model. Two of one model can always make one that works. `offers buy attempt test test_all solder brush combine sell keep take_back`. An old machine keeps `d.old` until it is sold.
+- `game.bench.swap(id, machine, place)` puts a part in, and what was there goes where the part came from.
+
 ### The network
 `rules/net.gd` works out addresses, routes and rings from plain data and knows nothing about the game. `rules/parts/network.gd` makes that data from the racks and cables, once after each change, and holds the settings.
 
@@ -199,7 +206,7 @@ Cards and sheets are filled again after every change, so keep nothing in them. B
 
 ### The workbench, paint and own chips
 
-- `views/bench` shows a machine from the front, the rear and inside, `App.stage.go("bench", { machine = id })`, or a design that is not built yet, `{ plan = build }`. Things on it are called `place/cpu1` and `shelf/x12`.
+- `views/bench` shows a machine from the front, the rear and inside, `App.stage.go("bench", { machine = id })`, or a design that is not built yet, `{ plan = build }`. `beside = id` puts a second machine next to it. Things on it are called `place/cpu1`, `other/cpu1` (in the second machine), `cap/3` and `shelf/x12`.
 - `views/chip` is the drawing board of an own processor.
 - `App.stage.brush = func(id: String) -> bool` lends the view to a tool: every tap and stroke calls it with whatever is touched, until it is set back to `Callable()`. The Paint sheet uses it. Such a sheet returns true from `beside()`, so a phone keeps room for the view.
 - `Swatches.pick(colour, run)` is the choice of a colour, with every other colour behind "Any colour".
@@ -221,6 +228,14 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Show what something looks like
+```gdscript
+into.add_child(Preview.new("part/cpu-8"))   # a picture in a card or a shop, tap it to look closer. Also "kind/compute", "rack/24", "d3"
+App.look_at("d3")                            # the close-up: front, rear, its parts, and each part opened
+PartArt.draw(pen, game.bench.sort(id), box, part)   # one part, as large as fits in the box, with its wear and damage
+```
+Everything is drawn in real millimetres. A new sort of part gets its own drawing in `drawing/part_art.gd`; until then it is a box with its name. `plays/parts.gd` shows all of them.
 
 ### Sound
 `rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.

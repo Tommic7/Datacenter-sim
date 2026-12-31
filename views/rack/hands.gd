@@ -18,7 +18,10 @@ func on(d: Dictionary) -> Array:
 		var lamp: Vector2 = art.light_at(k) if k.sort == "server" else Vector2(Catalog.W - 8, k.u * Catalog.U / 2)
 		if g.power.inlets(d): out.append({ id = "power", box = Rect2(lamp - Vector2(9, 9), Vector2(18, 18)), press = func() -> void: _power(d.id) })
 		if d.get("parts"):
-			if k.sort == "server": for i: int in art.places(k) - _cards(d) * 3: out.append({ id = "disk%d" % (i + 1), box = art.slot(k, i), part = "disk%d" % (i + 1) })
+			var front := g.front.now(d)
+			var latch := FrontArt.latch_at(k.u)
+			if FrontArt.has_cover(front): out.append({ id = "cover", box = Rect2(latch - Vector2(11, 15), Vector2(22, 30)) if FrontArt.shut(d, front) else Rect2(-34, 2, 46, k.u * Catalog.U - 4), press = func() -> void: FrontArt.toggle(d.id) })
+			if k.sort == "server" and not FrontArt.shut(d, front): for i: int in art.places(k) - _cards(d) * 3: out.append({ id = "disk%d" % (i + 1), box = art.slot(k, i), part = "disk%d" % (i + 1) })
 	elif view.face == "rear" and g.power.tripped(d.id): out.append({ id = "breaker", box = Rect2(8, 48, 30, 30), press = func() -> void: App.did(g.power.reset(d.id), "The breaker is on again.") })
 	for more in _more: out.append_array(more.call(d, k, view.face))
 	var at := view.origin(d)
@@ -48,8 +51,8 @@ func _power(id: String) -> void:
 
 static func size_of(sort: String) -> Vector2: return Vector2(40, 33) if sort == "flash" else Vector2(91, 26)
 func draw_disk(p: Pen, b: Rect2, sort: String) -> void: load("res://drawing/machines/server.gd").disk(p, b, Look.c.latch_storage if sort == "big" else Look.c.latch_compute)
-## A graphics card in front takes the room of three disks.
-func _cards(d: Dictionary) -> int: return d.parts.keys().reduce(func(n: int, at: String) -> int: return maxi(n, BenchPart.number(at)) if BenchPart.goes(at) == "card" else n, 0)
+## A graphics card in front takes the room of three disks, and so does a radiator.
+func _cards(d: Dictionary) -> int: return (1 if d.parts.has("loop1") else 0) + d.parts.keys().reduce(func(n: int, at: String) -> int: return maxi(n, BenchPart.number(at)) if BenchPart.goes(at) == "card" else n, 0)
 ## Disks on the shelf lie on the trolley, where a hand can take them.
 func lying() -> Array: return view.game.bench.data.shelf.values().filter(func(p: Dictionary) -> bool: return view.game.bench.sort(p.sort).get("goes") == "disk").slice(0, 16)
 
@@ -58,6 +61,7 @@ func bay_for(p: Vector2, sort: String) -> Dictionary:
 	if view.face != "front": return {}
 	for d: Dictionary in view.here():
 		if not view.box_of(d).has_point(p) or not d.get("parts"): continue
+		if FrontArt.shut(d, view.game.front.now(d)): FrontArt.set_open(d.id, true) # it makes way for a hand with a disk
 		var have := view.game.bench.build_of(d)
 		var best := {}
 		var near := INF

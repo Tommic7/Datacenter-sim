@@ -4,7 +4,7 @@ class_name HardwarePart extends Part
 ## A place is written as on the workbench: "disk3", "psu1". A part is "ok", "worn" (it complains, and goes on for now),
 ## "dead", or "new" for a disk that is still being filled from the others.
 
-const SORTS := { disk = "disk", fan = "fan", psu = "power supply", mem = "memory stick" }
+const SORTS := { disk = "disk", fan = "fan", psu = "power supply", mem = "memory stick", loop = "pump" }
 
 func order() -> int: return 12
 
@@ -13,8 +13,8 @@ func rules() -> Dictionary:
 		breakdowns = 0.0, ## parts that fail by themselves: 0 never, 1 as often as in life, 10 ten times as often
 		part_year = 800.0, ## game hours in which a part ages a year
 		part_life = 8.0, ## years until it is worn out
-		disk_fails = 0.014, fan_fails = 0.008, psu_fails = 0.01, mem_fails = 0.005, ## chance in a year at 25 degrees, when new. It doubles every 10 degrees
-		disk_warns = 0.7, fan_warns = 0.8, psu_warns = 0.2, mem_warns = 0.8, ## how often it complains before it dies
+		disk_fails = 0.014, fan_fails = 0.008, psu_fails = 0.01, mem_fails = 0.005, loop_fails = 0.01, ## chance in a year at 25 degrees, when new. It doubles every 10 degrees
+		disk_warns = 0.7, fan_warns = 0.8, psu_warns = 0.2, mem_warns = 0.8, loop_warns = 0.8, ## how often it complains before it dies
 		warn_least = 60.0, warn_most = 180.0, ## hours it complains
 		hot_swap = true, ## disks, fans and power supplies may come out while the machine runs
 		rebuild_seconds = 60.0, ## to fill a new hard disk
@@ -37,7 +37,7 @@ func fresh() -> Dictionary:
 
 func begin() -> void:
 	for sort: String in SORTS:
-		game.faults.add("memory" if sort == "mem" else sort, func(m: String, strength: float) -> bool:
+		game.faults.add(_fault(sort), func(m: String, strength: float) -> bool:
 			var d := game.device(m)
 			for place: String in places(d, sort):
 				if state(d.parts[place]) not in ["ok", "new"]: continue
@@ -78,6 +78,7 @@ func undone(was: Dictionary) -> void:
 
 # ---------- questions ----------
 
+static func _fault(sort: String) -> String: return { mem = "memory", loop = "pump" }.get(sort, sort) ## its name as a trouble
 func places(d: Dictionary, sort: String) -> Array: return d.get("parts", {}).keys().filter(func(place: String) -> bool: return BenchPart.goes(place) == sort)
 func state(p: Dictionary) -> String: return "dead" if p.broken else "worn" if data.worn.has(p.id) else "new" if data.filling.has(p.id) else "ok"
 ## Is the part in this place broken?
@@ -191,7 +192,7 @@ func _forget_gone(m: String, place: String) -> void:
 ## Once the last bad part of a sort is replaced, that trouble is over.
 func _settle(d: Dictionary) -> void:
 	var bad := wrong(d).map(func(w: Dictionary) -> String: return BenchPart.goes(w.place))
-	for sort: String in SORTS: if sort not in bad: game.faults.over("memory" if sort == "mem" else sort, d.id)
+	for sort: String in SORTS: if sort not in bad: game.faults.over(_fault(sort), d.id)
 
 # ---------- the clock ----------
 
@@ -232,7 +233,7 @@ func tick(hours: float, seconds: float) -> void:
 			if array(d) == "ok": game.happened.emit("rebuilt", { device = d.id })
 	for list: String in ["run", "lost", "left", "gone", "hurt"]: for m: String in data[list].keys(): if not game.device(m):
 		data[list].erase(m)
-		for sort: String in SORTS: game.faults.over("memory" if sort == "mem" else sort, m)
+		for sort: String in SORTS: game.faults.over(_fault(sort), m)
 
 ## Warmth doubles the chance every ten degrees, age adds to it, and a rebuild works the other disks hard.
 func _maybe_break(d: Dictionary, hours: float) -> void:
@@ -258,7 +259,7 @@ func _maybe_break(d: Dictionary, hours: float) -> void:
 
 ## An unused part of the same sort from the shelf, or "".
 func spare(sort: String) -> String:
-	for p: Dictionary in game.bench.data.shelf.values(): if p.sort == sort and state(p) == "ok" and p.wear < 0.05: return p.id
+	for p: Dictionary in game.bench.data.shelf.values(): if p.sort == sort and state(p) == "ok" and not p.get("unsure") and p.wear < 0.05: return p.id
 	return ""
 
 ## Swap one part for a good one: from the shelf, or bought. The old one goes on the shelf, and the cord of a power supply
@@ -275,7 +276,7 @@ func _cannot(d: Dictionary, place: String) -> String:
 	var sort := _belongs(d, place)
 	if not sort: return "There is nothing there."
 	if not SORTS.has(BenchPart.goes(place)): return "Use the workbench for that."
-	if d.on and BenchPart.goes(place) == "mem": return "Switch it off first."
+	if d.on and BenchPart.goes(place) in ["mem", "loop"]: return "Switch it off first."
 	if d.on and not game.rules.hot_swap: return "Switch it off first. You do not know yet how to do this while it runs."
 	return "" if spare(sort) else game.money.cannot(game.bench.sorts[sort].price)
 func _belongs(d: Dictionary, place: String) -> String: return d.parts[place].sort if d.get("parts", {}).has(place) else data.gone.get(d.id, {}).get(place, "")
@@ -352,7 +353,7 @@ func alerts() -> Array:
 			var name := "%s %d of %s" % [SORTS[sort].left(1).to_upper() + SORTS[sort].substr(1), BenchPart.number(w.place), d.name]
 			var at := more.merged({ part = w.place })
 			match w.state:
-				"dead": out.append(AlertsPart.say("%s %s" % [w.place, m], 2, m, name + " failed", "Switch the machine off, then swap it." if sort == "mem" else "Swap it. The machine can stay on.", at))
+				"dead": out.append(AlertsPart.say("%s %s" % [w.place, m], 2, m, name + " failed", "Switch the machine off, then swap it." if sort in ["mem", "loop"] else "Swap it. The machine can stay on.", at))
 				"worn": out.append(AlertsPart.say("%s %s" % [w.place, m], 3, m, name + " is wearing out", "Swap it before it fails.", at))
 				"empty": out.append(AlertsPart.say("%s %s" % [w.place, m], 2, m, name + " is missing", "Fit one before another fails.", at))
 	return out

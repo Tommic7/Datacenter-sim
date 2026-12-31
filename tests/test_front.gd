@@ -1,0 +1,56 @@
+extends Test
+
+func test_a_front_is_kept_and_copied() -> void:
+	var g := new_game()
+	var d := first(g, "compute")
+	ok(g.front.set_front(d.id, "cover", "honey").ok, "a cover")
+	ok(g.front.set_front(d.id, "paint", "#2f62b5").ok, "in blue")
+	ok(not g.front.set_front(d.id, "cover", "lace").ok, "no such cover")
+	ok(not g.front.set_front(d.id, "paint", "blue").ok, "no such colour")
+	var b := g.bench.build_of(g.device(d.id))
+	same(b.front, { cover = "honey", paint = "#2f62b5" }, "in the design")
+	var made := g.bench.design("Bluefront", b)
+	ok(made.ok, made.why)
+	var e: Dictionary = g.device(g.gear.buy(made.kind).device)
+	same(g.front.now(e).cover, "honey", "a copy looks the same")
+	var h := Game.new()
+	same(h.from_text(g.to_text()), "", "opens")
+	same(h.front.now(h.device(e.id)), g.front.now(e), "the same front")
+	g.front.set_front(d.id, "cover", "")
+	ok(not g.front.now(g.device(d.id)).has("cover"), "back as it came")
+	g.undo()
+	same(g.front.now(g.device(d.id)).cover, "honey", "and undone")
+
+func test_own_holes_let_air_through() -> void:
+	var g := new_game()
+	var d := first(g, "compute")
+	g.front.set_front(d.id, "cover", "own")
+	same(g.front.now(g.device(d.id)).holes.length(), 44 * 4, "one unit high")
+	ok(FrontPart.lets_through(g.front.now(g.device(d.id))) == 1.0, "a good start")
+	g.front.set_front(d.id, "holes", "0".repeat(44 * 4))
+	ok(FrontPart.lets_through(g.front.now(g.device(d.id))) < 0.2, "a closed plate chokes it")
+	ok(not g.front.set_front(d.id, "holes", "2".repeat(44 * 4)).ok, "nonsense is refused")
+	for c: String in FrontPart.COVERS: if c != "own": same(FrontPart.lets_through({ cover = c }), 1.0, "no price on " + c)
+
+func test_the_screen_says_true_things() -> void:
+	var g := working()
+	var d := first(g, "compute")
+	g.run_seconds(40)
+	d = g.device(d.id)
+	same(g.front.says(d).text, d.name, "its name at first")
+	g.front.set_front(d.id, "show", "watts")
+	same(g.front.says(g.device(d.id)).text, PowerPart.text(g.power.watts(d)), "power")
+	g.front.set_front(d.id, "show", "heat")
+	ok(g.front.says(g.device(d.id)).text.to_int() > 30, "heat")
+	g.front.set_front(d.id, "show", "address")
+	ok(g.front.says(g.device(d.id)).text.contains("."), "address: %s" % g.front.says(g.device(d.id)).text)
+	g.power.switch_on(d.id, false)
+	ok(g.bench.fit(d.id, "screen1", "screen").ok, "the screen is a part")
+
+func test_forged_fronts_are_dropped() -> void:
+	var g := new_game()
+	var d := first(g, "compute")
+	d.front = { cover = "honey", evil = 5 }
+	var h := Game.new()
+	same(h.from_text(g.to_text()), "", "opens")
+	ok(not h.device(d.id).has("front"), "without it")

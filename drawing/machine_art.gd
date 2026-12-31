@@ -46,6 +46,7 @@ static func button(p: Pen, at: Vector2, on: Color) -> void:
 
 ## The player's name for it, on a strip of label tape.
 static func tape(p: Pen, d: Dictionary, r: Rect2) -> void:
+	if not d.get("name"): return
 	var size := r.size.y * 0.72
 	size *= clampf((r.size.x - 5) / maxf(1, Pen.width(d.name, size, 600)), 0.62, 1.0) # a long name is printed smaller
 	if size / p.px < 6.5: return # too small to read
