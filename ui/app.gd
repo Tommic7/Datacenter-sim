@@ -42,6 +42,8 @@ func _tell(what: String, info: Dictionary) -> void:
 		"too_late": say("%s stays with what they had. The new part was not ready in time." % info.name)
 		"test_over": say("Proved: %s." % game.part("record").tests[info.test].name if info.passed else info.why, "" if info.passed else "Try again", func() -> void: open_sheet("progress"))
 		"hackers_warn", "hackers_in": say(info.text + " " + info.fix, "Show it" if info.targets else "", func() -> void: if info.targets: show_thing(info.targets[0]))
+		"goal": say("You reached your goal: %s." % info.text)
+		"rival_failed": say("%s went out of business. Some of their customers are calling you." % info.name, "Customers", func() -> void: open_sheet("customers"))
 		"outage_over": say("Everything is back online.", "What went wrong?", func() -> void: open_sheet("story"))
 
 ## Open the player's save, or begin a new game.

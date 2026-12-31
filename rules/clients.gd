@@ -132,6 +132,10 @@ static func who(client: String) -> Dictionary:
 	if LIST.has(client): return LIST[client]
 	if _made.has(client): return _made[client]
 	var id := client.split(".")
+	if id[0] == "rival" and id.size() == 3 and RivalsPart.LIST.has(id[1]) and id[2].is_valid_int() and int(id[2]) > 0 and int(id[2]) <= 100000: # they rent space from you
+		_made[client] = { name = RivalsPart.LIST[id[1]].name, sector = "rival", busy = [0.6, [14.0, 6.0, 0.3]], likes = ["spare", "cool"], most = 1.15, wishes = [
+			{ say = "We are full until our new hall is ready. Rent us some servers, and nobody has to know.", cores = int(id[2]), needs = ["own"] }] }
+		return _made[client]
 	if id.size() != 3 or not SECTORS.has(id[0]) or not id[1].is_valid_int() or not id[2].is_valid_int() or int(id[1]) < 0 or int(id[2]) < 1 or int(id[2]) > 100000: return {}
 	var s: Dictionary = SECTORS[id[0]]
 	var n := int(id[1])

@@ -1,9 +1,10 @@
 extends Sheet
 ## What you have proved, what you can learn, and where you can move to.
 
-const PAGES := [["proofs", "Proofs"], ["research", "Research"], ["places", "Places"]]
+const PAGES := [["proofs", "Proofs"], ["research", "Research"], ["skills", "Skills"], ["places", "Places"], ["goals", "Goals"], ["numbers", "Numbers"]]
 const BRANCHES := { machines = "Machines", power = "Power", network = "Network", cooling = "Cooling", automation = "Automation" }
 var page := "proofs"
+var series := "income" # on the page with numbers
 
 func title() -> String: return "Progress"
 func icon() -> String: return "progress"
@@ -99,3 +100,62 @@ func _places(into: VBoxContainer) -> void:
 		b.custom_minimum_size.x = 92
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		into.add_child(Kit.row([Kit.stretch(Kit.column([Kit.label(RoomPart.PLACES[sort].name, 16, 600), Kit.words("%s Rent %s a month." % [o.about, MoneyPart.euro(o.rent * game.rules.rent)])], 0)), b], 14))
+
+func _skills(into: VBoxContainer) -> void:
+	var s: SkillsPart = game.part("skills")
+	into.add_child(Kit.words("You can use %d of these at a time, one for every place you have. Swap them whenever you like." % s.room_for() if s.room_for() > 1 else "You can use one of these now, and one more for every new place. Swap them whenever you like.", false))
+	for k: String in SkillsPart.LIST:
+		var on := s.has(k)
+		var b := Kit.button("Let go" if on else "Use", func() -> void: App.did(s.choose(k, not on)), "" if on else "Tint")
+		b.name = "Skill " + SkillsPart.LIST[k].name
+		b.disabled = not on and s.data.chosen.size() >= s.room_for()
+		b.custom_minimum_size.x = 72
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var name: Control = Kit.row([_tick(), Kit.stretch(Kit.label(SkillsPart.LIST[k].name, 16, 600))], 6) if on else Kit.label(SkillsPart.LIST[k].name, 16, 600)
+		into.add_child(Kit.row([Kit.stretch(Kit.column([name, Kit.words(SkillsPart.LIST[k].about)], 0)), b], 14))
+
+func _goals(into: VBoxContainer) -> void:
+	var g: GoalsPart = game.part("goals")
+	if not g.data.list: into.add_child(Kit.words("Nobody asks for these. Set one if you like having something to aim at."))
+	for x: Dictionary in g.data.list:
+		var kids: Array = [Kit.words(x.text, false)]
+		if x.done >= 0: kids.append(_good("Reached on day %d" % (int(x.done) / 24 + 1)))
+		elif x.sort != "own":
+			var v := g.now(x.sort)
+			kids.append(Kit.words("Not counting yet: you need ten customers online." if v == INF else "Now: %s" % (MoneyPart.euro(v) if GoalsPart.SORTS[x.sort].get("euro", false) else str(int(v)))))
+		var off := Kit.button("", func() -> void: g.remove(x.id), "Bare", "close")
+		off.name = "Drop " + x.text
+		off.tooltip_text = "Take it off the list"
+		var acts: Array = [Kit.stretch(Kit.column(kids, 0))]
+		if x.sort == "own" and x.done < 0: acts.append(Kit.button("Done", func() -> void: g.tick_off(x.id), "Tint"))
+		into.add_child(Kit.row(acts + [off], 8))
+	into.add_child(Kit.label("In your own words", 17, 650))
+	into.add_child(Kit.field("", "Such as: every cable in its own colour", func(t: String) -> void: App.did(g.add("own", 0.0, t))))
+	var ideas := g.ideas()
+	if ideas: into.add_child(Kit.label("Ideas", 17, 650))
+	for i: Dictionary in ideas:
+		var text := GoalsPart.say(i.sort, i.target)
+		var b := Kit.button("Set", func() -> void: App.did(g.add(i.sort, i.target)), "Tint")
+		b.name = "Set " + text
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		into.add_child(Kit.row([Kit.stretch(Kit.words(text, false)), b], 14))
+
+func _good(text: String) -> Label:
+	var l := Kit.label(text, 15, 600)
+	l.add_theme_color_override("font_color", Look.c.good_ink)
+	return l
+
+func _numbers(into: VBoxContainer) -> void:
+	var s: StatsPart = game.part("stats")
+	var all: Array = []
+	for k: String in StatsPart.SERIES: all.append([k, StatsPart.SERIES[k].name])
+	into.add_child(Kit.choice(all, series, func(k: String) -> void: series = k; again()))
+	into.add_child(Kit.label(StatsPart.write(series, s.now(series)), 26, 700))
+	into.add_child(HistoryChart.make(series, s.data.points[series] + [s.now(series)]))
+	var c: CustomersPart = game.part("customers")
+	var facts := [["Customers online", "%d of %d" % [int(s.now("online")), c.live().size()]], ["Time online", "%.2f%%" % (s.uptime() * 100)], ["Longest without trouble", "%d days" % int(s.data.best_calm / 24)],
+		["Jobs finished", str(s.data.jobs)], ["Customers and jobs lost", str(s.data.lost)], ["Earned so far", MoneyPart.euro(game.money.data.earned)], ["Spent on power", MoneyPart.euro(game.money.data.energy)],
+		["Machines", str(game.devices().filter(func(d: Dictionary) -> bool: return not game.gear.is_strip(d) and not game.kind(d).fixed).size())], ["Cables", str(game.cables().size())]]
+	if s.data.rescued: facts.append(["Old machines saved", str(s.data.rescued)])
+	if s.data.recovered: facts.append(["Files brought back", str(s.data.recovered)])
+	into.add_child(Kit.column(facts.map(func(f: Array) -> Control: return Kit.fact(f[0], f[1])), 4))

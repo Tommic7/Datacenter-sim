@@ -39,6 +39,7 @@ func rules() -> Dictionary:
 		deadline = 1.0, ## multiplies the days to build; 0 means no date at all
 		patience = 240.0, ## game hours offline before a customer leaves; 0 means they never do
 		offers_shown = 4,
+		goodwill = 0.0, ## what everybody pays more, as a share of the usual price
 	}
 
 func fresh() -> Dictionary:
@@ -66,6 +67,8 @@ func loaded() -> void:
 		if not d is Dictionary or not d.get("client") is String or not Clients.who(d.client): data.deals.erase(id); continue
 		data.deals[id] = Game.fill(d, _blank_deal())
 	data.offers = data.offers.filter(func(o: Variant) -> bool: return o is Dictionary and o.get("client") is String and o.get("n") is int and o.n >= 0 and Clients.wish(o.client, o.n) and o.get("id") is String and DATES.has(o.get("date")) and PAYS.has(o.get("pay")) and o.get("promise") is Array)
+	for o: Dictionary in data.offers: if not o.get("bid") is Dictionary or (o.bid and not RivalsPart.LIST.has(o.bid.get("rival"))): o.bid = {}
+	for o: Dictionary in data.offers: o.meet = o.get("meet") == true
 	for id in data.homes.keys(): if not data.deals.has(id) or not data.homes[id] is Array: data.homes.erase(id)
 
 static func _blank_deal() -> Dictionary:
@@ -88,7 +91,7 @@ func ready_for(client: String) -> bool: ## would this customer call now?
 ## and so does every job you finished for them.
 func most(client: String) -> float:
 	var known: float = game.part("record").data.proofs.size() * 0.03 + clampf(data.trust.get(client, 0) * 0.04, -0.1, 0.12)
-	return Clients.most(client) + known + (0.08 if data.focus and Clients.who(client).get("sector", "") in Clients.FOCUS[data.focus].sectors else 0.0)
+	return Clients.most(client) + known + game.rules.goodwill + (0.08 if data.focus and Clients.who(client).get("sector", "") in Clients.FOCUS[data.focus].sectors else 0.0)
 
 const PRICE_LEAST := 0.7
 const PRICE_MOST := 2.0
@@ -134,7 +137,30 @@ func refill(not_now := "") -> void:
 		var client: String = waiting.pop_front()
 		data.calls += 1
 		data.turn[client] = data.calls
-		data.offers.append({ id = game.new_id("k"), client = client, n = data.done.get(client, 0), promise = [], date = "normal", pay = "even" })
+		_add_offer(client)
+
+func _add_offer(client: String) -> void:
+	var n: int = data.done.get(client, 0)
+	data.offers.append({ id = game.new_id("k"), client = client, n = n, promise = [], date = "normal", pay = "even", bid = game.part("rivals").bid(client, Clients.wish(client, n).needs, data.calls), meet = false })
+
+## A rival failed, and one of their customers is looking for somebody else.
+func call_in(cores: float) -> void:
+	var client := "%s.%d.%d" % [Clients.SECTORS.keys()[data.met % Clients.SECTORS.size()], data.met, maxi(3, roundi(cores))]
+	data.met += 1
+	if data.offers.size() < 12 and ready_for(client): _add_offer(client)
+	game.touch("offer")
+
+## You bought a rival. Their customers are yours now, and each wants a place here in time. They paid their fee long ago.
+func take_over(cores: float) -> void:
+	for i in 3:
+		var client := "%s.%d.%d" % [["shops", "night", "games"][i], data.met, maxi(3, roundi(cores * 0.2))]
+		data.met += 1
+		var o := { client = client, n = 0, promise = [], date = "easy", pay = "even" }
+		var t := terms(o)
+		var d := _blank_deal().merged({ id = game.new_id("k"), client = client, cores = t.cores, disks = t.disks, needs = [], pays = t.pays, due = game.state.hours + 40 * 24.0, signed = game.state.hours }, true)
+		data.deals[d.id] = d
+	_seen = -1
+	game.touch("deal")
 
 ## Somebody from the wide world, or "" when nobody can pay this price. Large and small ones take turns, and all of
 ## them grow with the number of cores you have online.
@@ -144,6 +170,10 @@ func _new_caller() -> String:
 	for i in 60:
 		var n: int = data.met
 		data.met += 1
+		if n % 9 == 8 and game.part("rivals").around(): # a rival is full, and rents from you
+			for r: String in RivalsPart.LIST: if game.part("rivals").open(r):
+				var them := "rival.%s.%d" % [r, maxi(4, roundi(maxf(40.0, cores) * 0.12))]
+				if not deal_of(them) and ready_for(them): return them
 		var sectors: Array = Clients.FOCUS[data.focus].sectors if data.focus and n % 2 else Clients.SECTORS.keys()
 		var client := "%s.%d.%d" % [sectors[(n / 2 if data.focus else n) % sectors.size()], n, maxi(3, roundi(maxf(40.0, cores) * [0.1, 0.3, 0.16, 0.07, 0.22][n % 5]))]
 		if ready_for(client): return client
@@ -169,11 +199,23 @@ func terms(o: Dictionary) -> Dictionary:
 	var seen := notices(o.client)
 	var look: float = seen.reduce(func(s: float, x: Dictionary) -> float: return s + (0.04 if x.good else -0.04), 0.0)
 	var trust := clampf(data.trust.get(o.client, 0) * 0.05, -0.2, 0.15)
-	var pays := snappedf((w.cores * SIZE.cores + w.disks * SIZE.disks) * share * (1.0 + look + trust) * data.price * DATES[o.date].price * PAYS[o.pay].price, 10.0)
+	var share_asked := asked(o, needs)
+	var pays := snappedf((w.cores * SIZE.cores + w.disks * SIZE.disks) * share * (1.0 + look + trust) * share_asked * DATES[o.date].price * PAYS[o.pay].price, 10.0)
 	var before := deal_of(o.client)
 	var fee: float = snappedf((pays - (before.pays * 0.5 if before else 0.0)) * game.rules.fee_months * PAYS[o.pay].months, 10.0)
 	var days := roundi((8 + 2 * needs.size() + ceili(w.cores / 8.0) + ceili(w.disks / 80.0)) * DATES[o.date].days * game.rules.deadline)
 	return { cores = w.cores, disks = w.disks, needs = needs, pays = pays, fee = fee, now = snappedf(fee * DEPOSIT[mini(open_jobs().size(), DEPOSIT.size() - 1)], 10.0), days = days, notices = seen, trust = trust, say = w.say, grows = not before.is_empty() }
+
+## The price of this offer as a share of the usual one: yours, or the rival's when you meet it.
+func asked(o: Dictionary, needs: Array) -> float: return minf(data.price, game.part("rivals").asks(o.bid, needs)) if o.get("meet", false) else data.price
+## The rival who is cheaper for this job as it stands, or "".
+func beaten_by(o: Dictionary) -> String:
+	var needs: Array = Clients.wish(o.client, o.n).needs + o.promise
+	return o.bid.rival if o.get("bid") and asked(o, needs) > game.part("rivals").asks(o.bid, needs) + 0.001 else ""
+func meet(id: String, on: bool) -> void:
+	if not offer(id): return
+	offer(id).meet = on
+	game.touch("offer")
 
 ## Promises that could be added: proved, and not asked for already.
 func can_promise(o: Dictionary) -> Array:
@@ -219,6 +261,7 @@ func promise(id: String, need: String) -> Dictionary: ## on or off
 func accept(id: String) -> Dictionary:
 	var o := offer(id)
 	if not o: return Game.no("That offer is gone.")
+	if beaten_by(o): return Game.no("%s asks less. Meet their price, or promise something they cannot." % RivalsPart.LIST[beaten_by(o)].name)
 	var t := terms(o)
 	var due: float = game.state.hours + t.days * 24.0 if t.days > 0 else 0.0
 	var job := { n = o.n, cores = t.cores, disks = t.disks, needs = t.needs, pays = t.pays, fee = t.fee, paid = t.now, due = due, signed = game.state.hours }
@@ -231,6 +274,7 @@ func accept(id: String) -> Dictionary:
 		data.deals[d.id] = d
 	data.offers.erase(o)
 	game.money.earn(t.now)
+	game.part("rivals").settled(o.get("bid", {}), t.cores, true)
 	refill()
 	game.touch("deal")
 	game.happened.emit("signed", { deal = d.id, client = o.client, now = t.now })
@@ -241,6 +285,7 @@ func decline(id: String) -> Dictionary:
 	var o := offer(id)
 	if not o: return Game.no("That offer is gone.")
 	data.offers.erase(o)
+	game.part("rivals").settled(o.get("bid", {}), Clients.wish(o.client, o.n).cores, false)
 	refill(o.client)
 	game.touch("offer")
 	return Game.yes()
@@ -562,6 +607,10 @@ func tick(hours: float, _seconds: float) -> void:
 		if not d.live: continue
 		if now().out.has(d.id):
 			if d.down == 0.0: game.happened.emit("customer_off", { customer = d.id, name = Clients.who(d.client).name, machines = servers_of(d.id), why = now().out[d.id] })
+			if game.part("rivals").carries(d.cores): # the partner runs them for now, for half the money
+				d.down = maxf(d.down, hours)
+				income += d.pays * 0.5
+				continue
 			d.down += hours
 			if game.rules.patience > 0 and d.down > game.rules.patience: lost.append([d.id, "down"])
 			continue

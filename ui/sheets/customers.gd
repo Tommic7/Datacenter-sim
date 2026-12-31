@@ -56,6 +56,7 @@ func _list(into: VBoxContainer) -> void:
 			var broken: String = c.kept().out.get(d.id, "") if not why and d.needs else ""
 			_line(into, d.id, Clients.who(d.client).name, "%s a month" % MoneyPart.euro(c.rent(d)), ("Offline. " + why) if why else ("A promise is broken. " + broken) if broken else "", "")
 	into.add_child(Kit.button("What you ask: %d%% of the usual price" % roundi(c.data.price * 100), func() -> void: _to("", true)))
+	if game.part("rivals").around(): into.add_child(Kit.button("Rivals", func() -> void: App.open_sheet("rivals")))
 
 func _line(into: VBoxContainer, id: String, name: String, value: String, bad: String, good: String) -> void:
 	var b := Kit.button("", func() -> void: _to(id))
@@ -109,6 +110,11 @@ func _offer(into: VBoxContainer, o: Dictionary) -> void:
 	var state := Kit.words(why if why else "This fits on what you have.", false)
 	state.add_theme_color_override("font_color", Look.c.warn_ink if why else Look.c.good_ink)
 	into.add_child(state)
+	var rival := c.beaten_by(o)
+	if rival or o.meet:
+		var who: Dictionary = RivalsPart.LIST[o.bid.rival]
+		into.add_child(Kit.words(("%s asks %d%% of the usual price, and you ask %d%%. Meet that, or promise something they cannot." % [who.name, roundi(who.share * 100), roundi(c.data.price * 100)]) if rival else "You meet the price of %s." % who.name, false))
+		into.add_child(Kit.toggle("Meet their price", o.meet, func(on: bool) -> void: c.meet(o.id, on)))
 	for n: Dictionary in t.notices:
 		var l := Kit.words(n.text)
 		into.add_child(Kit.row([Kit.stretch(l), Kit.label("+4%" if n.good else "-4%", 15, 600, not n.good)]))
@@ -116,9 +122,11 @@ func _offer(into: VBoxContainer, o: Dictionary) -> void:
 	box.theme_type_variation = "Field"
 	box.add_child(Kit.column([Kit.fact("Every month", MoneyPart.euro(t.pays)), Kit.fact("Once it runs", MoneyPart.euro(t.fee - t.now)), Kit.fact("When you sign", MoneyPart.euro(t.now)), Kit.fact("Time to build", "%d days" % t.days if t.days else "No date")], 4))
 	into.add_child(box)
+	var sign := Kit.button("Sign", func() -> void:
+		if App.did(c.accept(o.id)): _to(""), "Main")
+	sign.disabled = rival != ""
 	into.add_child(Kit.flow([
-		Kit.button("Sign", func() -> void:
-			if App.did(c.accept(o.id)): _to(""), "Main"),
+		sign,
 		Kit.button("No, thank you", func() -> void: c.decline(o.id); _to(""))]))
 	into.add_child(Kit.label("When it has to run", 16, 600))
 	into.add_child(Kit.choice(CustomersPart.DATES.keys().map(func(k: String) -> Array: return [k, CustomersPart.DATES[k].name]), o.date, func(v: String) -> void: c.set_date(o.id, v)))

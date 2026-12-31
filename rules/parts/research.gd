@@ -64,6 +64,7 @@ func uses(item: String) -> void: _used[item] = true
 func _on(what: String, info: Dictionary) -> void:
 	match what:
 		"moved_in": first("place " + info.sort, "You moved into a new place: %s." % RoomPart.PLACES[info.sort].name.to_lower())
+		"rival_bought": first("bought " + info.rival, "You bought %s." % info.name)
 		"rescued_machine": first("old machine", "You made an old machine work again.")
 		"test_over": if info.first: first("proof " + info.test, "You proved it: %s." % game.part("record").tests[info.test].name.to_lower())
 		"live":

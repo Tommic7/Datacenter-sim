@@ -19,6 +19,10 @@ func rules() -> Dictionary: return {}
 ## Which of them the player may change one by one, in words. See LIST in rules/parts/ownrules.gd.
 func choices() -> Dictionary: return {}
 
+## Rules this part changes while the game runs, on top of everything the mode and the player chose. `now` is what they are.
+## Call game.bend_again() when the answer changes.
+func bends(_now: Dictionary) -> Dictionary: return {}
+
 ## The section as it is in a new game.
 func fresh() -> Dictionary: return {}
 
