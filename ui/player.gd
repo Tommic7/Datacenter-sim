@@ -11,7 +11,8 @@ const DEFAULTS := {
 	shading = true, textures = true, roughness = true,
 	calm = false, ## less movement, steady lights
 	text = 1.0, ## size of the interface
-	sound = 0.7,
+	sound = 0.7, ## 0 is silence, 0.7 as made, 1 louder
+	hear_machines = true, hear_rooms = true, hear_hands = true,
 }
 
 var _all: Dictionary = DEFAULTS.duplicate()

@@ -280,6 +280,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_SPACE:
 			App.game.state.speed = 0.0 if App.game.state.speed > 0 else 1.0
 			_show_speed()
+		KEY_M: Player.change("sound", 0.0 if Player.get_set("sound") else 0.7); App.say("Sound on" if Player.get_set("sound") else "Sound off")
 		KEY_F: App.stage.fit()
 		KEY_R: if App.view == "rack": App.stage.now.turn()
 		KEY_Z: if e.is_command_or_control_pressed(): App.game.undo()
