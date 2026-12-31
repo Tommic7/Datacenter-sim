@@ -483,27 +483,29 @@ func _draw_other(p: Pen, o: Dictionary) -> void:
 	rack_id = was
 	p.rect(&"wall", o.box, Color(Look.c.wall, 0.45), 12)
 
-func _draw_frame(p: Pen) -> void:
-	var h := height()
+func _draw_frame(p: Pen) -> void: frame(p, units(), Look.paint(rack(), Look.c.frame), rack().name, seen)
+
+## An empty rack. The shop shows it too.
+static func frame(p: Pen, n: int, colour: Color, label: String, side: String) -> void:
+	var h := n * U
 	var x0 := -SIDE
 	var w := BODY.size.x
-	var colour := Look.paint(rack(), Look.c.frame)
 	for x: float in [x0 + 59, x0 + w - 59]:
 		p.circle(Vector2(x, h + 65), 13, Look.c.castor)
 		p.circle(Vector2(x, h + 65), 4.5, Look.c.hub)
 	p.rect(&"enamel", Rect2(x0, -56, w, h + 112), colour, 12, 2, 20)
 	p.rect(&"hole", Rect2(x0 + 16, -14, w - 32, h + 28), Look.c.deep, 5, -2)
-	for i in range(0, units(), 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
+	for i in range(0, n, 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
 	for x: float in [-22.0, W + 2]:
 		p.rect(&"steel", Rect2(x, -10, 20, h + 20), Look.c.rail, 2, 0.7)
-		if p.px < 1.6: for i in units() * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
-	if seen == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
+		if p.px < 1.6: for i in n * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
+	if side == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
 	var ink := Look.ink_on(colour)
-	var logo: String = game.looks.data.logo
+	var logo: String = App.game.looks.data.logo
 	if logo: LogoArt.draw(p, logo, Rect2(x0 + 20, -50, 32, 32))
-	p.text(rack().name, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
-	p.text(seen, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
-	for i in range(0, units(), 1 if p.px < 1 else 2): p.text(str(units() - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
+	p.text(label, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
+	p.text(side, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
+	for i in range(0, n, 1 if p.px < 1 else 2): p.text(str(n - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
 
 func _draw_machine(p: Pen, d: Dictionary, at: Vector2, side := "") -> void:
 	var k := game.kind(d)

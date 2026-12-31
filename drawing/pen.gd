@@ -117,7 +117,11 @@ func path(pts: PackedVector2Array, colour: Color, width: float) -> void:
 		to.draw_polyline(pts, colour, width, true)
 		circle(pts[0], width / 2, colour)
 		circle(pts[-1], width / 2, colour)
-func shape(pts: PackedVector2Array, colour: Color) -> void: to.draw_colored_polygon(pts, colour)
+func shape(pts: PackedVector2Array, colour: Color) -> void:
+	to.draw_colored_polygon(pts, colour)
+	var edge := pts.duplicate()
+	edge.append(pts[0])
+	to.draw_polyline(edge, colour, px, true) # without this its edge is jagged
 
 ## Where air goes in: slots, fine lines or round holes, as the look wants them.
 func vents(r: Rect2, pitch := 7.0, colour := Look.c.vent as Color) -> void:
