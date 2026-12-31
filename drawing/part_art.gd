@@ -19,6 +19,7 @@ static func size(s: Dictionary) -> Vector2:
 		"ctl": return Vector2(168, 76)
 		"sec": return Vector2(20, 26)
 		"bay": return BLOCK
+		"cool", "cardcool", "loop", "screen": return InsideArt.size(s)
 	return Vector2(80, 50)
 
 static func sides(s: Dictionary) -> Array:
@@ -70,6 +71,7 @@ static func _paint(p: Pen, s: Dictionary, z: Vector2, side: String, turn: float)
 		"ctl": _ctl(p, s, z)
 		"sec": _sec(p, z)
 		"bay": block(p, s)
+		"cool", "cardcool", "loop", "screen": InsideArt.part(p, s, z, turn)
 		_:
 			p.rect(&"plastic", Rect2(Vector2.ZERO, z), Look.c.dark_face, 3, 1, 6)
 			p.text(s.name, z / 2, 7, Look.ink_on(Look.c.dark_face), 0, 600, z.x - 6)
@@ -332,8 +334,8 @@ static func _fan(p: Pen, z: Vector2, turn: float) -> void:
 		var a := turn + i * TAU / 7
 		var q := PackedVector2Array()
 		for k in 9: q.append(mid + Vector2.from_angle(a + 0.62 * pow(k / 8.0, 1.4)) * lerpf(w * 0.15, w * 0.44, k / 8.0))
-		for k in 5: q.append(mid + Vector2.from_angle(a + 0.62 + k * 0.155) * w * 0.44)
-		for k in 9: q.append(mid + Vector2.from_angle(a + 0.62 + 0.62 - 0.62 * pow(k / 8.0, 0.8)) * lerpf(w * 0.44, w * 0.15, k / 8.0))
+		for k in range(1, 5): q.append(mid + Vector2.from_angle(a + 0.62 + k * 0.155) * w * 0.44)
+		for k in range(1, 9): q.append(mid + Vector2.from_angle(a + 0.62 + 0.62 - 0.62 * pow(k / 8.0, 0.8)) * lerpf(w * 0.44, w * 0.15, k / 8.0))
 		p.shape(q, Look.shade(Look.c.rail, -0.18))
 		p.path(q.slice(0, 9), Look.shade(Look.c.rail, 0.25), 0.7)
 	p.circle(mid, w * 0.17, Look.c.dark_face)

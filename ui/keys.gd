@@ -37,6 +37,10 @@ static func _own() -> void:
 		var d := App.game.device(App.selected)
 		if d and not App.game.gear.is_strip(d): App.did(App.game.power.switch_on(d.id, not d.on)))
 	to.call(KEY_C, "C", "Connect its cables", func() -> void: if App.game.device(App.selected): App.did(App.game.gear.cable_up(App.selected)))
+	to.call(KEY_B, "B", "Open the chosen machine on the workbench", func() -> void: if App.view == "rack" and App.game.kind(App.game.device(App.selected)).get("build"): App.stage.go("bench", { machine = App.selected }))
+	to.call(KEY_L, "L", "Open or close its front cover", func() -> void:
+		var d := App.game.device(App.stage.now.machine if App.view == "bench" else App.selected)
+		if d and FrontArt.has_cover(App.game.front.now(d)): FrontArt.toggle(d.id))
 	to.call(KEY_DELETE, "Delete", "Unplug the chosen cable, or all cables of a machine", _unplug)
 	to.call(KEY_F, "F", "Show everything", func() -> void: App.stage.fit())
 	to.call(KEY_EQUAL, "+", "Closer", func() -> void: App.stage.step_zoom(1.25), { again = true })

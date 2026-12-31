@@ -385,6 +385,38 @@ func put(id: String, machine: String, place: String) -> Dictionary:
 	game.happened.emit("part_in", { device = machine, place = place, part = id })
 	return Game.yes()
 
+## Like put, but whatever is there makes way: it goes where the new part came from when it fits there, and else on the shelf.
+func swap(id: String, machine: String, place: String) -> Dictionary:
+	var d := game.device(machine)
+	var p := get_part(id)
+	var old: Dictionary = d.get("parts", {}).get(place, {}) if d else {}
+	if not p or not old: return put(id, machine, place)
+	var from := home(id)
+	var was := place_of(id)
+	if old.id == id: return Game.yes()
+	var have := build_of(d)
+	have.parts.erase(place)
+	if from and from.id == machine: have.parts.erase(was)
+	var why := misfit(have.case, place, p.sort, have.parts)
+	if not why: why = _in_the_way(d, place)
+	if not why and from: why = _in_the_way(from, was)
+	if not why and (_plugged(p) or _plugged(old)): why = "Unplug its cables first."
+	if why: return Game.no(why)
+	game.mark()
+	var back := false
+	if from:
+		from.parts.erase(was)
+		var rest := build_of(from)
+		back = misfit(rest.case, was, old.sort, rest.parts) == ""
+		if back: from.parts[was] = old
+	else: data.shelf.erase(id)
+	if not back: data.shelf[old.id] = old
+	d.parts[place] = p
+	game.touch("parts")
+	if from: game.happened.emit("part_out", { device = from.id, place = was, part = id })
+	game.happened.emit("part_in", { device = machine, place = place, part = id })
+	return Game.yes({ out = old.id })
+
 func _cables(p: Dictionary) -> Array: return game.cables().filter(func(c: Dictionary) -> bool: return c.a.get_slice(":", 0) == p.id or c.b.get_slice(":", 0) == p.id)
 func _plugged(p: Dictionary) -> bool: return not sorts[p.sort].ports.is_empty() and not _cables(p).is_empty()
 

@@ -19,6 +19,8 @@ const LOOKS := {
 			hole = "#14171d", socket = "#20232b", outlet = "#626877", pin = "#e8e9ec", jack = "#bdbfc6", brass = "#d8b45a", rubber = "#292d36", clear = "#e0e2e6",
 			# circuit boards and what sits on them
 			board = "#1f5b41", trace = "#2f7a59", silk = "#dfe9e2", chip = "#22252c", solder = "#c3c8cf", mirror = "#dfe4ea",
+			# coolers, the paste under them, and what flows through them
+			pipe = "#c88a5c", paste_grey = "#9aa0a8", paste_silver = "#a7afbc", paste_metal = "#eef2f7", water = "#3fa7d6", water_hot = "#e0705a", dust = "#b3aa9a",
 			# what it means. These keep their hue in every look
 			feed_a = "#1b87a0", feed_b = "#d2650f", copper = "#4577c9", carrier = "#e0a928", fibre = "#a8327e", live = "#3ccf8a", warn = "#ff9b2f", off = "#5e6573",
 			shadow = "#121620", outline = "#000000", lamp = "#8ca8f2", ## lamp: the light of the pool
@@ -38,7 +40,7 @@ const LOOKS := {
 			frame = "#343a49", deep = "#10131a", rail = "#545c6e", castor = "#0d0f15", hub = "#545c6e", trolley = "#31549a", deck = "#3a4152",
 			face = "#5b6376", dark_face = "#2f3644", bay = "#232935", metal = "#525a6d", vent = "#0b0d12", strip = "#3a4152", screen = "#0b0d12", screen_ink = "#7ff0c0", tape = "#c9cdd8", tape_ink = "#1b1f2b",
 			latch_compute = "#4f8cf0", latch_storage = "#e8ab38", latch_gpu = "#4bc78b",
-			hole = "#0b0d12", socket = "#141821", outlet = "#4d5567", pin = "#aeb4c2", jack = "#868d9d", clear = "#aeb4c2", board = "#174533", trace = "#246048", silk = "#a9bdb2", chip = "#14171e", solder = "#8f96a4", mirror = "#a4acbb",
+			hole = "#0b0d12", socket = "#141821", outlet = "#4d5567", pin = "#aeb4c2", jack = "#868d9d", clear = "#aeb4c2", board = "#174533", trace = "#246048", silk = "#a9bdb2", chip = "#14171e", solder = "#8f96a4", mirror = "#a4acbb", pipe = "#a8744e", dust = "#8d8678",
 			feed_a = "#2aa3bf", feed_b = "#e87a22", copper = "#5b8ee6", carrier = "#ecb53a", fibre = "#d160a8", live = "#4df0a2", warn = "#ffa63f", off = "#3c4354", shadow = "#000000",
 		},
 		k = { shade = 0.35, shadow = 0.42, grain = 0.15, sheen = 0.2, glow = 1.0, pool = 0.6, hz = 2.2, camera = 9.5 } },
@@ -69,7 +71,7 @@ const LOOKS := {
 			frame = "#24539a", deep = "#193f76", rail = "#2b5ca6", castor = "#193f76", hub = "#9cc4ff", trolley = "#24539a", deck = "#24539a",
 			face = "#2a5ba4", dark_face = "#214d8f", bay = "#1c4580", metal = "#2d60ab", vent = "#bcd4f4", strip = "#214d8f", screen = "#143362", screen_ink = "#ffffff", tape = "#f2f7ff", tape_ink = "#17386a",
 			latch_compute = "#9cc4ff", latch_storage = "#ffd166", latch_gpu = "#8ff0c0",
-			hole = "#12305c", socket = "#173a6d", outlet = "#2d60ab", pin = "#d5e5fb", jack = "#4a7cc4", brass = "#d5e5fb", rubber = "#173a6d", clear = "#9cc4ff", board = "#1c4580", trace = "#4d78b4", silk = "#d5e5fb", chip = "#173a6d", solder = "#9cc4ff", mirror = "#2d60ab",
+			hole = "#12305c", socket = "#173a6d", outlet = "#2d60ab", pin = "#d5e5fb", jack = "#4a7cc4", brass = "#d5e5fb", rubber = "#173a6d", clear = "#9cc4ff", board = "#1c4580", trace = "#4d78b4", silk = "#d5e5fb", chip = "#173a6d", solder = "#9cc4ff", mirror = "#2d60ab", pipe = "#ffa45c", paste_grey = "#9cc4ff", paste_silver = "#d5e5fb", paste_metal = "#ffffff", water = "#5fd9f0", water_hot = "#ff9bd6", dust = "#6f95c9",
 			feed_a = "#5fd9f0", feed_b = "#ffa45c", copper = "#9cc4ff", carrier = "#ffd166", fibre = "#ff9bd6", live = "#8ff0c0", warn = "#ffb25c", off = "#6f95c9", outline = "#d5e5fb",
 		},
 		k = { corner = 0.35, outline = 1.1, shade = 0.0, shadow = 0.0, grain = 0.0, sheen = 0.0, glow = 0.0, vent = "line", cable = 0.7, hz = 3.4, camera = 15.0, bounce = 0.0 } },
@@ -89,7 +91,7 @@ const LOOKS := {
 			ink = "#ffffff", soft = "#d6d6d6", panel = "#000000", sunken = "#262626", accent = "#ffe100", on_accent = "#000000", tint = "#3b3500", warn_ink = "#ffb05c", good_ink = "#5dffa8",
 			frame = "#1c1c1c", deep = "#000000", rail = "#4a4a4a", castor = "#000000", hub = "#ffffff", trolley = "#1c1c1c", deck = "#1c1c1c",
 			face = "#2b2b2b", dark_face = "#141414", bay = "#000000", metal = "#3a3a3a", vent = "#cfcfcf", strip = "#1c1c1c", screen = "#000000", screen_ink = "#ffffff", tape = "#ffffff", tape_ink = "#000000",
-			latch_compute = "#6fb1ff", latch_storage = "#ffe100", latch_gpu = "#5dffa8", hole = "#000000", socket = "#000000", outlet = "#3a3a3a", pin = "#ffffff", jack = "#8a8a8a", brass = "#ffe100", rubber = "#000000", clear = "#ffffff", board = "#101010", trace = "#5a5a5a", silk = "#ffffff", chip = "#000000", solder = "#cfcfcf", mirror = "#2b2b2b",
+			latch_compute = "#6fb1ff", latch_storage = "#ffe100", latch_gpu = "#5dffa8", hole = "#000000", socket = "#000000", outlet = "#3a3a3a", pin = "#ffffff", jack = "#8a8a8a", brass = "#ffe100", rubber = "#000000", clear = "#ffffff", board = "#101010", trace = "#5a5a5a", silk = "#ffffff", chip = "#000000", solder = "#cfcfcf", mirror = "#2b2b2b", pipe = "#ff8c1a", paste_grey = "#a8a8a8", paste_silver = "#dcdcdc", paste_metal = "#ffffff", water = "#3fe0ff", water_hot = "#ff7ad1", dust = "#8a8a8a",
 			feed_a = "#3fe0ff", feed_b = "#ff8c1a", copper = "#6fb1ff", carrier = "#ffe100", fibre = "#ff7ad1", live = "#5dffa8", warn = "#ff8c1a", off = "#808080", outline = "#ffffff",
 		},
 		k = { corner = 0.6, outline = 1.3, shade = 0.0, shadow = 0.0, grain = 0.0, sheen = 0.0, glow = 0.0, vent = "line", cable = 1.0, hz = 3.0, camera = 14.0, bounce = 0.0 } },
@@ -100,7 +102,7 @@ const LOOKS := {
 			frame = "#e8604c", deep = "#4a2f4a", rail = "#f3b13e", castor = "#2b2f55", hub = "#f3b13e", trolley = "#3f9e7c", deck = "#2b2f55",
 			face = "#fff4df", dark_face = "#4f6fc4", bay = "#3c4a85", metal = "#ffd98a", vent = "#2b2f55", strip = "#4f6fc4", screen = "#2b2f55", screen_ink = "#a6f5c9", tape = "#ffffff", tape_ink = "#2b2f55",
 			latch_compute = "#57b6f2", latch_storage = "#ffc23d", latch_gpu = "#5fcf8e",
-			hole = "#23264a", socket = "#2b2f55", outlet = "#8d9be0", pin = "#ffd98a", jack = "#fff4df", rubber = "#2b2f55", clear = "#ffffff", board = "#3f9e7c", trace = "#5fb896", chip = "#2b2f55", solder = "#ffd98a", mirror = "#e6f1f7",
+			hole = "#23264a", socket = "#2b2f55", outlet = "#8d9be0", pin = "#ffd98a", jack = "#fff4df", rubber = "#2b2f55", clear = "#ffffff", board = "#3f9e7c", trace = "#5fb896", chip = "#2b2f55", solder = "#ffd98a", mirror = "#e6f1f7", pipe = "#f07a26", water = "#57b6f2", dust = "#c9b48f",
 			feed_a = "#1f9fb8", feed_b = "#f07a26", copper = "#4c7ff0", carrier = "#ffc23d", fibre = "#d655a6", live = "#4fdc8c", off = "#8d90b5", shadow = "#2b2f55",
 		},
 		k = { corner = 2.6, shade = 0.16, shadow = 0.2, grain = 0.0, sheen = 0.1, glow = 0.25, vent = "dot", cable = 1.45, hz = 2.8, damp = 0.55, camera = 12.0, bounce = 0.35 } },

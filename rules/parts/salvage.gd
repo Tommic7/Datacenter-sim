@@ -77,6 +77,15 @@ func symptom(o: Dictionary) -> String:
 	for s: Dictionary in _try(o.parts, o.caps, o.guard).steps: if s.state == "fail": return s.words
 	return "It starts."
 
+## An offer as if it were a machine already, to draw it. What is wrong with it stays hidden.
+func picture(i: int) -> Dictionary:
+	if i < 0 or i >= data.pile.size(): return {}
+	var o: Dictionary = data.pile[i]
+	var parts := {}
+	for place: String in o.parts: parts[place] = game.bench._part(o.parts[place].sort, "x0").merged({ unsure = true })
+	var m := model(o.name)
+	return { id = "old%d.%d" % [data.piles, i], kind = "old-" + o.case, name = o.name, rack = "", slot = 0, on = false, broken = false, paint = m.paint, light = "", spec = {}, parts = parts, guard = o.guard, front = m.front }
+
 func buy(i: int) -> Dictionary:
 	if i < 0 or i >= data.pile.size() or data.pile[i].get("gone", false): return Game.no("That is already gone.")
 	var why := game.lock_reason("salvage")

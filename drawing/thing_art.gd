@@ -1,11 +1,16 @@
 class_name ThingArt extends RefCounted
 ## Anything you can buy or own, by a short name, so that shops, cards and the close-up view show the same picture:
 ##   "kind/compute"  a machine from the shop     "part/cpu-8"  a part     "rack/24"  an empty rack     "d3"  a machine you own
+##   "old/0"  a machine on the pile of old ones     "kept/d3"  one in the collection
 
 static func _of(look: String) -> String: return look.get_slice("/", 0)
 static func _id(look: String) -> String: return look.get_slice("/", 1)
 
-static func device(look: String) -> Dictionary: return {} if "/" in look else App.game.device(look)
+static func device(look: String) -> Dictionary:
+	match _of(look):
+		"old": return App.game.part("salvage").picture(_id(look).to_int())
+		"kept": return App.game.part("salvage").data.kept.get(_id(look), {})
+	return {} if "/" in look else App.game.device(look)
 static func kind(look: String) -> Dictionary:
 	if device(look): return App.game.kind(device(look))
 	return App.game.catalog.kind(_id(look)) if _of(look) == "kind" and App.game.catalog.has(_id(look)) else {}
