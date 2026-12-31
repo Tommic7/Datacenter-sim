@@ -19,9 +19,11 @@ const LARGEST := 9
 const MM := 3.0 ## one block
 const SOCKET := 350.0 ## watts a socket can carry
 const COOL := 36.0 ## a block hotter than this slows the chip down
-const FEE := 40000 ## for the first batch, whatever the size
+const FEE := 40000.0 ## for the first batch, whatever the size
 
 func order() -> int: return 4
+func rules() -> Dictionary: return { chip_price = 1.0 } ## multiplies the fee for the first batch
+func fee() -> float: return FEE * game.rules.chip_price
 func fresh() -> Dictionary: return { made = {} }
 
 ## Everything there is to know about a design, before it is paid for: also when it cannot be made, see `why`.
@@ -80,10 +82,10 @@ func make(name: String, side: int, cells: String) -> Dictionary:
 	if not why and not name: why = "Give your chip a name first."
 	if not why: why = look_at(side, cells).why
 	if not why and game.bench.sorts.values().any(func(s: Dictionary) -> bool: return s.name.to_lower() == name.to_lower()): why = "There is already a part with that name."
-	if not why: why = game.money.cannot(FEE)
+	if not why: why = game.money.cannot(fee())
 	if why: return Game.no(why)
 	game.mark()
-	game.money.pay(FEE, name)
+	game.money.pay(fee(), name)
 	var id := game.new_id("chip")
 	data.made[id] = { id = id, name = name, side = side, cells = cells, shop = true }
 	game.bench.learn(game.state)

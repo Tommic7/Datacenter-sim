@@ -2,6 +2,7 @@ class_name Icons
 ## Line icons on a 24 by 24 grid. Another file may add its own: Icons.PATHS is only the start, see add().
 
 static var paths := {
+	progress = "M4 20V13h4v7M10 20V8h4v12M16 20V3h4v17",
 	room = "M3 4h18v16H3zM3 14h7M14 20v-6h7", rack = "M5 3h14v18H5zM5 9h14M5 15h14M8 6h3M8 12h3M8 18h3", shop = "M4 8h16l-1.5 12h-13zM8.5 8a3.5 3.5 0 0 1 7 0",
 	settings = "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5", undo = "M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3", close = "M6 6l12 12M18 6 6 18",
 	rules = "M4 6h7M4 12h4M4 18h7M14 6h6v5h-6zM11 18h3M14 15h6v5h-6zM17 11v4", sandbox = "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9", lab = "M5 5h5v5H5zM14 14h5v5h-5zM10 7.500h4a2.500 2.500 0 0 1 2.500 2.500v4", back = "M11 6l-6 6 6 6M5 12h14",

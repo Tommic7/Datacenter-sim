@@ -29,7 +29,7 @@ func fill(into: VBoxContainer, id: String) -> void:
 	var name := Kit.field(v.chip_name, "Name of your chip", func(t: String) -> void: v.chip_name = t.strip_edges())
 	name.text_changed.connect(func(t: String) -> void: v.chip_name = t.strip_edges())
 	into.add_child(name)
-	var make := Kit.button("Make it for %s" % MoneyPart.euro(ChipsPart.FEE) if game.rules.money else "Make it", func() -> void:
+	var make := Kit.button("Make it for %s" % MoneyPart.euro(game.part("chips").fee()) if game.rules.money else "Make it", func() -> void:
 		if App.did(chips.make(v.chip_name, v.side, v.cells), "%s is ready for your machines." % v.chip_name): App.go("bench"), "Main")
 	make.disabled = r.why != ""
 	into.add_child(Kit.flow([make, Kit.button("Back to the workbench", func() -> void: App.go("bench"))]))

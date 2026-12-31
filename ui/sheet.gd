@@ -7,7 +7,8 @@ var game: Game:
 ## Show the panel again after a change that is not in the game, such as an open choice.
 func again() -> void: App.selected_changed.emit()
 
-func title() -> String: return ""
+func title() -> String: return "" ## on its button
+func heading() -> String: return title() ## above the panel
 func icon() -> String: return "more"
 func order() -> int: return 100
 func in_dock() -> bool: return true

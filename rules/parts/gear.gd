@@ -279,13 +279,18 @@ func best_port(ref: String) -> String:
 	return ""
 
 ## Ports this machine still needs a cable in: every power inlet and one way onto the network.
+## With one strip in the rack a second power cord adds nothing, and outlets are scarce there.
 func wants(d: Dictionary) -> Array:
-	var out := game.power.inlets(d).filter(func(i: Dictionary) -> bool: return i.from == "").map(func(i: Dictionary) -> String: return i.ref)
+	var cords := game.power.inlets(d)
+	var out := cords.filter(func(i: Dictionary) -> bool: return i.from == "").map(func(i: Dictionary) -> String: return i.ref)
+	if d.rack and in_rack(d.rack).filter(is_strip).size() == 1: out = out.slice(0, 1) if out.size() == cords.size() else []
 	return out + game.part("patching").wants(d)
 
 ## Hang everything one machine needs. One undo takes it all back.
 func cable_up(id: String) -> Dictionary:
 	var why := "Everything is already connected."
+	if game.network.is_wall(game.device(id)) and wants(game.device(id)).any(func(r: String) -> bool: return port(r).type == "c14" and best_port(r) == ""):
+		return Game.no("No power outlet is free in this rack. Without power the firewall would cut the line.")
 	game.mark("cable up")
 	var n: int = game.part("patching").special(id)
 	for ref: String in wants(game.device(id)):

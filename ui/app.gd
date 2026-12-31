@@ -36,6 +36,16 @@ func _buzz(what: String, _id: String, strength: float) -> void:
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
 		"tripped": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
+		"live":
+			var d: Dictionary = game.part("customers").deal(info.deal)
+			say("%s is online." % Clients.who(info.client).name + (" %s came in." % MoneyPart.euro(d.fee - d.paid) if d.fee > d.paid else ""))
+		"customer_off": say("%s went offline. %s" % [info.name, info.get("why", "")])
+		"customer_left": say("%s left. %s" % [info.name, "It was not ready in time." if info.why == "late" else "They were offline for too long."])
+		"too_late": say("%s stays with what they had. The new part was not ready in time." % info.name)
+		"test_over": say("Proved: %s." % game.part("record").tests[info.test].name if info.passed else info.why, "" if info.passed else "Try again", func() -> void: open_sheet("progress"))
+		"hackers_warn", "hackers_in": say(info.text + " " + info.fix, "Show it" if info.targets else "", func() -> void: if info.targets: show_thing(info.targets[0]))
+		"goal": say("You reached your goal: %s." % info.text)
+		"rival_failed": say("%s went out of business. Some of their customers are calling you." % info.name, "Customers", func() -> void: open_sheet("customers"))
 		"outage_over": say("Everything is back online.", "What went wrong?", func() -> void: open_sheet("story"))
 
 ## Open the player's save, or begin a new game.

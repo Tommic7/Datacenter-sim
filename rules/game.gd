@@ -124,6 +124,7 @@ func _merge_rules() -> void:
 	for p: Part in parts.values(): rules.merge(p.rules(), true)
 	_layer(Modes.LIST.get(state.mode, {}).get("rules", {}))
 	_layer(state.own_rules)
+	for p: Part in parts.values(): _layer(p.bends(rules))
 
 func _layer(changes: Dictionary) -> void:
 	for k in changes: # an unknown name or a wrong sort of value from an old save is left out
@@ -132,6 +133,12 @@ func _layer(changes: Dictionary) -> void:
 		var now: Variant = changes[k]
 		if typeof(was) == TYPE_FLOAT and typeof(now) == TYPE_INT: now = float(now)
 		if typeof(was) == typeof(now) and not (now is float and not is_finite(now)): rules[k] = now
+
+## A part's bends() would answer something else now.
+func bend_again() -> void:
+	_merge_rules()
+	rules_changed.emit()
+	touch("rules")
 
 func set_mode(mode: String) -> void:
 	state.mode = mode

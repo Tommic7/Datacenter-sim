@@ -71,7 +71,7 @@ func test_own_rules() -> void:
 	ok(not o.choose("nothing", true).ok, "no such rule")
 	ok(o.offered().any(func(r: Dictionary) -> bool: return r.rule == "income" and r.mine), "shown as mine")
 	ok(o.choose("income", 1.0).ok, "back")
-	same(g.state.own_rules, {}, "leaves nothing behind")
+	same(g.state.own_rules, PLAIN, "leaves nothing behind")
 	o.choose("money", false)
 	o.reset()
 	same(g.rules.money, true, "all back")

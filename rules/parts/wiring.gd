@@ -23,6 +23,7 @@ const COLOURS := ["paint", "stripe", "plug_a", "plug_b"]
 const OTHER_ROOM := 15.0 ## metres of way between two rooms, a guess until rooms have a place on a map
 
 func order() -> int: return 2
+func rules() -> Dictionary: return { cable_price = 1.0 } ## multiplies what every cable costs
 func fresh() -> Dictionary: return { presets = {}, uses = {} } ## id -> { id, name, type, choice }; "feed A" -> preset id
 
 # ---------- how long ----------
@@ -73,7 +74,7 @@ func sorts_for(a: String, b: String) -> Array: ## every sort that fits these two
 	var type := Catalog.cable_for(p.type, q.type)
 	return SORTS.keys().filter(func(s: String) -> bool: return SORTS[s].type == type and SORTS[s].get("only", p.type) == p.type and SORTS[s].get("only", q.type) == q.type)
 func lengths(sort: String, metres := 0.0) -> Array: return LENGTHS.filter(func(l: float) -> bool: return l >= metres and l <= SORTS[sort].reach)
-func price(sort: String, length: float) -> int: return roundi(SORTS[sort].start + SORTS[sort].per_metre * length)
+func price(sort: String, length: float) -> int: return roundi((SORTS[sort].start + SORTS[sort].per_metre * length) * game.rules.cable_price)
 
 ## What a cable is for: "feed A", "network", "uplink" (fibre) or "manage".
 func use_of(a: String, b: String) -> String:
@@ -151,7 +152,7 @@ func hand_made(a: String, b: String, wires: Array, choice := {}) -> Dictionary:
 	game.money.pay(cost, "Cable from the roll")
 	p.more.spec.wires = wires.duplicate()
 	return Game.yes({ cable = game.gear.join(a, b, p.more).id, speed = speed_of(wires[0], wires[1]) })
-func hand_price(p: Dictionary) -> int: return ceili(PLUG_COST + SORTS[p.more.spec.get("sort", "cat6a")].per_metre / 2.0 * p.length)
+func hand_price(p: Dictionary) -> int: return ceili(PLUG_COST + SORTS[p.more.spec.get("sort", "cat6a")].per_metre / 2.0 * p.length) if game.rules.cable_price > 0 else 0
 
 # ---------- what the player does ----------
 

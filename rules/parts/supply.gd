@@ -3,7 +3,11 @@ class_name SupplyPart extends Part
 ## A place is a room id, "p1". A feed is "p1:A". The air handlers hang on the grid and the generators, never on batteries.
 
 const NAMES := ["No batteries", "Small batteries", "Medium batteries", "Large batteries"]
-const PLACES := { closet = { battery = 0.0, generators = 0, most = 0 }, room = { battery = 0.6, generators = 0, most = 2 } } ## what a new place comes with, and how many generators fit
+## What a new place comes with, and how many generators fit.
+const PLACES := {
+	closet = { battery = 0.0, generators = 0, most = 0 }, garage = { battery = 0.0, generators = 0, most = 1 }, room = { battery = 0.6, generators = 0, most = 2 },
+	factory = { battery = 4.5, generators = 1, most = 6 }, tower = { battery = 4.5, generators = 0, most = 1 },
+}
 
 func order() -> int: return 8
 

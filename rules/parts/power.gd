@@ -134,7 +134,9 @@ func feeds_of(d: Dictionary) -> Array:
 	return out
 func on_both_feeds(d: Dictionary) -> bool: return feeds_of(d).size() > 1
 
-func busy(d: Dictionary) -> float: return 1.0 if game.part("hackers").borrowed(d.id) else game.rules.busy
+func busy(d: Dictionary) -> float: # a server works as hard as its customers do, or harder when somebody else uses it
+	if game.part("hackers").borrowed(d.id): return 1.0
+	return game.part("customers").load_of(d) if game.rules.customers and game.kind(d).gives else game.rules.busy
 func _base(d: Dictionary, k: Dictionary) -> float: return lerpf(k.idle, k.max, busy(d))
 
 func watts(d: Dictionary) -> float:

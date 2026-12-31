@@ -8,7 +8,7 @@ func order() -> int: return 2
 func rules() -> Dictionary:
 	return {
 		money = true, ## false: nothing costs anything
-		start_cash = 24000.0,
+		start_cash = 5000.0,
 		energy_price = 0.28, ## euro for one kWh
 		income = 1.0, ## multiplies what customers pay
 	}

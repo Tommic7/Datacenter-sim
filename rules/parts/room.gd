@@ -7,15 +7,19 @@ const TILE := 0.6
 const RACK_PRICE := { 8: 450, 24: 1350, 42: 2160 } ## rack units -> euro
 const LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ"
 
-## Sorts of place. The rule `place` says which one a new game starts in.
+## Sorts of place. The rule `place` says which one a new game starts in. Its price and rent are in PlacesPart.
+## amps: what one power strip may carry. handlers: how many air handlers, each of `kw` and `air` (none: the usual ones).
 const PLACES := {
 	closet = { name = "Closet", w = 2.4, h = 2.1, feeds = ["A"], amps = 10.0, handlers = 0, units = 8, rack_at = Vector2(0.8, 0.3), vents = [] },
-	room = { name = "Server room", w = 7.2, h = 5.4, feeds = ["A", "B"], amps = 16.0, handlers = 1, units = 24, rack_at = Vector2(3.0, 2.1), vents = ["5,6", "6,6"] },
+	garage = { name = "Garage", w = 4.2, h = 3.9, feeds = ["A"], amps = 16.0, handlers = 1, kw = 6.0, air = 2700.0, units = 24, rack_at = Vector2(1.2, 1.5), vents = ["2,5", "3,5", "4,5"] },
+	room = { name = "Office basement", w = 7.2, h = 5.4, feeds = ["A", "B"], amps = 16.0, handlers = 1, units = 24, rack_at = Vector2(3.0, 2.1), vents = ["5,6", "6,6"] },
+	factory = { name = "Old factory", w = 15.0, h = 10.2, feeds = ["A", "B"], amps = 32.0, handlers = 3, units = 42, rack_at = Vector2(3.0, 2.1), vents = ["5,6", "6,6", "7,6", "8,6"] },
+	tower = { name = "Skyscraper floor", w = 10.8, h = 9.0, feeds = ["A", "B"], amps = 32.0, handlers = 3, units = 42, rack_at = Vector2(3.0, 2.1), vents = ["5,6", "6,6", "7,6", "8,6"] },
 }
 
 func order() -> int: return 0
 
-func rules() -> Dictionary: return { place = "room" }
+func rules() -> Dictionary: return { place = "closet" }
 
 func fresh() -> Dictionary: return { rooms = {} } ## id -> a room, see add_room
 
@@ -27,7 +31,7 @@ func seed_game() -> void:
 func loaded() -> void:
 	for id in data.rooms.keys():
 		if not id is String or not data.rooms[id] is Dictionary: data.rooms.erase(id); continue
-		var r := Game.fill(data.rooms[id], _blank(id, "room"))
+		var r := Game.fill(data.rooms[id], _blank(id, data.rooms[id].sort if PLACES.has(data.rooms[id].get("sort")) else "room"))
 		data.rooms[id] = r
 		r.w = clampf(r.w, 1.8, 60.0)
 		r.h = clampf(r.h, 1.8, 60.0)
@@ -53,7 +57,7 @@ func add_room(sort: String) -> Dictionary:
 	var r := _blank(game.new_id("p"), sort)
 	data.rooms[r.id] = r
 	for v: String in PLACES[sort].vents: r.vents[v] = true
-	for i: int in PLACES[sort].handlers: add_cooler(Vector2(0.15 + i * 1.8, 0.15), r.id)
+	for i: int in PLACES[sort].handlers: add_cooler(Vector2(0.15 + i * 1.8, 0.15), r.id).merge({ kw = PLACES[sort].kw, air = PLACES[sort].air } if PLACES[sort].has("kw") else {})
 	game.touch("room")
 	return r
 

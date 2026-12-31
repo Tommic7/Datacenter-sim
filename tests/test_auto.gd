@@ -235,6 +235,8 @@ func test_the_lock_and_unfinished_rules() -> void:
 	same(a.add({ when = { k = "heat", t = rack() }, act = { k = "off", t = [] } }).why, "Pick at least one machine.", "no machine")
 	same(a.add({}).ok, false, "empty")
 	g.parts[&"lock"] = LockForTest.new()
+	g.part("research").data.known["rules"] = 0.0
+	g.set_rule("locks", true)
 	same(a.add({ when = { k = "heat", t = rack() }, act = { k = "pause" } }).why, "Learn it first.", "locked")
 	g.set_rule("locks", false)
 	ok(a.add({ when = { k = "heat", t = rack() }, act = { k = "pause" } }).ok, "open in the sandbox")

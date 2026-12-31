@@ -92,6 +92,18 @@ The same small steps run it all, so what happens follows from how the place is b
 - **Trouble by name**: `faults.list()` has every sort and `targets(name)` what it can happen to: `grid feed breaker ups battery generator cooler-fan cooler-compressor filter heatwave disk fan psu memory`. `start(name, target, strength)` takes a strength from 0 to 1. When the player repairs it, `fault_over` is told by itself.
 - **Warnings**: `game.alerts.list()`, worst first, and `about(id)`. A part adds its own in `alerts()`.
 
+### Customers, proofs, research and places
+- **Who and what they want:** `rules/clients.gd`, only facts. `customers.gd` does the work, `record.gd` holds the live tests, `research.gd` the tree, `places.gd` the bigger places.
+- `game.part("customers")`: `terms(offer)` is everything the deal sheet shows, `offer_fits(offer)` and `why_not(job)` say in a sentence what is missing, `now()` says who runs on which server and who does not, `day_of(server)` gives its busy hours, `lost_without(server)` who would go offline without it.
+- `game.part("record")`: `tests`, `cannot(test)`, `start(test)`, `data.last`. Another part adds a test with `add()`.
+- `game.part("research")`: `shown(branch)`, `cannot(item)`, `learn(item)`. An item shows once a machine has it as its `lock`, or a part calls `uses(id)`. `first(key, about)` gives a pick for something done for the first time.
+- Events: `signed live customer_off customer_on customer_left too_late test_started test_over pick learned moved_in`.
+- **Customers never run out.** After the fifteen in `Clients.LIST`, callers are made from their id alone (`"sector.number.cores"`, see `Clients.who`), so a save holds nothing about them. Always use `Clients.who(id)`, never `Clients.LIST[id]`. They grow with the cores you have online.
+- **The player's own price:** `set_price(share)` holds for new deals. Whoever cannot pay it does not call; `most(client)` is their limit, and each proof raises it. `can_pay(share)` is for the line beside the price. `set_focus(focus)` says what the company wants to be known for (`Clients.FOCUS`).
+- **Places** are facts in `RoomPart.PLACES` (size, feeds, air) and `PlacesPart.OFFER` (price, rent). A customer can ask for one with `after = ["place:tower"]`.
+- Screens: `ui/sheets/customers.gd`, `ui/sheets/progress.gd` (proofs, research, places), `ui/cards/customers.gd` on a server. `DayChart.make(under, mine, cores)` draws a day. `plays/customers.gd` plays them.
+- **Is it still interesting?** `tools/pace.sh 45` lets an automatic player play three ways. Signing everybody (`yes`) must earn clearly less than choosing (`pick`).
+
 ### The player's rules
 `rules/parts/auto.gd` runs rules such as "when the air in Rack 1 passes 27°C, switch off every machine nobody uses". Any part can add something to watch or to do, in its `begin()`. One entry is enough: the rule gets its sentence, its place in the list, its undo and its saving from it.
 ```gdscript

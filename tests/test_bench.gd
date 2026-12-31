@@ -148,7 +148,7 @@ func test_worn_machines_sell_for_less() -> void:
 	same(g.bench.machine_worth(d), 1600 - 124 - 72, "less when worn or broken")
 
 func test_locks() -> void:
-	var g := new_game()
+	var g := new_game({ locks = true })
 	var p := LockAll.new()
 	p.game = g
 	g.parts["zz"] = p

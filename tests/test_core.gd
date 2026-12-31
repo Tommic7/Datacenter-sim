@@ -8,7 +8,7 @@ func test_new_game_has_the_first_things() -> void:
 
 func test_modes_and_own_rules_stack() -> void:
 	var g := Game.new().start("easy", true, { energy_price = 1, nonsense = 5, locks = "yes" })
-	same(g.rules.start_cash, 60000.0, "the mode's number")
+	same(g.rules.start_cash, 10000.0, "the mode's number")
 	same(g.rules.energy_price, 1.0, "the player's number, made a fraction")
 	same(g.rules.locks, true, "a wrong sort of value is ignored")
 	ok(not g.rules.has("nonsense"), "unknown rules are ignored")

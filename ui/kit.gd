@@ -70,7 +70,7 @@ static func _button(t: Theme, type: String, back: Color, ink: Color, ring: Style
 static func button(text: String, run: Callable, style := "", icon := "") -> Button:
 	var b := Button.new()
 	b.text = text
-	b.name = (text if text else icon).validate_node_name()
+	if text or icon: b.name = (text if text else icon).validate_node_name()
 	if style: b.theme_type_variation = style
 	if icon:
 		b.icon = Icons.picture(icon)
