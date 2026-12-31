@@ -122,6 +122,47 @@ func hang(id: String, room := "", at := Vector2.INF) -> void:
 	d.on = true
 	d.erase("at")
 	game.touch("floor")
+## What an access point needs next, one step at a time: { step, text, button }. step "" when it works.
+func next_step(id: String) -> Dictionary:
+	var net := game.network
+	var d := game.device(id)
+	if not is_ap(d): return { step = "", text = "", button = "" }
+	var on: Dictionary = game.gear.owner(game.gear.far_end(net.ports(d)[0]))
+	var box := func(x: Dictionary) -> bool: return game.kind(x).get("feeds", 0.0) > 0.0
+	var all := game.devices().filter(box)
+	var s: Dictionary = on if on and box.call(on) else all.reduce(func(a: Dictionary, x: Dictionary) -> Dictionary: return x if not a or (x.rack and not a.rack) else a, {})
+	var say := func(step: String, text: String, button: String) -> Dictionary: return { step = step, text = text, button = button, with = s.get("id", "") }
+	if not s:
+		var k := game.catalog.kind("poe")
+		var why := game.lock_reason(k.lock) if k.lock else ""
+		return say.call("buy", "An access point gets its power through its network cable, from a PoE switch. You have none yet.%s" % ("" if not why else " " + why), "" if why else "Buy a PoE switch%s" % (" for " + MoneyPart.euro(k.price) if game.rules.money else ""))
+	if not s.rack: return say.call("mount", "%s is still on the trolley." % s.name, "Put it in the rack")
+	if on and on.id != s.id: return say.call("move", "%s gives no power through its ports." % on.name, "Move the cable to %s" % s.name)
+	if game.gear.wants(s): return say.call("wire", "%s joins the access point to your other switches and servers. It needs its own cables first." % s.name, "Connect %s" % s.name)
+	if not s.on: return say.call("on", "%s is switched off." % s.name, "Switch it on")
+	if not on: return say.call("plug", "Now the access point itself goes on %s." % s.name, "Run the cable")
+	if not net.online(d): return say.call("", net.needs(d) + "." if net.needs(d) else "", "")
+	return say.call("", "Everybody on this Wi-Fi can reach your servers.", "")
+## Do that step.
+func do_step(id: String) -> Dictionary:
+	var n := next_step(id)
+	match n.step:
+		"buy": return game.gear.buy("poe")
+		"mount":
+			for r: Dictionary in game.racks():
+				var out := game.gear.mount(n.with, r.id)
+				if out.ok or r == game.racks()[-1]: return out
+		"move":
+			game.mark("move cable")
+			game.gear.unplug(game.gear.cable_at(game.network.ports(game.device(id))[0]).id)
+			var out := game.gear.cable_up(id)
+			game.end_group()
+			return out
+		"wire": return game.gear.cable_up(n.with)
+		"on": return game.power.switch_on(n.with, true)
+		"plug": return game.gear.cable_up(id)
+	return Game.no("There is nothing left to do.")
+
 ## Move an access point, or somebody with a phone.
 func move(id: String, x: float, y: float) -> void:
 	var it: Dictionary = data.clients.get(id, game.device(id).get("floor", {}))

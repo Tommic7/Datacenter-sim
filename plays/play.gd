@@ -37,6 +37,11 @@ func _press(at: Vector2, down: bool) -> void:
 		t.pressed = down
 		_send(t)
 	else:
+		if down: # the mouse goes there first, as a real one does
+			var there := InputEventMouseMotion.new()
+			there.position = at
+			there.global_position = at
+			_send(there)
 		var m := InputEventMouseButton.new()
 		m.position = at
 		m.global_position = at
@@ -77,6 +82,9 @@ func find_button(text: String) -> Button:
 	return null
 func press(text: String) -> void:
 	await wait(0.05) # let a card that just changed be filled
+	if text == "settings" and not find_button(text): text = "Dock Settings"
+	if text.begins_with("Dock ") and not find_button(text) and find_button("Dock More"): # a phone's dock holds five buttons
+		await press("Dock More")
 	var b := find_button(text)
 	ok(b, "there is a button '%s'" % text)
 	if b == null: return
@@ -84,7 +92,15 @@ func press(text: String) -> void:
 	var scroll := b.get_parent()
 	while scroll and not scroll is ScrollContainer: scroll = scroll.get_parent()
 	if scroll:
-		scroll.ensure_control_visible(b)
-		await tree.process_frame
+		for i in 12: # the panel may be filled again meanwhile, and long text settles over a few frames
+			scroll.ensure_control_visible(b)
+			await tree.process_frame
+			b = find_button(text)
+			if b == null: break
+			if i > 1 and tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)): break
+			scroll = b.get_parent()
+			while scroll and not scroll is ScrollContainer: scroll = scroll.get_parent()
+			if not scroll: break
+		if b == null: wrong.append("'%s' stays there" % text); return
 	ok(tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)), "'%s' is on the screen" % text)
 	await tap(b.get_global_rect().get_center() * tree.root.content_scale_factor)

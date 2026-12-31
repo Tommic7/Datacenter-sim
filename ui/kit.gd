@@ -127,6 +127,43 @@ static func toggle(text: String, on: bool, run: Callable) -> Button:
 static func choice(options: Array, now: Variant, run: Callable) -> HFlowContainer:
 	return flow(options.map(func(o: Array) -> Button: return button(o[1], func() -> void: run.call(o[0]), "Main" if o[0] == now else "")), 6)
 
+## A long choice, written out: left, and on more lines when it must.
+static func pick(text: String, run: Callable, style := "") -> Button:
+	var b := button(text, run, style)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
+
+## A number with a button on either side. run(-1) or run(1).
+static func stepper(what: String, value: String, run: Callable) -> HBoxContainer:
+	var less := button("−", run.bind(-1))
+	var more := button("+", run.bind(1))
+	less.name = ("Less " + what).validate_node_name()
+	more.name = ("More " + what).validate_node_name()
+	var v := label(value, 16, 600)
+	v.custom_minimum_size.x = 62
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return row([stretch(label(what, 16, 450, true)), less, v, more], 4)
+
+## A slider. show(value) writes the number beside its name while it moves, run(value) comes once, when it is let go.
+static func slider(what: String, value: float, least: float, most: float, step: float, show: Callable, run: Callable) -> VBoxContainer:
+	var s := HSlider.new()
+	s.name = what.validate_node_name()
+	s.min_value = least
+	s.max_value = most
+	s.step = step
+	s.value = value
+	s.custom_minimum_size.y = 36
+	var head := fact(what, show.call(value))
+	var held := [false]
+	s.drag_started.connect(func() -> void: held[0] = true)
+	s.drag_ended.connect(func(_c: bool) -> void: held[0] = false; run.call(s.value))
+	s.value_changed.connect(func(v: float) -> void:
+		(head.get_child(1) as Label).text = show.call(v)
+		if not held[0]: run.call(v))
+	return column([head, s], 0)
+
 ## Asks for a line of text on the spot.
 static func field(value: String, hint: String, done: Callable) -> LineEdit:
 	var e := LineEdit.new()

@@ -27,8 +27,8 @@ static func pressed(e: InputEvent) -> bool:
 static func _own() -> void:
 	var to := func(code: Key, name: String, text: String, run: Callable, more := {}) -> void: list.append({ code = code, name = name, text = text, run = run, ctrl = false }.merged(more, true))
 	to.call(KEY_SPACE, "Space", "Stop or start time", func() -> void: speed(0.0 if App.game.state.speed > 0 else 1.0))
-	to.call(KEY_PERIOD, ".", "Faster", func() -> void: speed({ 0.0: 1.0, 1.0: 3.0 }.get(App.game.state.speed, 8.0)))
-	to.call(KEY_COMMA, ",", "Slower", func() -> void: speed({ 8.0: 3.0, 3.0: 1.0 }.get(App.game.state.speed, 0.0)))
+	to.call(KEY_PERIOD, ".", "Faster", func() -> void: speed(_other_speed(1)))
+	to.call(KEY_COMMA, ",", "Slower", func() -> void: speed(_other_speed(-1)))
 	to.call(KEY_Z, "Ctrl Z", "Undo", func() -> void: App.game.undo(), { ctrl = true, again = true })
 	to.call(KEY_ESCAPE, "Esc", "Close what is open", func() -> void: App.close_sheet(); App.select(""))
 	to.call(KEY_R, "R", "Front or rear of the rack", func() -> void: if App.view == "rack": App.stage.now.turn())
@@ -52,6 +52,10 @@ static func _own() -> void:
 static func speed(s: float) -> void:
 	App.game.state.speed = s
 	App.shell._show_speed()
+
+static func _other_speed(way: int) -> float:
+	var all: Array = SandboxPart.SPEEDS if App.game.state.mode == "sandbox" else [0.0, 1.0, 3.0, 8.0]
+	return all[clampi(all.find(float(App.game.state.speed)) + way, 0, all.size() - 1)]
 
 static func _next_rack() -> void:
 	var racks := App.game.racks()
