@@ -33,7 +33,7 @@ const LIST := {
 	dentist = { name = "Dentist's booking system", busy = [0.1, [10.0, 3.0, 0.8], [15.0, 2.5, 0.6]], likes = ["tidy", "spare"], wishes = [
 		{ say = "Bookings and X-rays, that is all.", cores = 4, disks = 20 },
 		{ say = "X-rays are medical records. I may not keep them on a shared server.", cores = 6, disks = 40, needs = ["own"] },
-		{ say = "The law makes me keep records for years. One broken server cannot be the end of them.", cores = 8, disks = 60, needs = ["own", "copies"], after = ["files"] },
+		{ say = "The law makes me keep records for years. One broken server cannot be the end of them.", cores = 8, disks = 60, needs = ["own", "copies", "checked"], after = ["files", "guard"] },
 	] },
 	studio = { name = "Small game studio", busy = [0.1, [20.0, 3.0, 0.4]], likes = ["paths", "cool"], wishes = [
 		{ say = "Two people play our game today. On launch day we hope for more.", cores = 12, disks = 20 },
@@ -52,13 +52,13 @@ const LIST := {
 	] },
 	tickets = { name = "Ticket seller", busy = [0.12, [10.0, 0.9, 0.88], [20.0, 2.5, 0.35]], likes = ["spare", "paths"], wishes = [
 		{ say = "At ten sharp, everyone wants the same seats. By eleven it is quiet.", cores = 18, after = ["server"] },
-		{ say = "One switch died in the middle of a sale at our old host.", cores = 26, needs = ["switches", "spare"], after = ["server", "switch"] },
-		{ say = "Forty thousand people buy from us now.", cores = 36, needs = ["feeds", "switches", "spare"], after = ["feed", "server", "switch"] },
+		{ say = "One switch died in the middle of a sale at our old host.", cores = 26, needs = ["switches", "spare", "checked"], after = ["server", "switch", "guard"] },
+		{ say = "Forty thousand people buy from us now.", cores = 36, needs = ["feeds", "switches", "spare", "checked"], after = ["feed", "server", "switch", "guard"] },
 	] },
 	hospital = { name = "Regional hospital", busy = [0.6, [11.0, 4.0, 0.35]], likes = ["paths", "labels"], wishes = [
 		{ say = "First the staff rota. If that stays up, we will talk about more.", cores = 8, disks = 20, needs = ["feeds"], after = ["feed"] },
 		{ say = "You kept your word. Now patient files, always in two places.", cores = 14, disks = 80, needs = ["feeds", "own", "copies"], after = ["feed", "files"] },
-		{ say = "Doctors read scans here at night. No single fault may stop that.", cores = 26, disks = 120, needs = ["feeds", "copies", "switches", "spare"], after = ["feed", "files", "switch", "server"] },
+		{ say = "Doctors read scans here at night. No single fault may stop that.", cores = 26, disks = 120, needs = ["feeds", "copies", "switches", "spare", "checked"], after = ["feed", "files", "switch", "server", "guard"] },
 	] },
 	film = { name = "Film editor", busy = [0.12, [0.0, 5.0, 0.85]], likes = ["cool", "tidy"], wishes = [
 		{ say = "Raw footage is enormous. I work after midnight.", cores = 4, disks = 120, after = ["restart"] },
@@ -73,9 +73,45 @@ const LIST := {
 		{ say = "In March everybody's taxes are due at once.", cores = 14, disks = 40, needs = ["spare"], after = ["server"] },
 	] },
 	bank = { name = "Savings bank", busy = [0.3, [12.0, 4.0, 0.6]], likes = ["paths", "spare"], wishes = [
-		{ say = "We start with the website, on servers of its own.", cores = 10, needs = ["own", "feeds"], after = ["feed", "server"] },
-		{ say = "Now the accounts themselves. Nothing may stop them.", cores = 24, disks = 60, needs = ["own", "feeds", "switches", "copies", "spare"], after = ["feed", "server", "switch", "files"] },
+		{ say = "We start with the website, on servers of its own.", cores = 10, needs = ["own", "feeds", "checked"], after = ["feed", "server", "guard"] },
+		{ say = "Now the accounts themselves. Nothing may stop them.", cores = 24, disks = 60, needs = ["own", "feeds", "switches", "copies", "spare", "checked"], after = ["feed", "server", "switch", "files", "guard"] },
 	] },
+}
+
+## The most each of them pays, as a share of the usual price. The others pay 1.1. It rises with everything you prove.
+const MOST := { bakery = 1.0, school = 1.0, bus = 1.05, library = 1.0, podcast = 1.0, studio = 1.2, tickets = 1.3, hospital = 1.25, bank = 1.45, film = 1.2, lab = 1.05 }
+
+## Everybody else in the world, once the first fifteen know you. A customer is made from its id alone,
+## "sector.number.cores", so nothing about them has to be saved.
+## cores, disks: how much of each for one "size". needs: what they ask for, one more at each step. most: see MOST.
+const SECTORS := {
+	games = { trades = ["Games", "Arcade", "Quest servers"], busy = [0.12, [20.5, 2.6, 0.85]], cores = 1.0, disks = 1.0, needs = ["spare", "near", "switches"], most = 1.2, likes = ["paths", "cool"],
+		say = ["Everybody plays after dinner.", "Players leave when we are offline for one evening.", "Our players are all over the country now."] },
+	video = { trades = ["Video", "Live TV", "Films"], busy = [0.2, [21.0, 3.0, 0.75], [13.0, 1.5, 0.25]], cores = 0.6, disks = 8.0, needs = ["copies", "near", "feeds"], most = 1.1, likes = ["cool", "spare"],
+		say = ["A film is large, and people watch in the evening.", "We are adding a second channel.", "The final is ours to show this year."] },
+	science = { trades = ["Institute", "Observatory", "Climate model"], busy = [0.85], cores = 1.6, disks = 2.0, needs = ["cool", "copies", "feeds"], most = 1.0, likes = ["cool", "spare"],
+		say = ["Our sums run day and night, for weeks.", "Twice the detail takes much more than twice the sums.", "Six universities work on it together now."] },
+	shops = { trades = ["Shoes", "Books", "Garden centre", "Music shop"], busy = [0.15, [13.0, 3.5, 0.55], [20.0, 1.8, 0.35]], cores = 0.8, disks = 0.6, needs = ["checked", "spare", "feeds"], most = 1.1, likes = ["spare", "tidy"],
+		say = ["People buy at lunch, and again on the sofa.", "We take card payments ourselves now.", "The sales start in a few weeks, and last year we went down."] },
+	offices = { trades = ["Lawyers", "Insurance", "Architects", "Town hall"], busy = [0.06, [9.8, 1.8, 0.75], [14.5, 2.0, 0.75]], cores = 0.8, disks = 2.5, needs = ["own", "checked", "copies"], most = 1.25, likes = ["labels", "tidy"],
+		say = ["The whole office works on it, from nine to five.", "Our files are nobody else's business.", "We merged with the office across the street."] },
+	care = { trades = ["Clinic", "Ambulance service", "Pharmacy"], busy = [0.45, [11.0, 4.0, 0.4]], cores = 0.8, disks = 2.0, needs = ["feeds", "copies", "checked"], most = 1.3, likes = ["paths", "labels"],
+		say = ["Somebody always needs us, also at night.", "We keep every record for thirty years.", "Three more towns share our system now."] },
+	night = { trades = ["Backups", "Print works", "Newspaper"], busy = [0.05, [2.5, 2.6, 0.9]], cores = 1.4, disks = 3.0, needs = ["copies", "spare", "checked"], most = 0.95, likes = ["cool", "labels"],
+		say = ["All our work happens while the town sleeps.", "The night is getting too short for it.", "We do it for the whole region now."] },
+	hobby = { trades = ["Chess club", "Radio amateurs", "Model railway", "Football fans"], busy = [0.1, [19.0, 3.0, 0.5]], cores = 0.4, disks = 1.0, needs = [], most = 0.8, likes = ["tidy", "labels"],
+		say = ["We pay it from the club's coffee money.", "We have three hundred members now.", "The national club moves in with us."] },
+}
+const TOWNS := ["Amberg", "Brightwater", "Coldwell", "Dunmoor", "Eastferry", "Fairbridge", "Greenhaven", "Highfield", "Ironbridge", "Juniper", "Kingsport", "Lowmarsh", "Millbrook", "Northgate", "Oakhurst", "Pinewood", "Quarry Hill", "Ravensby", "Saltmere", "Thornton", "Upperton", "Valewood", "Westcliff", "Yarrow"]
+
+## What the company wants to be known for. It can change at any time. Half of the new callers come from these sectors,
+## and they pay a little more.
+const FOCUS := {
+	games = { name = "Games and streaming", about = "Busy in the evening. Quick answers matter.", sectors = ["games", "video"] },
+	science = { name = "Science", about = "Heavy work, day and night. Heat is your problem.", sectors = ["science"] },
+	secure = { name = "Safe and private", about = "Firewalls, copies and servers of their own.", sectors = ["offices", "care"] },
+	trade = { name = "Shops and night work", about = "One fills the day, the other fills the night.", sectors = ["shops", "night"] },
+	hobby = { name = "Clubs and hobbies", about = "Little money, and hardly any demands.", sectors = ["hobby"] },
 }
 
 ## What a customer can ask for besides cores and disks. more: how much of the price it adds.
@@ -87,10 +123,35 @@ const NEEDS := {
 	switches = { name = "Two switches", about = "Their servers keep their network when one switch dies.", more = 0.25, proof = "switch" },
 	own = { name = "Servers of their own", about = "No other customer runs on the same servers.", more = 0.6, proof = "" },
 	cool = { name = "Always cool", about = "Their servers never breathe air above 27 degrees.", more = 0.2, proof = "" },
+	checked = { name = "Nobody gets in", about = "Every line from the street goes through a firewall before it reaches their servers.", more = 0.3, proof = "guard" },
+	near = { name = "Quick answers", about = "Their servers stand in the middle of the city, close to everybody.", more = 0.5, proof = "place:tower" },
 }
 
+## Everything about a customer: name, busy, likes, wishes, most. {} when there is no such customer.
+static func who(client: String) -> Dictionary:
+	if LIST.has(client): return LIST[client]
+	if _made.has(client): return _made[client]
+	var id := client.split(".")
+	if id.size() != 3 or not SECTORS.has(id[0]) or not id[1].is_valid_int() or not id[2].is_valid_int() or int(id[1]) < 0 or int(id[2]) < 1 or int(id[2]) > 100000: return {}
+	var s: Dictionary = SECTORS[id[0]]
+	var n := int(id[1])
+	var size := int(id[2])
+	var luck := hash(id[0] + id[1]) # the same every time
+	var wishes := []
+	for step in 3:
+		var grown: float = size * [1.0, 1.6, 2.6][step]
+		var needs: Array = s.needs.slice(0, step + luck % 2)
+		wishes.append({ say = s.say[step], cores = maxi(2, roundi(grown * s.cores / 2.0) * 2), disks = roundi(grown * s.disks / 10.0) * 10, needs = needs,
+			after = needs.map(func(x: String) -> String: return NEEDS[x].proof).filter(func(p: String) -> bool: return p != "") })
+	_made[client] = { name = "%s %s" % [TOWNS[luck % TOWNS.size()], s.trades[luck / 100 % s.trades.size()]], sector = id[0], busy = s.busy, likes = s.likes, wishes = wishes, most = s.most + (luck % 5) * 0.04 }
+	return _made[client]
+static var _made := {}
+
+## The most this customer pays before you have proved anything, as a share of the usual price.
+static func most(client: String) -> float: return who(client).get("most", MOST.get(client, 1.1))
+
 static func wish(client: String, n: int) -> Dictionary:
-	var all: Array = LIST[client].wishes
+	var all: Array = who(client).get("wishes", [])
 	if n >= all.size(): return {}
 	return { say = "", cores = 0, disks = 0, needs = [], after = [] }.merged(all[n], true)
 
@@ -98,7 +159,7 @@ static func wish(client: String, n: int) -> Dictionary:
 static func day(client: String) -> PackedFloat32Array:
 	if _days.has(client): return _days[client]
 	var out := PackedFloat32Array()
-	var busy: Array = LIST[client].busy
+	var busy: Array = who(client).busy
 	for i in 48:
 		var v: float = busy[0]
 		for peak: Array in busy.slice(1):

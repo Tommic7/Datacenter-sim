@@ -35,7 +35,8 @@ const TREE := {
 		["kind:cooler-2", "Second air handler", "Cooling that survives a dead fan."],
 		["kind:aisle", "Aisle doors", "Keeps hot and cold air apart."],
 		["kind:freecool", "Outside air", "Free cooling on cold days."],
-		["kind:water", "Water cooling", "For the hottest racks."],
+		["part:cool-water", "Water cooling", "For the hottest servers."],
+		["part:paste-metal", "Liquid metal paste", "Takes heat out of a chip faster than anything else."],
 	],
 	automation = [
 		["tool:template", "Rack templates", "Place a finished rack again in one go."],
@@ -59,9 +60,11 @@ func uses(item: String) -> void: _used[item] = true
 
 func _on(what: String, info: Dictionary) -> void:
 	match what:
+		"moved_in": first("place " + info.sort, "You moved into a new place: %s." % RoomPart.PLACES[info.sort].name.to_lower())
+		"rescued_machine": first("old machine", "You made an old machine work again.")
 		"test_over": if info.first: first("proof " + info.test, "You proved it: %s." % game.part("record").tests[info.test].name.to_lower())
 		"live":
-			if info.n > 0: first("stage %s %d" % [info.client, info.n], "%s grew with you." % Clients.LIST[info.client].name)
+			if info.n > 0: first("stage %s %d" % [info.client, info.n], "%s grew with you." % Clients.who(info.client).name)
 			for need: String in info.needs: first("need " + need, "First customer with: %s." % Clients.NEEDS[need].name.to_lower())
 
 ## Something was done for the first time. Gives a pick, once for each key.

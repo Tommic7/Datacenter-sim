@@ -185,8 +185,8 @@ func test_offline_too_long() -> void:
 	g.run_hours(100)
 	ok(c.deal(id), "patient")
 	near(c.rent(c.deal(id)), 0.0, "but not paying")
-	g.run_hours(30)
-	same(c.deal(id), {}, "gone after five days")
+	g.run_hours(150)
+	same(c.deal(id), {}, "gone after ten days")
 	same(c.data.trust.bakery, 0, "one up, one down")
 
 func test_undo_does_not_undo_a_signature() -> void:
@@ -288,3 +288,56 @@ func test_a_save_with_customers() -> void:
 	same(h.from_text(g.to_text()), "", "opens a strange one")
 	h.run_seconds(1)
 	same(people(h).live().size(), 1, "without the nonsense")
+
+func test_your_own_price() -> void:
+	var g := room_with([])
+	var c := people(g)
+	var before: float = c.terms(c.data.offers[0]).pays
+	c.set_price(0.8)
+	ok(c.terms(c.data.offers[0]).pays < before * 0.85, "cheaper for whoever is on the list")
+	same(c.data.offers.size(), 4, "nobody leaves over that")
+	c.set_price(1.4)
+	ok(c.data.offers.all(func(o: Dictionary) -> bool: return c.most(o.client) >= 1.4), "only who can pay it calls")
+	ok(c.can_pay(0.7) == 1.0 and c.can_pay(1.4) < 0.3, "and the game says how many that are")
+	c.set_price(9.0)
+	same([c.data.price, c.data.offers], [2.0, []], "nobody pays anything you like")
+	c.set_price(1.0)
+	same(c.data.offers.size(), 4, "they all come back")
+
+func test_customers_never_run_out() -> void:
+	var g := room_with(["compute", "storage"])
+	var c := people(g)
+	for client: String in Clients.LIST: c.data.done[client] = 9
+	c.data.offers.clear()
+	c.refill()
+	same(c.data.offers.size(), 4, "somebody from the wide world")
+	for o: Dictionary in c.data.offers: ok(Clients.who(o.client).name != "" and c.terms(o).say != "" and c.terms(o).cores > 0, "a real job: " + o.client)
+	c.set_focus("science")
+	for i in 12: c.decline(c.data.offers[0].id)
+	ok(c.data.offers.filter(func(o: Dictionary) -> bool: return o.client.begins_with("science")).size() >= 2, "they know what you want to be known for")
+	same(Clients.who("science.-1.5"), {}, "a damaged id is nobody")
+	var h := Game.new()
+	same(h.from_text(g.to_text()), "", "opens")
+	ok(people(h).data.offers == c.data.offers, "saved")
+
+func test_nobody_gets_in() -> void:
+	var g := room_with(["compute", "compute", "compute"])
+	var c := people(g)
+	for who: String in ["bakery", "school", "bus"]: sign_up(g, who)
+	var r: RecordPart = g.part("record")
+	same(r.start("guard").get("why", ""), "", "a friend tries")
+	ok(not r.passed("guard") and r.data.last.why.contains("firewall"), "it is open, and what helps: " + r.data.last.why)
+	ok(c.why_not({ id = "x", client = "bank", cores = 2, disks = 0, needs = ["checked"], home = [], was = [] }).contains("firewall"), "a bank says no")
+	up(g, "firewall-1")
+	g.run_seconds(5)
+	r.start("guard")
+	ok(r.passed("guard"), "shut")
+
+func test_moving_up() -> void:
+	var g := Game.new().start("realistic", true, { start_cash = 1000000.0 })
+	for sort: String in ["garage", "room", "factory", "tower"]:
+		ok(g.part("places").open(sort).ok, sort)
+		ok(g.room.free_spot(g.room.rooms()[-1].id).x >= 0 or sort == "closet", "space for a second rack in the " + sort)
+	same(g.part("research").data.picks, 4, "each new place teaches something")
+	ok(people(g).proved("place:tower"), "in the middle of the city")
+	near(g.part("places").rent(), 60 + 220 + 700 + 5200 + 16000, "and they all want rent")

@@ -5,7 +5,7 @@ class_name RecordPart extends Part
 
 const BLINK := 0.8 ## seconds a customer may be gone without it counting
 
-## sort -> { name, about, watchers, hold (seconds each step lasts), steps(): [[fault, target], …],
+## sort -> { name, about, watchers, hold (seconds each step lasts), steps(): [[fault, target], …], check(): what is wrong after them, or "" (optional),
 ## cannot(): why it cannot start now, back (true: everybody may go down, and must be back within `hold`) }
 var tests: Dictionary = {}
 
@@ -32,6 +32,11 @@ func begin() -> void:
 	add("feed", { name = "A power feed can fail", about = "First one feed goes off, then the other.", watchers = 3, hold = 12.0,
 		steps = func() -> Array: return _all_feeds(),
 		cannot = func() -> String: return "Your servers stand in a place with one power feed." if _rooms().any(func(r: Dictionary) -> bool: return r.feeds.size() < 2) else "" })
+	add("guard", { name = "Nobody gets in", about = "A friend tries every line from the street, to see how far they come.", watchers = 3, hold = 0.0,
+		steps = func() -> Array: return [], check = func() -> String:
+			for l: Dictionary in game.part("hackers").test().lines: if not l.ok: return ("%s %s" % [l.text, l.fix]).strip_edges()
+			return "",
+		cannot = func() -> String: return "" })
 	add("restart", { name = "Back from nothing", about = "All power goes off for a moment. Everybody has to be back within a minute, without your help.", watchers = 3, hold = 60.0, back = true,
 		steps = func() -> Array: return [["grid", ""]],
 		cannot = func() -> String: return "" })
@@ -105,7 +110,10 @@ func _next() -> void:
 	var r: Dictionary = data.running
 	if r.step >= 0: game.faults.stop(r.steps[r.step][0], r.steps[r.step][1])
 	r.step += 1
-	if r.step >= r.steps.size(): _end(true, ""); return
+	if r.step >= r.steps.size():
+		var why: String = tests[r.test].check.call() if tests[r.test].has("check") else ""
+		_end(why == "", why)
+		return
 	r.left = tests[r.test].hold
 	game.faults.start(r.steps[r.step][0], r.steps[r.step][1])
 
@@ -127,7 +135,7 @@ func tick(_hours: float, seconds: float) -> void:
 		if r.gone[d.id] > BLINK: _end(false, _why(d)); return
 	if r.left <= 0.0: _next()
 
-func _why(d: Dictionary) -> String: return "%s went offline. %s" % [Clients.LIST[d.client].name, game.part("customers").now().out.get(d.id, "")]
+func _why(d: Dictionary) -> String: return "%s went offline. %s" % [Clients.who(d.client).name, game.part("customers").now().out.get(d.id, "")]
 
 func _end(good: bool, why: String) -> void:
 	var r: Dictionary = data.running

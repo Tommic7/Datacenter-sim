@@ -36,7 +36,7 @@ func rules() -> Dictionary:
 		customers = true, ## false: nobody calls
 		fee_months = 4.0, ## the one-time fee, counted in months of rent
 		deadline = 1.0, ## multiplies the days to build; 0 means no date at all
-		patience = 120.0, ## game hours offline before a customer leaves; 0 means they never do
+		patience = 240.0, ## game hours offline before a customer leaves; 0 means they never do
 		offers_shown = 4,
 	}
 
@@ -50,6 +50,10 @@ func fresh() -> Dictionary:
 		turn = {}, ## client -> when they were last on the list; lowest calls first
 		trust = {}, ## client -> 1 more for each finished wish, 1 less for each broken promise
 		calls = 0,
+		price = 1.0, ## what you ask, as a share of the usual price. See set_price
+		focus = "", ## what you want to be known for, from Clients.FOCUS. "" is everything
+		jobs = 0, ## how many jobs were ever finished
+		met = 0, ## how many customers from the wide world have called
 		upset = {}, ## client -> how many jobs you must finish for others before they call again
 	}
 
@@ -58,9 +62,9 @@ func seed_game() -> void: refill()
 func loaded() -> void:
 	for id in data.deals.keys():
 		var d: Variant = data.deals[id]
-		if not d is Dictionary or not Clients.LIST.has(d.get("client")): data.deals.erase(id); continue
+		if not d is Dictionary or not d.get("client") is String or not Clients.who(d.client): data.deals.erase(id); continue
 		data.deals[id] = Game.fill(d, _blank_deal())
-	data.offers = data.offers.filter(func(o: Variant) -> bool: return o is Dictionary and Clients.LIST.has(o.get("client")) and o.get("n") is int and o.n >= 0 and Clients.wish(o.client, o.n) and o.get("id") is String and DATES.has(o.get("date")) and PAYS.has(o.get("pay")) and o.get("promise") is Array)
+	data.offers = data.offers.filter(func(o: Variant) -> bool: return o is Dictionary and o.get("client") is String and o.get("n") is int and o.n >= 0 and Clients.wish(o.client, o.n) and o.get("id") is String and DATES.has(o.get("date")) and PAYS.has(o.get("pay")) and o.get("promise") is Array)
 	for id in data.homes.keys(): if not data.deals.has(id) or not data.homes[id] is Array: data.homes.erase(id)
 
 static func _blank_deal() -> Dictionary:
@@ -77,9 +81,34 @@ func ready_for(client: String) -> bool: ## would this customer call now?
 	var w := Clients.wish(client, n)
 	if not w or data.upset.get(client, 0) > 0: return false
 	for d: Dictionary in data.deals.values(): if d.client == client and (not d.live or d.next): return false
-	return w.after.all(func(p: String) -> bool: return proved(p))
+	return data.price <= most(client) + 0.001 and w.after.all(func(p: String) -> bool: return proved(p))
+
+## The most this customer would pay, as a share of the usual price. Everything on the record makes it more,
+## and so does every job you finished for them.
+func most(client: String) -> float:
+	var known: float = game.part("record").data.proofs.size() * 0.03 + clampf(data.trust.get(client, 0) * 0.04, -0.1, 0.12)
+	return Clients.most(client) + known + (0.08 if data.focus and Clients.who(client).get("sector", "") in Clients.FOCUS[data.focus].sectors else 0.0)
+
+const PRICE_LEAST := 0.7
+const PRICE_MOST := 2.0
+## Your price for everything from now on. Signed deals keep theirs. Whoever cannot pay it does not call.
+func set_price(share: float) -> void:
+	data.price = clampf(snappedf(share, 0.05), PRICE_LEAST, PRICE_MOST)
+	data.offers = data.offers.filter(func(o: Dictionary) -> bool: return data.price <= most(o.client) + 0.001)
+	refill()
+	game.touch("offer")
+func set_focus(focus: String) -> void:
+	if focus != "" and not Clients.FOCUS.has(focus): return
+	data.focus = focus
+	refill()
+	game.touch("offer")
+## Which share of all sorts of customers can pay this price now, 0 to 1. For the line beside the price.
+func can_pay(share: float) -> float:
+	var all := Clients.LIST.keys() + Clients.SECTORS.keys().map(func(s: String) -> String: return s + ".2.10")
+	return float(all.filter(func(c: String) -> bool: return share <= most(c) + 0.001).size()) / all.size()
 
 func proved(proof: String) -> bool:
+	if proof.begins_with("place:"): return game.room.rooms().any(func(r: Dictionary) -> bool: return r.sort == proof.substr(6))
 	var record := game.part("record")
 	return record != null and record.data.proofs.has(proof)
 
@@ -94,11 +123,30 @@ func refill(not_now := "") -> void:
 		var x: int = data.turn.get(a, 0)
 		var y: int = data.turn.get(b, 0)
 		return x < y or (x == y and order_of.find(a) < order_of.find(b)))
-	while data.offers.size() < game.rules.offers_shown and waiting:
+	for d: Dictionary in deals(): # those from the wide world who want to grow
+		if not Clients.LIST.has(d.client) and d.client != not_now and not on_list.has(d.client) and ready_for(d.client): waiting.append(d.client)
+	while data.offers.size() < game.rules.offers_shown:
+		if not waiting:
+			var new := _new_caller()
+			if not new: return
+			waiting.append(new)
 		var client: String = waiting.pop_front()
 		data.calls += 1
 		data.turn[client] = data.calls
 		data.offers.append({ id = game.new_id("k"), client = client, n = data.done.get(client, 0), promise = [], date = "normal", pay = "even" })
+
+## Somebody from the wide world, or "" when nobody can pay this price. Large and small ones take turns, and all of
+## them grow with the number of cores you have online.
+func _new_caller() -> String:
+	var cores := 0
+	for d: Dictionary in online_servers(): cores += gives(d, "cores")
+	for i in 60:
+		var n: int = data.met
+		data.met += 1
+		var sectors: Array = Clients.FOCUS[data.focus].sectors if data.focus and n % 2 else Clients.SECTORS.keys()
+		var client := "%s.%d.%d" % [sectors[(n / 2 if data.focus else n) % sectors.size()], n, maxi(3, roundi(maxf(40.0, cores) * [0.1, 0.3, 0.16, 0.07, 0.22][n % 5]))]
+		if ready_for(client): return client
+	return ""
 
 func offer(id: String) -> Dictionary:
 	for o: Dictionary in data.offers: if o.id == id: return o
@@ -120,7 +168,7 @@ func terms(o: Dictionary) -> Dictionary:
 	var seen := notices(o.client)
 	var look: float = seen.reduce(func(s: float, x: Dictionary) -> float: return s + (0.04 if x.good else -0.04), 0.0)
 	var trust := clampf(data.trust.get(o.client, 0) * 0.05, -0.2, 0.15)
-	var pays := snappedf((w.cores * SIZE.cores + w.disks * SIZE.disks) * share * (1.0 + look + trust) * DATES[o.date].price * PAYS[o.pay].price, 10.0)
+	var pays := snappedf((w.cores * SIZE.cores + w.disks * SIZE.disks) * share * (1.0 + look + trust) * data.price * DATES[o.date].price * PAYS[o.pay].price, 10.0)
 	var before := deal_of(o.client)
 	var fee: float = snappedf((pays - (before.pays * 0.5 if before else 0.0)) * game.rules.fee_months * PAYS[o.pay].months, 10.0)
 	var days := roundi((8 + 2 * needs.size() + ceili(w.cores / 8.0) + ceili(w.disks / 80.0)) * DATES[o.date].days * game.rules.deadline)
@@ -133,7 +181,7 @@ func can_promise(o: Dictionary) -> Array:
 
 ## What this customer says about the place: [{ what, good, text }].
 func notices(client: String) -> Array:
-	return Clients.LIST[client].likes.map(func(what: String) -> Dictionary:
+	return Clients.who(client).likes.map(func(what: String) -> Dictionary:
 		var good := looks(what)
 		return { what = what, good = good, text = NOTICED[what][0 if good else 1] })
 
@@ -240,6 +288,8 @@ func meets(d: Dictionary, need: String) -> bool:
 		"feeds": return game.power.on_both_feeds(d) and ways(d).any(func(s: String) -> bool: return game.power.inlets(game.device(s)).is_empty() or game.power.on_both_feeds(game.device(s)) or (ways(d).size() > 1 and _split(ways(d))))
 		"switches": return ways(d).size() > 1
 		"cool": return game.air.inlet(d) <= 27.0
+		"checked": return "breakin" in game.network.guarded(d.id).stops
+		"near": return game.room.room_of(d.rack).sort == "tower"
 	return true # own, spare and copies are about more than one server
 
 func _split(switches: Array) -> bool: # do these switches hang on different feeds?
@@ -257,7 +307,7 @@ func job_of(d: Dictionary, next := false) -> Dictionary:
 func place(jobs: Array, strict := false) -> Dictionary:
 	var servers := online_servers()
 	var by := {}
-	for d: Dictionary in game.devices(): if game.kind(d).gives: by[d.id] = { d = d, up = false, load = PackedFloat32Array(), disks = gives(d, "disks"), cores = gives(d, "cores"), owner = "", jobs = {} }
+	for d: Dictionary in game.devices(): if game.kind(d).gives: by[d.id] = { d = d, up = false, load = PackedFloat32Array(), disks = gives(d, "disks"), cores = floori(gives(d, "cores") * game.part("hackers").speed_left(d.id)), owner = "", jobs = {} }
 	for s: Dictionary in by.values(): s.load.resize(HALF_HOURS)
 	for d: Dictionary in servers: by[d.id].up = true
 	var out := { on = {}, out = {}, homes = {} }
@@ -352,7 +402,7 @@ func _allowed(j: Dictionary, by: Dictionary, what: String, strict: bool) -> Vari
 	if strict:
 		for need: String in j.needs:
 			list = list.filter(func(s: Dictionary) -> bool: return meets(s.d, need))
-			if not list: return { feeds = "No server keeps running when one feed fails. Its switch counts too.", switches = "No server is connected to two switches.", cool = "Every server breathes air above 27 degrees." }[need]
+			if not list: return { feeds = "No server keeps running when one feed fails. Its switch counts too.", switches = "No server is connected to two switches.", cool = "Every server breathes air above 27 degrees.", checked = "The street can reach every server. They need a firewall in front.", near = "No server stands in the middle of the city." }[need]
 	list = list.filter(func(s: Dictionary) -> bool: return (s.owner == "" or s.owner == j.id) and ("own" not in j.needs or s.jobs.keys().all(func(id: String) -> bool: return id == j.id)))
 	if not list: return "Every server already has another customer on it." if "own" in j.needs else "Every server belongs to a customer who wants it alone."
 	return list
@@ -442,7 +492,7 @@ func lost_without(server: String) -> Array:
 	for d: Dictionary in online_servers():
 		var load := PackedFloat32Array()
 		load.resize(HALF_HOURS)
-		by[d.id] = { up = true, cores = gives(d, "cores"), load = load, owner = "", jobs = {} }
+		by[d.id] = { up = true, cores = floori(gives(d, "cores") * game.part("hackers").speed_left(d.id)), load = load, owner = "", jobs = {} }
 		for x: Dictionary in got.on[d.id]:
 			by[d.id].jobs[x.id] = true
 			if "own" in deal(x.id).needs: by[d.id].owner = x.id
@@ -510,7 +560,7 @@ func tick(hours: float, _seconds: float) -> void:
 		if date > 0 and game.state.hours > date: lost.append([d.id, "late"]); continue
 		if not d.live: continue
 		if now().out.has(d.id):
-			if d.down == 0.0: game.happened.emit("customer_off", { customer = d.id, name = Clients.LIST[d.client].name, machines = servers_of(d.id), why = now().out[d.id] })
+			if d.down == 0.0: game.happened.emit("customer_off", { customer = d.id, name = Clients.who(d.client).name, machines = servers_of(d.id), why = now().out[d.id] })
 			d.down += hours
 			if game.rules.patience > 0 and d.down > game.rules.patience: lost.append([d.id, "down"])
 			continue
@@ -552,6 +602,12 @@ func _go_live() -> void:
 		for c: String in data.upset: data.upset[c] = maxi(0, data.upset[c] - 1)
 		refill()
 		game.touch("deal")
+		var known := [] # who may come and try the door from now on
+		if live().size() >= 3: known.append("breakin")
+		if d.n > 1: known.append("flood")
+		if "checked" in d.needs: known.append("clever")
+		data.jobs += 1
+		if data.jobs % 3 == 0: game.part("hackers").stir(known) # so there is time to do something after a warning
 		game.happened.emit("live", { deal = d.id, client = d.client, n = d.n, needs = d.needs })
 	var on: Dictionary = now().on
 	for d: Dictionary in live(): if not now().out.has(d.id): data.at[d.id] = on.keys().filter(func(s: String) -> bool: return on[s].any(func(x: Dictionary) -> bool: return x.id == d.id and x.what == "cores"))
@@ -568,5 +624,5 @@ func _lose(id: String, why: String) -> void:
 		data.at.erase(id)
 	refill()
 	game.touch("deal")
-	if deal(id).is_empty(): game.happened.emit("customer_left", { customer = id, name = Clients.LIST[d.client].name, why = why })
-	else: game.happened.emit("too_late", { customer = id, name = Clients.LIST[d.client].name })
+	if deal(id).is_empty(): game.happened.emit("customer_left", { customer = id, name = Clients.who(d.client).name, why = why })
+	else: game.happened.emit("too_late", { customer = id, name = Clients.who(d.client).name })

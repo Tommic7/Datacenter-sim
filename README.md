@@ -90,6 +90,9 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 - `game.part("record")`: `tests`, `cannot(test)`, `start(test)`, `data.last`. Another part adds a test with `add()`.
 - `game.part("research")`: `shown(branch)`, `cannot(item)`, `learn(item)`. An item shows once a machine has it as its `lock`, or a part calls `uses(id)`. `first(key, about)` gives a pick for something done for the first time.
 - Events: `signed live customer_off customer_on customer_left too_late test_started test_over pick learned moved_in`.
+- **Customers never run out.** After the fifteen in `Clients.LIST`, callers are made from their id alone (`"sector.number.cores"`, see `Clients.who`), so a save holds nothing about them. Always use `Clients.who(id)`, never `Clients.LIST[id]`. They grow with the cores you have online.
+- **The player's own price:** `set_price(share)` holds for new deals. Whoever cannot pay it does not call; `most(client)` is their limit, and each proof raises it. `can_pay(share)` is for the line beside the price. `set_focus(focus)` says what the company wants to be known for (`Clients.FOCUS`).
+- **Places** are facts in `RoomPart.PLACES` (size, feeds, air) and `PlacesPart.OFFER` (price, rent). A customer can ask for one with `after = ["place:tower"]`.
 - **Is it still interesting?** `tools/pace.sh 45` lets an automatic player play three ways. Signing everybody (`yes`) must earn clearly less than choosing (`pick`).
 
 ### The player's rules
