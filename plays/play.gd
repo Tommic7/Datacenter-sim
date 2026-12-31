@@ -20,11 +20,12 @@ func resize(w: int, h: int) -> void:
 
 func shot(name: String) -> void:
 	await wait(0.05)
+	var drawn := RenderingServer.render_loop_enabled
 	RenderingServer.render_loop_enabled = true
 	for i in 5: await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("res://shots")
 	tree.root.get_texture().get_image().save_png("res://shots/%s%s.png" % [prefix, name])
-	RenderingServer.render_loop_enabled = false
+	RenderingServer.render_loop_enabled = drawn
 
 func _send(e: InputEvent) -> void:
 	Input.parse_input_event(e)
@@ -36,6 +37,11 @@ func _press(at: Vector2, down: bool) -> void:
 		t.pressed = down
 		_send(t)
 	else:
+		if down: # the mouse goes there first, as a real one does
+			var there := InputEventMouseMotion.new()
+			there.position = at
+			there.global_position = at
+			_send(there)
 		var m := InputEventMouseButton.new()
 		m.position = at
 		m.global_position = at
@@ -76,6 +82,9 @@ func find_button(text: String) -> Button:
 	return null
 func press(text: String) -> void:
 	await wait(0.05) # let a card that just changed be filled
+	if text == "settings" and not find_button(text): text = "Dock Settings"
+	if text.begins_with("Dock ") and not find_button(text) and find_button("Dock More"): # a phone's dock holds five buttons
+		await press("Dock More")
 	var b := find_button(text)
 	ok(b, "there is a button '%s'" % text)
 	if b == null: return
@@ -85,5 +94,7 @@ func press(text: String) -> void:
 	if scroll:
 		scroll.ensure_control_visible(b)
 		await tree.process_frame
+		b = find_button(text) # the panel may have been filled again meanwhile
+		if b == null: wrong.append("'%s' stays there" % text); return
 	ok(tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)), "'%s' is on the screen" % text)
 	await tap(b.get_global_rect().get_center() * tree.root.content_scale_factor)

@@ -203,6 +203,13 @@ func fill(into: VBoxContainer) -> void: into.add_child(Kit.words("Nobody yet."))
 ```
 Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
 
+### The workbench, paint and own chips
+
+- `views/bench` shows a machine from the front, the rear and inside, `App.stage.go("bench", { machine = id })`, or a design that is not built yet, `{ plan = build }`. Things on it are called `place/cpu1` and `shelf/x12`.
+- `views/chip` is the drawing board of an own processor.
+- `App.stage.brush = func(id: String) -> bool` lends the view to a tool: every tap and stroke calls it with whatever is touched, until it is set back to `Callable()`. The Paint sheet uses it. Such a sheet returns true from `beside()`, so a phone keeps room for the view.
+- `Swatches.pick(colour, run)` is the choice of a colour, with every other colour behind "Any colour".
+
 ### Draw in a view
 ```gdscript
 var rack: RackView = App.stage.views.rack
@@ -220,6 +227,19 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Sound
+`rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.
+```gdscript
+App.felt.emit("lid", "d3", 1.0)           # any one-shot by name: sound/files/lid_1.ogg to lid_4.ogg is enough
+var noise: NoisePart = game.part("noise")  # a steady sound, in your part's begin()
+noise.source("generators", func() -> Array: return [{ sort = "generator", id = "g1", level = 0.5, room = "p1" }])
+```
+- Ready and waiting for a source: `battery`, `battery_low`, `generator` (its starter comes by itself) and `filter_clogged`. `source("rooms", …)` replaces the simple air handlers. A new sort: `noise.sort(…)`.
+- Fans follow the watts and the air. `wear` from 0.7 on a fan, disk or power supply is heard, marked in the view and said on the card.
+- Every steady sound comes from something on the screen, and trouble is always shown as well. No music and no beeps from the interface.
+- A look can say how it sounds: `sound = "soft"`, `"dry"` or `"toy"` in its entry in `LOOKS`.
+- `tools/play.sh sound` plays it all and leaves a recording in `shots/sound.wav`.
 
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.

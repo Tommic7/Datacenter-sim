@@ -9,6 +9,7 @@ func _go() -> void:
 	player.keep = false
 	player._all = player.DEFAULTS.duplicate()
 	player.change("look", "daylight")
+	player.change("wait", false)
 	var app := root.get_node("App")
 	app.slot = "" # nothing is saved
 	root.add_child(load("res://main.tscn").instantiate())
@@ -16,7 +17,7 @@ func _go() -> void:
 	app.game.start()
 	# Only the frames of a picture are drawn, which is much faster without a graphics card. It needs --fixed-fps
 	# (tools/play.sh gives it), and it must go if the game ever gets GPU particles.
-	RenderingServer.render_loop_enabled = false
+	RenderingServer.render_loop_enabled = args[0] == "sound"
 	var play: Object = load("res://plays/%s.gd" % args[0]).new()
 	play.tree = self
 	if "sideways" in args:

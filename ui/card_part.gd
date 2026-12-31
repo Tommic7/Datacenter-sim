@@ -5,6 +5,9 @@ class_name CardPart extends RefCounted
 var game: Game:
 	get: return App.game
 
+## Show the card again after a change that is not in the game, such as an open choice.
+func again() -> void: App.selected_changed.emit()
+
 func order() -> int: return 100
 ## `id` is a machine "d3", a port "d3:eth1", a cable "c7", a rack "r2", an air handler "a1"…
 func title(_id: String) -> String: return ""

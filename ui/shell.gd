@@ -18,11 +18,13 @@ var _cash: Label
 var _date: Label
 var _speeds: Dictionary = {}
 var _undo: Button
+var _mode := ""
 var _stale := true
 var _scroll := 0
 var _settle := 0 # frames in which wrapped text may still change height
 
 func _ready() -> void:
+	App.shell = self
 	for f in ResourceLoader.list_directory("res://ui/sheets"):
 		if f.ends_with(".gd") and ResourceLoader.exists("res://ui/sheets/" + f): sheets[f.get_basename()] = load("res://ui/sheets/" + f).new()
 	for f in ResourceLoader.list_directory("res://ui/cards"):
@@ -33,6 +35,7 @@ func _ready() -> void:
 	resized.connect(_build)
 	var later := func() -> void: _stale = true
 	App.game.changed.connect(func(_w: String) -> void: _stale = true)
+	App.game.rules_changed.connect(func() -> void: if App.game.state.mode != _mode: _mode = App.game.state.mode; _build())
 	App.view_changed.connect(_build)
 	App.selected_changed.connect(later)
 	App.sheet_changed.connect(func() -> void: _scroll = 0; _build())
@@ -62,7 +65,7 @@ func _process(dt: float) -> void:
 		_cash.text = MoneyPart.euro(App.game.money.data.cash) if App.game.rules.money else "Free play"
 		var h := int(App.game.state.hours)
 		_date.text = "Month %d, day %d" % [h / 720 + 1, h / 24 % 30 + 1] if shape == "wide" else "Day %d" % (h / 24 + 1)
-	if _stale: _fill_panel()
+	if _stale and not _pressing(): _fill_panel()
 	elif _settle > 0:
 		_settle -= 1
 		_place()
@@ -105,15 +108,15 @@ func _build_bar() -> Control:
 func _build_clock() -> Control:
 	_speeds = {}
 	var kids := []
-	for s: float in [0.0, 1.0, 3.0, 8.0]:
+	for s: float in SandboxPart.SPEEDS if App.game.state.mode == "sandbox" else [0.0, 1.0, 3.0, 8.0]:
 		if shape == "tall" and s > 0: continue
-		var b := Kit.button("" if s == 0 else "%d×" % s, func() -> void: App.game.state.speed = s; _show_speed(), "Bare", "pause" if s == 0 else "")
+		var b := Kit.button(_times(s), func() -> void: App.game.state.speed = s; _show_speed(), "Bare", "pause" if s == 0 else "")
 		b.tooltip_text = "Pause" if s == 0 else ""
 		_speeds[s] = b
 		kids.append(b)
 	if shape == "tall": # one button that steps through the speeds
 		var step := Kit.button("1×", func() -> void:
-			App.game.state.speed = { 1.0: 3.0, 3.0: 8.0 }.get(App.game.state.speed, 1.0)
+			App.game.state.speed = { 1.0: 3.0, 3.0: 8.0, 8.0: 0.1 if App.game.state.mode == "sandbox" else 1.0 }.get(App.game.state.speed, 1.0)
 			_show_speed(), "Bare")
 		_speeds[1.0] = step
 		kids.append(step)
@@ -122,37 +125,50 @@ func _build_clock() -> Control:
 	var set := Kit.button("", func() -> void: App.open_sheet("" if App.sheet == "settings" else "settings"), "Bare", "settings")
 	set.tooltip_text = "Settings"
 	_show_speed()
-	return Kit.row([_pill(kids), _pill([_undo, set])], 8)
+	# on an upright phone everything to press is near the thumb: these stand above the dock, and settings is in it
+	return Kit.row([_pill([_undo]), _pill(kids)] if shape == "tall" else [_pill(kids), _pill([_undo, set])], 8)
 
+static func _times(s: float) -> String: return "" if s == 0 else "⅒×" if s < 1 else "%d×" % s
 func _show_speed() -> void:
-	if shape == "tall" and App.game.state.speed > 0: _speeds[1.0].text = "%d×" % App.game.state.speed
+	if shape == "tall" and App.game.state.speed > 0: _speeds[1.0].text = _times(App.game.state.speed)
 	for s: float in _speeds:
 		_speeds[s].theme_type_variation = "Button" if is_equal_approx(s, App.game.state.speed) or (shape == "tall" and (s > 0) == (App.game.state.speed > 0)) else "Bare"
 
-func _build_dock() -> PanelContainer:
-	var kids := []
+const MOST := 5 ## buttons in the dock of a phone. What does not fit is under More
+
+## Everything the player can open: views and sheets, in order.
+func dock_items() -> Array:
 	var all: Array = App.stage.order().filter(func(v: View) -> bool: return v.in_dock()).map(func(v: View) -> Dictionary: return { id = String(v.name), title = v.title(), icon = v.icon(), order = v.order(), view = true })
 	for s: String in sheets: if sheets[s].in_dock(): all.append({ id = s, title = sheets[s].title(), icon = sheets[s].icon(), order = sheets[s].order(), view = false, badge = sheets[s].badge() })
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order < b.order)
+	if shape == "tall": all.append({ id = "settings", title = "Settings", icon = "settings", view = false })
+	return all
+func is_open(i: Dictionary) -> bool: return App.sheet == i.id if not i.view else (App.view == i.id and App.sheet == "")
+func open(i: Dictionary) -> void:
+	if not i.view: App.open_sheet("" if App.sheet == i.id else i.id)
+	else:
+		App.close_sheet()
+		if App.view == i.id: App.stage.fit()
+		else: App.go(i.id)
+
+func _build_dock() -> PanelContainer:
+	var kids := []
+	var all := dock_items()
+	if shape != "wide" and all.size() > MOST: all = all.slice(0, MOST - 1) + [{ id = "more", title = "More", icon = "more", view = false }]
 	for i: Dictionary in all:
-		var on: bool = App.sheet == i.id if not i.view else (App.view == i.id and not App.sheet in all.map(func(o: Dictionary) -> String: return o.id))
-		var b := Kit.button(i.title, func() -> void:
-			if not i.view: App.open_sheet("" if App.sheet == i.id else i.id)
-			else:
-				App.close_sheet()
-				if App.view == i.id: App.stage.fit()
-				else: App.go(i.id), "Main" if on else "Bare", i.icon)
+		var on: bool = is_open(i) or (i.id == "more" and dock_items().slice(MOST - 1).any(is_open))
+		var b := Kit.button(i.title, func() -> void: open(i), "Main" if on else "Bare", i.icon)
 		b.name = "Dock " + i.title
 		if shape == "wide": b.custom_minimum_size = Vector2(0, 48)
 		else: # icon above a small word
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.add_theme_font_size_override("font_size", 13)
-			b.custom_minimum_size = Vector2(64, 54)
+			b.custom_minimum_size = Vector2(64 if shape == "low" else minf(64, (size.x - 26) / all.size() - 4), 54)
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			for s: String in ["normal", "hover", "pressed", "hover_pressed"]:
 				var box: StyleBoxFlat = theme.get_stylebox(s, b.theme_type_variation).duplicate()
-				box.content_margin_left = 6; box.content_margin_right = 6; box.content_margin_top = 6; box.content_margin_bottom = 5
+				box.content_margin_left = 2; box.content_margin_right = 2; box.content_margin_top = 6; box.content_margin_bottom = 5
 				b.add_theme_stylebox_override(s, box)
 		if i.get("badge", 0): b.text += "  %d" % i.badge
 		kids.append(b)
@@ -173,11 +189,13 @@ func _build_tools() -> VBoxContainer:
 	kids.append(fit)
 	return Kit.column(kids, 8)
 
+## A finger is down on the panel. Its buttons must stay until it is lifted, or the press would be lost.
+func _pressing() -> bool: return _panel != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _panel.get_global_rect().has_point(get_global_mouse_position())
+
 ## The card or the open sheet. Filled again whenever something changes, without losing the place in a long list.
 func _fill_panel() -> void:
 	_stale = false
 	if _undo: _undo.disabled = not App.game.can_undo()
-	if _panel and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _stale = true; return # never take a button away from under a finger
 	var typing := get_viewport().gui_get_focus_owner()
 	if _panel and typing is LineEdit and _panel.is_ancestor_of(typing) and not typing.text == typing.get_meta("was", typing.text): _stale = true; return
 	if _panel:
@@ -222,7 +240,7 @@ func _place() -> void:
 	for c in [_bar, _clock, _dock, _tools]: c.size = c.get_combined_minimum_size()
 	_bar.position = s.position
 	_clock.position = Vector2(s.end.x - _clock.size.x, s.position.y)
-	var top := s.position.y + _clock.size.y + 10
+	var top := s.position.y + (_bar if shape == "tall" else _clock).size.y + 10
 	var free := Rect2(s.position.x, top, s.size.x, s.end.y - top)
 	match shape:
 		"wide":
@@ -233,6 +251,7 @@ func _place() -> void:
 			_dock.size.x = s.size.x
 			_dock.position = Vector2(s.position.x, s.end.y - _dock.size.y)
 			_tools.position = Vector2(s.position.x, _dock.position.y - _tools.size.y - 10)
+			_clock.position = Vector2(s.end.x - _clock.size.x, _dock.position.y - _clock.size.y - 10)
 			free.end.y = _dock.position.y - 10
 		"low":
 			_dock.position = Vector2(s.position.x, s.end.y - _dock.size.y)
@@ -240,16 +259,18 @@ func _place() -> void:
 			free.position.x = _tools.position.x + _tools.size.x + 8
 			free.end.x = s.end.x
 			_bar.position.x = s.position.x + (_dock.size.x + 8 if _dock.position.y < _bar.size.y + 16 else 0.0)
+	var beside: bool = App.sheet != "" and sheets.has(App.sheet) and sheets[App.sheet].beside()
 	if _panel:
 		var w := 372.0 if shape == "wide" else minf(s.size.x, 340) if shape == "low" else s.size.x
 		_panel.size.x = w
 		_panel.custom_minimum_size.x = w
 		var body: Control = _panel.find_children("*", "ScrollContainer", true, false)[0]
-		var most := free.size.y if shape != "tall" else free.size.y * (0.75 if App.sheet else 0.45)
+		var most := free.size.y if shape != "tall" else free.size.y * (0.75 if App.sheet and not beside else 0.45)
 		var need: float = body.get_child(0).get_combined_minimum_size().y + 100
 		_panel.size = Vector2(w, minf(need, most))
 		_panel.position = Vector2(s.end.x - w, _dock.position.y - 10 - _panel.size.y) if shape == "tall" else Vector2(s.end.x - w, top)
-		if shape == "tall": free.end.y = _panel.position.y - 10 if App.selected else free.end.y
+		if shape == "tall": _clock.position.y = _panel.position.y - 10 - _clock.size.y
+		if shape == "tall": free.end.y = _panel.position.y - 10 if beside or (App.selected and not App.sheet) else free.end.y
 		else: free.end.x = _panel.position.x - 10
 	_tools.visible = not (shape == "tall" and _panel)
 	if _note: _note.size = _note.get_combined_minimum_size(); _note.position = Vector2(clampf((s if shape != "low" else free).get_center().x - _note.size.x / 2, s.position.x, maxf(s.position.x, s.end.x - _note.size.x)), s.position.y if shape == "wide" and size.x > 1100 else top)
@@ -275,14 +296,4 @@ func _say(text: String, action: String, run: Callable) -> void:
 	add_child(_note)
 	_place.call_deferred()
 
-func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.pressed or e.echo: return
-	match e.keycode:
-		KEY_ESCAPE: App.close_sheet(); App.select("")
-		KEY_SPACE:
-			App.game.state.speed = 0.0 if App.game.state.speed > 0 else 1.0
-			_show_speed()
-		KEY_F: App.stage.fit()
-		KEY_R: if App.view == "rack": App.stage.now.turn()
-		KEY_Z: if e.is_command_or_control_pressed(): App.game.undo()
-		KEY_F11: get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+func _unhandled_key_input(e: InputEvent) -> void: if Keys.pressed(e): get_viewport().set_input_as_handled()

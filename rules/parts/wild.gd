@@ -8,6 +8,7 @@ const GRIP := { power = 4.0, data = 6.0 } ## times normal gravity a plug holds. 
 const DEEP := 0.003 ## metres of water on a flat floor
 const SPREADS := 0.35 ## metres a second
 const DRAINS := 0.25 ## share of the puddle an open floor tile takes in a second
+const THINGS := ["puddles", "magnets", "loose"]
 const DRIES := 6.0 ## game hours
 const ROBOT := 0.8 ## metres a second
 
@@ -17,9 +18,21 @@ var _wait := 0.0
 func order() -> int: return 88
 func rules() -> Dictionary: return { gravity = 1.0 } ## 1 is the Earth's
 ## puddles: { id, room, x, y, r, most, left }. magnets: { id, room, x, y, pull }. loose: { id, room, x, y, rack, left, say }.
-func fresh() -> Dictionary: return { puddles = {}, magnets = {}, loose = {} }
+func fresh() -> Dictionary: return { puddles = {}, magnets = {}, loose = {}, rain = false }
 
 func begin() -> void: game.part("sandbox").law("gravity", "Gravity", 0.0, 10.0, 0.5)
+
+## The roof leaks: drops fall all over, puddles grow and run together, and open floor tiles are the only way out.
+func let_rain(yes: bool) -> Dictionary:
+	if not on(): return Game.no("That works in the sandbox only.")
+	game.mark()
+	data.rain = yes
+	game.touch("wild")
+	return Game.yes()
+
+func find(id: String) -> Dictionary: ## a puddle, magnet or loose robot, or {}
+	for what: String in THINGS: if data[what].has(id): return data[what][id]
+	return {}
 
 func on() -> bool: return game.state.mode == "sandbox"
 
@@ -78,7 +91,7 @@ func _put(what: String, at: Vector2, room: String, more: Dictionary) -> Dictiona
 	return Game.yes({ id = id })
 
 func move(id: String, at: Vector2) -> void: ## drag any of them. Call game.end_group() when the finger lifts
-	for what: String in data:
+	for what: String in THINGS:
 		var t: Dictionary = data[what].get(id, {})
 		if not t or not at.is_finite(): continue
 		game.mark("wild " + id)
@@ -88,7 +101,7 @@ func move(id: String, at: Vector2) -> void: ## drag any of them. Call game.end_g
 		game.touch("wild")
 func clear(id: String) -> void: ## mop it up, pick it up, or catch it
 	game.mark()
-	for what: String in data: data[what].erase(id)
+	for what: String in THINGS: data[what].erase(id)
 	game.touch("wild")
 
 # ---------- at work ----------
@@ -101,6 +114,7 @@ func tick(hours: float, seconds: float) -> void:
 	if _wait > 0.0: return
 	_wait = 0.4 # one thing at a time, so you see them go one after another
 	if game.rules.gravity > 1.0: _fall()
+	if data.rain: _drip()
 	if data.puddles: _short()
 	if data.magnets: _wipe()
 
@@ -123,6 +137,20 @@ func _flow(p: Dictionary, hours: float, seconds: float) -> void:
 	if p.left > 0.0 and p.most > 0.08: return
 	data.puddles.erase(p.id)
 	game.touch("wild")
+
+func _drip() -> void:
+	for room: Dictionary in game.room.rooms():
+		var at := Vector2(chance.randf() * room.w, chance.randf() * room.h)
+		var here: Array = data.puddles.values().filter(func(p: Dictionary) -> bool: return p.room == room.id)
+		var into: Dictionary = {}
+		for p: Dictionary in here:
+			var gap: float = at.distance_to(Vector2(p.x, p.y)) - p.r
+			if gap < 0.2 or (here.size() >= 12 and (not into or p.r < into.r)): into = p
+		if into: into.most = minf(sqrt(into.most * into.most + 0.0025 / DEEP / PI), 12.0); into.left = DRIES
+		else:
+			var id := game.new_id("w")
+			data.puddles[id] = { id = id, room = room.id, x = at.x, y = at.y, r = 0.05, most = 0.5, left = DRIES }
+			game.touch("wild")
 
 func _short() -> void: # water at the foot of a rack throws the breaker of its strips, as long as it is there
 	for r: Dictionary in game.racks():
@@ -170,7 +198,8 @@ func _roam(r: Dictionary, seconds: float) -> void:
 
 # ---------- undo and saves ----------
 
-func undone(was: Dictionary) -> void: # water keeps flowing and the robot stays where it got to
+func undone(was: Dictionary) -> void:
+	# water keeps flowing and the robot stays where it got to
 	for what: String in ["puddles", "loose"]:
 		for id: String in data[what]: if was[what].has(id): data[what][id] = was[what][id]
 
