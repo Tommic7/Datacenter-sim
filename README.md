@@ -82,7 +82,15 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.part("story").chains()` | why it went wrong, see below |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
 
-`power.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
+### Power, cooling and wear
+The same small steps run it all, so what happens follows from how the place is built. Nothing breaks by itself: the rules `breakdowns` and `grid_cuts` are 0 until the player changes them.
+
+- **Supply** (`supply.gd`): each place has a grid, generators, and batteries behind every feed. `game.supply.grid_up(place)`, `bus(place)` (power before the batteries), `feed(f)` (`kw batt health bad`), `seconds_left(f)`, `generators(place)`, `buy_battery(f)`, `buy_generator(place)`. `full(place)` gives a power room that carries anything, for a rescue or a test. A closet has no batteries, a room starts with small ones. Tune with the rules `start_battery_kw` and `start_generators`.
+- **Strips and machines** (`power.gd`): a breaker warms up and then opens: `trips_in(strip)` gives the seconds. When power returns every cord draws a surge, so `together(strip)` machines may start at once, and `one_by_one(rack, true)` lets them take turns. `forecast(rack)` says what happens when a feed goes. `condition(d)` is `broken` for anything that has power and does not work, and `trouble(d)` and `trouble_text(d)` say why. `work(d)` is how much of its speed it gives.
+- **Air** (`air.gd`): air handlers push cold air under the floor, open tiles let it up, and a rack with too little of it or with gaps breathes its own warm air. `inlet(d)`, `rack(id)` (`bottom`, `top`), `temp(d)`, `tiles(rack)`, `leak(rack)`, `cooler(id)`, `cooler_kw(id)`. A place without air handlers only loses heat through its walls. `room.aisle_doors = true` keeps warm and cold air apart.
+- **Parts** (`hardware.gd`): `wrong(d)` lists what is dead, worn or missing, `swap(machine, "disk3")` changes one, `fix(machine)` all, `restore(machine)` brings a backup back. `array(d)` is the state of its disks. They are the parts of the workbench, so `bench.take` and `put` work too. `kill` and `warn` break one.
+- **Trouble by name**: `faults.list()` has every sort and `targets(name)` what it can happen to: `grid feed breaker ups battery generator cooler-fan cooler-compressor filter heatwave disk fan psu memory`. `start(name, target, strength)` takes a strength from 0 to 1. When the player repairs it, `fault_over` is told by itself.
+- **Warnings**: `game.alerts.list()`, worst first, and `about(id)`. A part adds its own in `alerts()`.
 
 ### The player's rules
 `rules/parts/auto.gd` runs rules such as "when the air in Rack 1 passes 27°C, switch off every machine nobody uses". Any part can add something to watch or to do, in its `begin()`. One entry is enough: the rule gets its sentence, its place in the list, its undo and its saving from it.
@@ -139,9 +147,11 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 **Data.** `game.part("traffic").mail` moves real files in packets over the real cables: `send(from, to, bytes, name, type)`, `ask(from, to, name)`, `put(machine, name, bytes)`, `has(machine)`, `jobs`, `progress(job)`, and in each job `state`, `why` (when it is stuck) and `air`: its packets on their way, with the hop they are on. Bytes are always a `PackedByteArray`.
 
 ### Events
-`game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`, `hackers_warn` / `hackers_in { attack, line, text, fix, gap, targets }`, `hackers_gone`, `firewall_worn` / `firewall_half` / `firewall_dead { device }`.
+`game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`, `too_hot { device, stopped }`, `part_worn part_dead part_swapped data_lost backup_back rebuilt`, `battery_empty { feed }`, `generator_on generator_stuck generator_empty { generator }`, `repaired`, `hackers_warn` / `hackers_in { attack, line, text, fix, gap, targets }`, `hackers_gone`, `firewall_worn` / `firewall_half` / `firewall_dead { device }`.
 
 ### What went wrong
+The card is `ui/sheets/story.gd`. `App` offers it when an outage is over, and `App.open_sheet("story")` opens it.
+
 `game.part("story")` follows an outage back to its first cause. `chains()` gives the lines for the card, worst first: `{ steps = [{ text, after, at }], hurt, left, seconds, over, tip }`. `happened` tells `outage` and `outage_over`. It works from the wiring, so most new things need nothing extra. A part that knows more teaches it, in its own `begin()`:
 
 ```gdscript
@@ -165,7 +175,7 @@ Text without anything that can run. Everything is checked on opening: what does 
 
 `App` is the running program: `App.game`, `App.selected`, `App.select(id)`, `App.go("room")`, `App.open_sheet("shop")`, `App.say("text", "Button", work)`, `App.did(result)` (tells the player why something failed) and **`App.show_thing(id)`**, which takes the player to anything and selects it. Everything on screen has an id: machine `d3`, port ref, cable `c7`, rack `r2`, air handler `a1`.
 
-`Player` holds what belongs to the person and not to one game, in its own file: look, day or night, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
+`Player` holds what belongs to the person and not to one game, in its own file: look, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
 
 ### Add something to a card
 ```gdscript
@@ -196,10 +206,12 @@ layer.queue_redraw()   # when it must change. A third argument `true` redraws it
 ```
 Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place_of(id)`, `view.pick(point, reach)`. Colours come only from `Look.c`, edges and text only from `Pen`.
 
+- **Something to press or pull on a machine:** `rack.hands.add(func(d, k, face): return [{ id = "bell", box = Rect2(400, 10, 20, 20), press = ring }])`, in mm from the machine's corner. See `views/rack/hands.gd`; `plays/hands.gd` tries the built-in ones.
 - **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
 - **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.
 - **How a machine looks:** `drawing/machines/<kind or sort>.gd`, worked out from the numbers in `k`.
-- **A look:** one entry in `Look.LOOKS`.
+- **A look:** one entry in `Look.LOOKS`, with only what differs from the first. `Look.c` holds the colours, `Look.k` corners, strengths and movement. `tests/test_look.gd` checks that text stays readable, and `tools/play.sh looks` takes pictures of all of them.
+- **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
 

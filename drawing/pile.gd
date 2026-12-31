@@ -48,7 +48,7 @@ func step(dt: float) -> bool:
 func _land(b: Dictionary, h: float) -> void:
 	if b.v.y > 420 and not b.rest:
 		thud.emit(b.id, b.v.y)
-		b.v.y *= -0.18
+		b.v.y *= -Look.k.bounce
 	elif b.v.y > 0: b.v.y = 0.0
 	b.v.x *= maxf(0, 1 - 9 * h)
 	b.rest = true

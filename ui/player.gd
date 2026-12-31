@@ -6,8 +6,7 @@ signal setting_changed(name: String)
 
 const FILE := "user://settings.json"
 const DEFAULTS := {
-	look = "clean", ## a key of Look.LOOKS
-	night = "auto", ## "day", "night" or "auto": follow the computer
+	look = "auto", ## a key of Look.LOOKS, or "auto": Daylight, and After hours when the device is dark
 	shading = true, textures = true, roughness = true,
 	calm = false, ## less movement, steady lights
 	text = 1.0, ## size of the interface
@@ -23,7 +22,7 @@ func _init() -> void:
 		if read is Dictionary: _all.merge(Game.fill(read, DEFAULTS), true)
 	_colours()
 
-func _ready() -> void: DisplayServer.set_system_theme_change_callback(func() -> void: if _all.night == "auto": change("night", "auto"))
+func _ready() -> void: DisplayServer.set_system_theme_change_callback(func() -> void: if _all.look == "auto": change("look", "auto"))
 
 func get_set(name: String) -> Variant: return _all.get(name)
 
@@ -32,8 +31,11 @@ func change(name: String, value: Variant) -> void:
 	if keep:
 		var f := FileAccess.open(FILE, FileAccess.WRITE)
 		if f: f.store_string(JSON.stringify(_all, "\t"))
-	if name in ["look", "night"]: _colours()
+	if name == "look": _colours()
 	setting_changed.emit(name)
 
-func is_night() -> bool: return _all.night == "night" or (_all.night == "auto" and DisplayServer.is_dark_mode_supported() and DisplayServer.is_dark_mode())
-func _colours() -> void: Look.use(_all.look, is_night())
+func dark_device() -> bool: return DisplayServer.is_dark_mode_supported() and DisplayServer.is_dark_mode()
+func _colours() -> void:
+	if not Look.LOOKS.has(_all.look): _all.look = "auto"
+	Look.use(_all.look if _all.look != "auto" else "after_hours" if dark_device() else "daylight")
+	RenderingServer.set_default_clear_color(Look.c.wall)

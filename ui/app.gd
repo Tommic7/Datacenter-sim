@@ -28,6 +28,7 @@ func _ready() -> void:
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
 		"tripped": say("%s switched itself off. It carried too much." % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
+		"outage_over": say("Everything is back online.", "What went wrong?", func() -> void: open_sheet("story"))
 
 ## Open the player's save, or begin a new game.
 func open_slot(name: String) -> void:

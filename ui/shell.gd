@@ -177,6 +177,7 @@ func _build_tools() -> VBoxContainer:
 func _fill_panel() -> void:
 	_stale = false
 	if _undo: _undo.disabled = not App.game.can_undo()
+	if _panel and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _stale = true; return # never take a button away from under a finger
 	var typing := get_viewport().gui_get_focus_owner()
 	if _panel and typing is LineEdit and _panel.is_ancestor_of(typing) and not typing.text == typing.get_meta("was", typing.text): _stale = true; return
 	if _panel:
@@ -258,7 +259,8 @@ func _say(text: String, action: String, run: Callable) -> void:
 	if _note: _note.queue_free()
 	var l := Kit.label(text, 16, 550)
 	var w := Pen.width(text, 16, 550)
-	if w > size.x - 90: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = size.x - 90
+	var room := size.x - 90 - (Pen.width(action, 16) + 34 if action else 0.0) # what the button leaves
+	if w > room: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = room
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 14)
 	m.add_theme_constant_override("margin_right", 14)

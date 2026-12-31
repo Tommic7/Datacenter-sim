@@ -57,7 +57,7 @@ func _sync(fresh := false) -> void:
 	map.build(game, _is_narrow())
 	for id: String in map.boxes:
 		var to: Vector2 = map.boxes[id].position
-		if fresh or not _glide.has(id): _glide[id] = [Spring.new(to.x, 130, 20), Spring.new(to.y, 130, 20)]
+		if fresh or not _glide.has(id): _glide[id] = [Spring.new(to.x, 4), Spring.new(to.y, 4)]
 		_glide[id][0].goal = to.x
 		_glide[id][1].goal = to.y
 	for id: String in _glide.keys(): if not map.boxes.has(id): _glide.erase(id)
