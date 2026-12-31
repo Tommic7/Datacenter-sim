@@ -47,7 +47,7 @@ const TREE := {
 	],
 }
 
-var _used := { "rules": true, "robot:patch": true, "tool:chip": true, "tool:tune": true } # ids that something other than a machine or a part asks for
+var _used := { "battery:2": true, "battery:3": true, "generator": true, "rules": true, "robot:patch": true, "tool:chip": true, "tool:tune": true } # ids that something other than a machine or a part asks for
 
 func order() -> int: return 80
 func fresh() -> Dictionary: return { known = {}, picks = 0, firsts = {} } ## firsts: what already gave a pick

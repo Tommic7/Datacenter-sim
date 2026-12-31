@@ -7,8 +7,6 @@ const LIST := {
 	income = { group = "Money", name = "Customers pay", options = [[0.5, "half"], [1.0, "as usual"], [1.5, "half as much again"], [2.0, "double"], [4.0, "four times"]] },
 	energy_price = { group = "Money", name = "Electricity costs", options = [[0.0, "nothing"], [0.14, "half"], [0.28, "as usual"], [0.56, "double"], [1.12, "four times"]] },
 	locks = { group = "Money", name = "Earn better parts", about = "Off: everything can be used from the start." },
-	instant_trip = { group = "Power", name = "Breakers open at once", about = "Off: they give you a moment." },
-	start_seconds = { group = "Power", name = "Machines start", options = [[0.0, "at once"], [5.0, "as usual"], [20.0, "slowly"]] },
 	tug_out = { group = "Handling", name = "A hard pull takes a plug out", about = "" },
 	hours_per_second = { group = "Time", name = "One second at normal speed is", options = [[0.25, "15 minutes"], [0.5, "half an hour"], [1.0, "an hour"], [2.0, "2 hours"]] },
 }

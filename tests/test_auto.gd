@@ -58,7 +58,7 @@ func test_only_unused_machines_go_off_and_they_return_one_by_one() -> void:
 
 func test_a_rule_saves_a_machine_when_a_feed_fails() -> void:
 	for with_rule: bool in [false, true]:
-		var a := room(9)
+		var a := room(9, { instant_trip = true })
 		g.room.get_room().amps = 7.0
 		if with_rule: rule(a, "load", g.gear.strip(rack(), "A").id, "off", "spare", { v = 45.0 })
 		ok(g.power.loads()[g.gear.strip(rack(), "A").id] > g.power.limit(g.gear.strip(rack(), "A")) / 2.0 or with_rule, "too much for one strip")

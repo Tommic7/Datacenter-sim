@@ -4,14 +4,17 @@ class_name Kit
 static func box(colour: Color, radius := 12, pad := Vector2(14, 10), shadow := false) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = colour
-	b.set_corner_radius_all(radius)
+	b.set_corner_radius_all(roundi(radius * clampf(Look.k.corner, 0.35, 1.35)))
 	b.corner_detail = 10
 	b.content_margin_left = pad.x
 	b.content_margin_right = pad.x
 	b.content_margin_top = pad.y
 	b.content_margin_bottom = pad.y
-	if shadow:
-		b.shadow_color = Color(0.07, 0.09, 0.16, 0.13)
+	if shadow and Look.k.outline > 0:
+		b.set_border_width_all(1)
+		b.border_color = Color(Look.c.outline, 0.7)
+	if shadow and Look.k.shadow > 0:
+		b.shadow_color = Color(Look.c.shadow, Look.k.shadow / 2)
 		b.shadow_size = 12
 		b.shadow_offset = Vector2(0, 3)
 	return b
