@@ -97,8 +97,7 @@ func bring(id: String) -> bool:
 func grab(p: Vector2, reach: float) -> bool:
 	var id := pick(p, reach)
 	if not _things().has(id): return false
-	_held = { id = id, by = _things()[id] - p }
-	App.select(id)
+	_held = { id = id, by = _things()[id] - p } # not chosen yet: a card that opens moves the floor away from under the finger
 	return true
 func drag(p: Vector2) -> void:
 	_held.at = p + _held.by
@@ -107,8 +106,10 @@ func drag(p: Vector2) -> void:
 	_wifi().move(_held.id, _held.at.x / M, _held.at.y / M)
 func drop(p: Vector2) -> void:
 	if p.is_finite() and _held.has("at"): _wifi().move(_held.id, _held.at.x / M, _held.at.y / M)
+	var id: String = _held.id
 	_held = {}
 	game.end_group()
+	App.select(id)
 
 func _process(dt: float) -> void:
 	time += dt

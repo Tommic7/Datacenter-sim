@@ -41,3 +41,4 @@ func dark_device() -> bool: return DisplayServer.is_dark_mode_supported() and Di
 func _colours() -> void:
 	if not Look.LOOKS.has(_all.look): _all.look = "auto"
 	Look.use(_all.look if _all.look != "auto" else "after_hours" if dark_device() else "daylight")
+	RenderingServer.set_default_clear_color(Look.c.wall)
