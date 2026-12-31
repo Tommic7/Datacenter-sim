@@ -137,6 +137,9 @@ func bring(id: String) -> bool:
 
 func pick(p: Vector2, reach: float) -> String:
 	if face == "rear":
+		if reach > 30: # ports are smaller than the finger: first the machine, then its ports
+			for d: Dictionary in here() + strips():
+				if box_of(d).has_point(p) and App.selected != d.id and not (":" in App.selected and game.gear.owner(App.selected).get("id") == d.id): return d.id
 		var port := _port_near(p, reach, func(_r: String) -> bool: return true)
 		if port and place_of(port).grow(-6).has_point(p): return port
 		var best := ""
