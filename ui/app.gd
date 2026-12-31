@@ -35,7 +35,8 @@ func _buzz(what: String, _id: String, strength: float) -> void:
 
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
-		"tripped": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
+		"rack_fell": say("%s fell over%s." % [game.rack(info.rack).name, ", and %d disk%s broke" % [info.parts, "" if info.parts == 1 else "s"] if info.parts else ""], "Stand it up", func() -> void: game.part("wild").lift(info.rack))
+		"tripped" when info.get("by") != "fall": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
 		"outage_over": say("Everything is back online.", "What went wrong?", func() -> void: open_sheet("story"))
 
 ## Open the player's save, or begin a new game.

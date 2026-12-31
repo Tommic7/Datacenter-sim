@@ -6,7 +6,7 @@ static func add_to(view: RoomView) -> void:
 	var wild: WildPart = App.game.part("wild")
 	view.add_layer(func(p: Pen) -> void: _water(p, _here(wild, "puddles", view), Vector2(view.room().get("w", 1), view.room().get("h", 1)) * 1000), -5, true) # under everything that stands there
 	view.add_layer(func(p: Pen) -> void: if wild.data.rain and wild.on(): _rain(p, view), 6, true)
-	view.add_layer(func(_p: Pen) -> void: if wild.data.loose or wild.data.puddles: view._things.queue_redraw(), 5, true)
+	view.add_layer(func(_p: Pen) -> void: if wild.data.loose or wild.data.puddles or wild.data.fallen.values().any(func(f: Dictionary) -> bool: return f.t < 3.0): view._things.queue_redraw(), 5, true)
 	for what: String in ["puddles", "magnets", "loose"]:
 		view.add_things({
 			list = func(room: Dictionary) -> Array: return [] if not wild.on() else wild.data[what].values().filter(func(t: Dictionary) -> bool: return t.room == room.get("id")).map(func(t: Dictionary) -> Dictionary: return { id = t.id, box = _box(what, t) }),
