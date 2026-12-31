@@ -500,7 +500,9 @@ func _draw_frame(p: Pen) -> void:
 		if p.px < 1.6: for i in units() * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
 	if seen == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
 	var ink := Look.ink_on(colour)
-	p.text(rack().name, Vector2(x0 + 24, -34), 22, ink, -1, 600, 400)
+	var logo: String = game.looks.data.logo
+	if logo: LogoArt.draw(p, logo, Rect2(x0 + 20, -50, 32, 32))
+	p.text(rack().name, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
 	p.text(seen, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
 	for i in range(0, units(), 1 if p.px < 1 else 2): p.text(str(units() - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
 
@@ -530,7 +532,7 @@ func _draw_still(p: Pen) -> void:
 			var at: Variant = port_at(ref)
 			if at == null: continue
 			var type: String = game.gear.port(ref).type
-			MachineArt.plug(p, type, at - Catalog.PORT[type].size / 2, Color(Look.cable(game, c), _dim(c)))
+			MachineArt.plug(p, type, at - Catalog.PORT[type].size / 2, Color(Look.paint({ paint = c.spec.get("plug_a" if ref == c.a else "plug_b", "") }, Look.cable(game, c)), _dim(c)))
 
 func _draw_lights(p: Pen) -> void:
 	if not rack(): return
@@ -587,6 +589,7 @@ func _draw_wires(p: Pen) -> void:
 		var colour := Look.cable(game, c)
 		if c.id == App.selected: p.path(line, Color.WHITE, Catalog.CABLE[c.type].d + 7)
 		p.cable(line, Catalog.CABLE[c.type].d, Color(colour, _dim(c)))
+		if c.spec.get("stripe"): _stripe(p, line, Catalog.CABLE[c.type].d, Color(Look.paint({ paint = c.spec.stripe }, colour), _dim(c)))
 		if c.label:
 			for ref: String in [c.a, c.b]:
 				var at: Variant = port_at(ref)
@@ -596,6 +599,18 @@ func _draw_wires(p: Pen) -> void:
 		var type := Catalog.cable_for(game.gear.port(_held.port).type, game.gear.port(_held.to).type) if _held.to else ""
 		var d: float = Catalog.CABLE[type].d if type else { c14 = 8.0, c13 = 8.0, rj45 = 5.6 }.get(game.gear.port(_held.port).type, 3.2)
 		p.cable(_held.rope.curve(), d, Look.cable(game, { type = type, a = _held.port, b = _held.to }) if type else Look.c.accent)
+
+## Rings of a second colour, all along the cable.
+func _stripe(p: Pen, line: PackedVector2Array, d: float, colour: Color) -> void:
+	var left := 6.0
+	for i in line.size() - 1:
+		var gap := line[i].distance_to(line[i + 1])
+		var on := left
+		while on < gap:
+			var way := (line[i + 1] - line[i]) / gap
+			p.to.draw_line(line[i] + way * on, line[i] + way * minf(on + 5, gap), colour, d)
+			on += 14
+		left = on - gap
 
 func _flag(p: Pen, at: Vector2, text: String) -> void:
 	var w := Pen.width(text, 7, 600) + 6
