@@ -5,6 +5,8 @@ func texts(g: Game, n := 0) -> Array:
 	var all := story(g).chains()
 	ok(all.size() > n, "there is a story number %d" % n)
 	return all[n].steps.map(func(s: Dictionary) -> String: return s.text) if all.size() > n else []
+const BARE := { start_battery_kw = 0.0 } ## the grid goes, and everything with it
+const QUICK := { instant_trip = true } ## a breaker does not wait until it is warm
 ## A working room with more servers, all cabled and online.
 func room(servers := 1, own := {}) -> Game:
 	var g := working(own)
@@ -53,7 +55,7 @@ func test_your_own_mistake_counts_when_a_customer_notices() -> void:
 	ok(not story(g).any(), "read")
 
 func test_the_grid_explains_everything_behind_it() -> void:
-	var g := room()
+	var g := room(1, BARE)
 	g.faults.start("grid")
 	g.run_seconds(1)
 	lose(g, "The school", [servers(g)[0]])
@@ -83,7 +85,7 @@ func test_a_closet_with_one_feed_gets_no_tip_about_two() -> void:
 
 ## Four servers that each hang on both strips, with breakers that hold one half but not the whole.
 func tight() -> Game:
-	var g := room(4)
+	var g := room(4, QUICK)
 	g.room.get_room().amps = 4.0
 	g.run_seconds(1)
 	ok(not story(g).any(), "holds with two feeds")
@@ -101,7 +103,7 @@ func test_losing_a_feed_overloads_the_other_and_the_chain_starts_at_the_feed() -
 	ok("less than half" in story(g).chains()[0].tip, "the tip is about the load")
 
 func test_one_machine_too_many_is_named() -> void:
-	var g := room(1)
+	var g := room(1, QUICK)
 	g.room.get_room().amps = 1.5
 	g.run_seconds(1)
 	ok(not story(g).any(), "holds with one server")
@@ -189,7 +191,7 @@ func test_undo_can_be_the_cause() -> void:
 	same(texts(g)[0], "Undo took back an earlier step.", "first cause")
 
 func test_the_story_is_saved_and_a_damaged_one_starts_afresh() -> void:
-	var g := room()
+	var g := room(1, BARE)
 	g.faults.start("grid")
 	g.run_seconds(1)
 	var h := Game.new()
@@ -213,7 +215,7 @@ func test_the_story_is_saved_and_a_damaged_one_starts_afresh() -> void:
 		same(story(h).chains(), [], "without the damaged story")
 
 func test_another_part_can_teach_it() -> void:
-	var g := room()
+	var g := room(1, BARE)
 	var s := story(g)
 	s.explain("feed", func(feed: String) -> Array:
 		if not g.faults.on("grid"): return []
@@ -231,7 +233,7 @@ func test_another_part_can_teach_it() -> void:
 	same(texts(g), ["Compute server 1 overheated."], "and for a machine")
 
 func test_never_more_than_five_steps_and_little_to_remember() -> void:
-	var g := room(4)
+	var g := room(4, QUICK)
 	g.room.get_room().amps = 4.0
 	for i in 30:
 		g.faults.start("feed", g.power.feeds()[1])
@@ -243,3 +245,17 @@ func test_never_more_than_five_steps_and_little_to_remember() -> void:
 		g.run_seconds(8)
 		g.happened.emit("customer_on", { customer = "The studio" })
 	ok(story(g).data.notes.size() < 140, "%d notes kept" % story(g).data.notes.size())
+
+func test_batteries_and_heat_have_their_own_words() -> void:
+	var g := room()
+	g.faults.start("grid")
+	g.run_seconds(1)
+	ok(not story(g).any(), "the batteries carry it")
+	for f: String in g.power.feeds(): g.supply.feed(f).batt = 0.001
+	g.run_seconds(3)
+	same(texts(g).slice(0, 2), ["The grid failed.", "2 sets of batteries ran out."], "the batteries")
+	g = room(10, { busy = 1.0 })
+	g.faults.start("cooler-fan", g.room.get_room().coolers.keys()[0])
+	g.run_seconds(1500)
+	same(texts(g)[0], "The fan of Air handler 1 stopped.", "the fan")
+	ok("too hot" in texts(g)[1], texts(g)[1])
