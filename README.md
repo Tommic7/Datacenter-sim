@@ -222,6 +222,19 @@ PartArt.draw(pen, game.bench.sort(id), box, part)   # one part, as large as fits
 ```
 Everything is drawn in real millimetres. A new sort of part gets its own drawing in `drawing/part_art.gd`; until then it is a box with its name. `plays/parts.gd` shows all of them.
 
+### Sound
+`rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.
+```gdscript
+App.felt.emit("lid", "d3", 1.0)           # any one-shot by name: sound/files/lid_1.ogg to lid_4.ogg is enough
+var noise: NoisePart = game.part("noise")  # a steady sound, in your part's begin()
+noise.source("generators", func() -> Array: return [{ sort = "generator", id = "g1", level = 0.5, room = "p1" }])
+```
+- Ready and waiting for a source: `battery`, `battery_low`, `generator` (its starter comes by itself) and `filter_clogged`. `source("rooms", …)` replaces the simple air handlers. A new sort: `noise.sort(…)`.
+- Fans follow the watts and the air. `wear` from 0.7 on a fan, disk or power supply is heard, marked in the view and said on the card.
+- Every steady sound comes from something on the screen, and trouble is always shown as well. No music and no beeps from the interface.
+- A look can say how it sounds: `sound = "soft"`, `"dry"` or `"toy"` in its entry in `LOOKS`.
+- `tools/play.sh sound` plays it all and leaves a recording in `shots/sound.wav`.
+
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.
 

@@ -52,7 +52,7 @@ const LOOKS := {
 			feed_a = "#15788f", feed_b = "#c25a0a", copper = "#3c69b5", fibre = "#962c70",
 		},
 		k = { shade = 0.85, shadow = 0.38, grain = 0.7, sheen = 0.8, glow = 0.55, hz = 2.3 } },
-	cosy = { name = "Warm and cosy", about = "A lamp, green walls and a wooden floor.",
+	cosy = { name = "Warm and cosy", about = "A lamp, green walls and a wooden floor.", sound = "soft",
 		c = {
 			wall = "#40574c", floor = "#8a6544", line = "#74533a", skirting = "#e0d3bb", room_wall = "#6d8478", room_floor = "#a47c56",
 			ink = "#f7efe0", soft = "#cdc6b4", panel = "#2f3f38", sunken = "#40544a", accent = "#f4bd6a", on_accent = "#33220a", tint = "#4d5136", warn_ink = "#ffc08a", good_ink = "#9fe0b6",
@@ -62,7 +62,7 @@ const LOOKS := {
 			feed_a = "#3a9aa8", feed_b = "#dd7a34", copper = "#6d93cf", carrier = "#ecb53a", fibre = "#c4619b", live = "#7fdc9a", off = "#75695d", shadow = "#1a100a", lamp = "#ffc071",
 		},
 		k = { corner = 1.3, shade = 0.45, shadow = 0.34, grain = 0.35, sheen = 0.25, glow = 0.7, pool = 0.9, hz = 2.1, camera = 9.5 } },
-	blueprint = { name = "Blueprint", about = "A technical drawing you can build in.",
+	blueprint = { name = "Blueprint", about = "A technical drawing you can build in.", sound = "dry",
 		c = {
 			wall = "#1f4a86", floor = "#1b4279", line = "#3a67a6", skirting = "#1f4a86", room_wall = "#2b5ca6", room_floor = "#1b4279", grid = "#2b5794",
 			ink = "#f2f7ff", soft = "#b9d0ee", panel = "#17386a", sunken = "#22508f", accent = "#ffd166", on_accent = "#17305a", tint = "#34557f", warn_ink = "#ffc489", good_ink = "#8ff0c0",
@@ -93,7 +93,7 @@ const LOOKS := {
 			feed_a = "#3fe0ff", feed_b = "#ff8c1a", copper = "#6fb1ff", carrier = "#ffe100", fibre = "#ff7ad1", live = "#5dffa8", warn = "#ff8c1a", off = "#808080", outline = "#ffffff",
 		},
 		k = { corner = 0.6, outline = 1.3, shade = 0.0, shadow = 0.0, grain = 0.0, sheen = 0.0, glow = 0.0, vent = "line", cable = 1.0, hz = 3.0, camera = 14.0, bounce = 0.0 } },
-	toy_box = { name = "Toy box", about = "Chunky, bright and a little bouncy.",
+	toy_box = { name = "Toy box", about = "Chunky, bright and a little bouncy.", sound = "toy",
 		c = {
 			wall = "#bfe0ee", floor = "#f7e6c4", line = "#ecd4a6", skirting = "#ffffff", room_wall = "#e8604c", room_floor = "#f7e6c4",
 			ink = "#2b2f55", soft = "#50557a", panel = "#fffaf0", sunken = "#f3ead8", accent = "#c4283f", tint = "#fdeaea", warn_ink = "#96470a", good_ink = "#1b6b48",
