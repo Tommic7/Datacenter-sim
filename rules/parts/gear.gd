@@ -172,6 +172,8 @@ func mount(id: String, rack: String, slot := -1) -> Dictionary:
 	if d.rack == rack and d.slot == slot: return Game.yes({ slot = slot })
 	if not fits(rack, slot, u, id): return Game.no("Something is already there.")
 	if d.rack and cables_of(id): return Game.no("Unplug its cables first.")
+	var why: String = game.water.why_not_in(rack, d.get("parts", {}).values().map(func(p: Dictionary) -> String: return p.sort))
+	if why: return Game.no(why)
 	game.mark()
 	d.rack = rack
 	d.slot = slot

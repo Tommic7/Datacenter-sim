@@ -6,6 +6,8 @@ class_name AirPart extends Part
 const RISE := 13.0 ## degrees a machine adds to the air that goes through it
 const FRONT := 0.9 ## metres in front of a rack where it takes its air from
 const MOST := 90.0
+const CURVE_AT := [20.0, 27.0, 34.0, 41.0] ## degrees in front of a machine
+const CURVE := [0.4, 0.46, 0.82, 1.0] ## how fast its fans turn there, as they come from the factory: 0 to 1
 
 func order() -> int: return 15
 
@@ -44,6 +46,7 @@ func fresh() -> Dictionary:
 		racks = {}, ## rack -> { bottom, top }: degrees in front of it
 		temps = {}, ## machine -> degrees of the air it takes in
 		heat = {}, ## machine -> "slow" or "off"
+		curves = {}, ## machine -> how fast its fans turn at each of CURVE_AT
 		coolers = {}, ## air handler -> { off, fan, comp, clog, wait }. fan, comp: true when broken
 	}
 
@@ -77,6 +80,7 @@ func loaded() -> void:
 		if not k is String or not data[list][k] is float or not is_finite(data[list][k]): data[list].erase(k)
 		else: data[list][k] = clampf(data[list][k], -30.0, MOST)
 	for k in data.heat.keys(): if not k is String or not (data.heat[k] is String and data.heat[k] in ["slow", "off"]): data.heat.erase(k)
+	for k in data.curves.keys(): if not (k is String and good_curve(data.curves[k])): data.curves.erase(k)
 	for k in data.racks.keys():
 		var r: Variant = data.racks[k]
 		if not (k is String and r is Dictionary and r.get("bottom") is float and r.get("top") is float and is_finite(r.bottom) and is_finite(r.top)): data.racks.erase(k)
@@ -87,7 +91,9 @@ func loaded() -> void:
 		c.clog = minf(c.clog, 1.0)
 		data.coolers[k] = c
 
-func undone(was: Dictionary) -> void: game.state.parts[id] = was # undo does not cool a room
+func undone(was: Dictionary) -> void: # undo does not cool a room
+	was.curves = data.curves
+	game.state.parts[id] = was
 
 # ---------- questions ----------
 
@@ -111,7 +117,25 @@ func temp(d: Dictionary) -> float: return data.temps.get(d.id, inlet(d))
 func shut(machine: String) -> bool: return data.heat.get(machine, "") == "off"
 func slow(machine: String) -> bool: return data.heat.get(machine, "") == "slow"
 ## How much more power its fans make a machine use. Fans follow the cube of their speed.
-func fans(machine: String) -> float: return 1.0 + 0.12 * pow(clampf((data.temps.get(machine, 22.0) - 25.0) / 12.0, 0.0, 1.0), 3.0)
+func fans(machine: String) -> float:
+	var d := game.device(machine)
+	if not d: return 1.0
+	return 0.93 if game.water.in_bath(d) else 1.0 + 0.128 * (pow(fan_speed(d), 3.0) - 0.064)
+
+static func good_curve(c: Variant) -> bool: return c is Array and c.size() == CURVE.size() and c.all(func(v: Variant) -> bool: return v is float and v >= 0.1 and v <= 1.0)
+func curve(machine: String) -> Array: return data.curves.get(machine, CURVE)
+static func on_curve(c: Array, degrees: float) -> float:
+	for i in range(1, CURVE_AT.size()): if degrees < CURVE_AT[i]: return lerpf(c[i - 1], c[i], clampf((degrees - CURVE_AT[i - 1]) / (CURVE_AT[i] - CURVE_AT[i - 1]), 0.0, 1.0))
+	return c[-1]
+func _reads(d: Dictionary) -> float: return inlet(d) + 26.0 * pow(game.hardware.dead_fans(d), 1.5) # the others make up for a dead one
+## How fast the fans of a machine turn, 0 to 1, as its curve says.
+func fan_speed(d: Dictionary) -> float: return on_curve(curve(d.id), _reads(d))
+## The same against how fast they would turn with the curve they came with: 1 is as designed.
+func against_factory(d: Dictionary) -> float: return fan_speed(d) / on_curve(CURVE, _reads(d)) if data.curves.has(d.id) else 1.0
+## The air that goes through a machine now, 0 to 1.
+func airflow(d: Dictionary) -> float: return fan_speed(d) * (1.0 - game.hardware.dead_fans(d)) if game.power.running(d) and not game.water.in_bath(d) else 0.0
+## What a curve that is not the factory's adds to the warmth inside, in degrees.
+func strain(d: Dictionary) -> float: return clampf(10.0 * (1.0 / against_factory(d) - 1.0), -2.5, 25.0) if data.curves.has(d.id) else 0.0
 func outside(place := "") -> float: return game.room.get_room(place).get("outside", game.rules.outside) + (12.0 if game.faults.on("heatwave") else 0.0)
 
 ## The state of an air handler: { off, fan, comp, clog, wait }.
@@ -135,7 +159,7 @@ static func _shared(a: Rect2, b: Rect2) -> float: return a.intersection(b).get_a
 ## How much of the warm air behind other racks blows into the front of this one: 0 to 0.4.
 func breath(r: Dictionary) -> float:
 	var n := 0.0
-	for o: Dictionary in game.room.racks_in(r.room): if o.id != r.id and absf(o.x - r.x) < 2.0 and absf(o.y - r.y) < 4.0: n += _shared(front(r), back(o)) / (RoomPart.RACK.x * 0.6) * 0.2
+	for o: Dictionary in game.room.racks_in(r.room): if o.id != r.id and absf(o.x - r.x) < 2.0 and absf(o.y - r.y) < 4.0: n += _shared(front(r), back(o)) / (RoomPart.RACK.x * 0.6) * 0.2 * (1.0 - game.water.door(o.id))
 	return minf(0.4, n) * (0.25 if game.room.get_room(r.room).get("aisle_doors", false) else 1.0)
 ## Air outlets that serve this rack. One between two racks counts for both, by how much of it they cover.
 func tiles(id: String) -> float: return _floor(game.rack(id).room).get(id, 0.0)
@@ -186,8 +210,8 @@ func _room(p: Dictionary, seconds: float) -> void:
 	var want := {}
 	var kw := 0.0
 	for r: Dictionary in racks:
-		var w := game.power.rack_watts(r.id)
-		kw += w / 1000.0
+		var w := game.power.rack_watts(r.id) - game.water.inside(r.id)
+		kw += w * (1.0 - game.water.door(r.id)) / 1000.0
 		want[r.id] = need(w)
 		got[r.id] = want[r.id] if p.coolers.is_empty() else 0.0
 	var cap := 0.0
@@ -233,7 +257,7 @@ func _room(p: Dictionary, seconds: float) -> void:
 		if game.rules.heat and w > 0.0:
 			var air := minf(w, maxf(got[r.id] + w * free, w * (0.62 if flows else 0.45)))
 			var again := minf(0.75, maxf(0.0, 1.0 - air / w) + leak(r))
-			var mix := cold + again / (1.0 - again) * RISE
+			var mix := cold + again / (1.0 - again) * RISE * (1.0 - game.water.door(r.id))
 			to = { bottom = lerpf(cold, mix, 0.55), top = mix + game.power.rack_watts(r.id) / 1000.0 * 0.03 }
 		var now: Dictionary = data.racks.get_or_add(r.id, { bottom = cold, top = cold })
 		if not game.rules.heat: now.merge(to, true); continue
@@ -245,12 +269,15 @@ func _machines(seconds: float) -> void:
 	for d: Dictionary in game.devices():
 		if not d.rack or game.gear.is_strip(d) or game.kind(d).max <= 0.0: continue
 		var to: float = inlet(d)
-		if game.rules.heat and d.on: to += 26.0 * pow(game.hardware.dead_fans(d), 1.5)
+		var wet := game.water.in_bath(d)
+		if game.rules.heat and wet: to = game.water.fluid(d.rack) + 2.0
+		elif game.rules.heat and d.on: to = _reads(d) + strain(d)
 		var t := _ease(data.temps.get(d.id, to), to, 3.0, seconds)
 		data.temps[d.id] = t
 		var was: String = data.heat.get(d.id, "")
 		var now := ""
-		if game.rules.heat and d.on: now = "off" if t > game.rules.stop_at or (was == "off" and t > game.rules.again_at) else "slow" if t > game.rules.slow_at else ""
+		if game.rules.heat and d.on: # in a bath everything cools down together, so the machines start again one after the other
+			now = "off" if t > (game.rules.bath_stop if wet else game.rules.stop_at) or (was == "off" and t > (game.rules.bath_again - d.slot * 0.4 if wet else game.rules.again_at)) else "slow" if t > (game.rules.bath_slow if wet else game.rules.slow_at) else ""
 		if now == was: continue
 		if now: data.heat[d.id] = now
 		else: data.heat.erase(d.id)
@@ -273,6 +300,16 @@ func switch_cooler(c: String, on: bool) -> Dictionary:
 	if not game.room.cooler(c): return Game.no("That is already gone.")
 	cooler(c).off = not on
 	game.touch("heat")
+	return Game.yes()
+
+## How fast fans turn at each of CURVE_AT, for these machines. An empty curve is the one they came with.
+func set_curve(ids: Array, to: Array) -> Dictionary:
+	if to and not good_curve(to): return Game.no("That is not a fan curve.")
+	game.mark()
+	for m: String in ids:
+		if to and to != CURVE: data.curves[m] = to.duplicate()
+		else: data.curves.erase(m)
+	game.touch("fans")
 	return Game.yes()
 
 ## A new belt or compressor.
@@ -350,8 +387,9 @@ func alerts() -> Array:
 		var d := game.device(m)
 		if not d or not d.on: continue
 		var more := { rack = d.rack, place = game.rack(d.rack).get("room", "") }
-		if data.heat[m] == "off": out.append(AlertsPart.say("hot " + m, 1, m, d.name + " switched itself off because of heat", "Cool the front of the rack. It starts again by itself.", more))
-		else: out.append(AlertsPart.say("hot " + m, 2, m, d.name + " is slowed down by heat", "Cool the front of the rack.", more))
+		var fix := "Cool the liquid it lies in." if game.water.in_bath(d) else "Its fans turn too slowly. Give them a faster curve." if strain(d) > 5.0 else "Cool the front of the rack."
+		if data.heat[m] == "off": out.append(AlertsPart.say("hot " + m, 1, m, d.name + " switched itself off because of heat", fix + " It starts again by itself.", more))
+		else: out.append(AlertsPart.say("hot " + m, 2, m, d.name + " is slowed down by heat", fix, more))
 	return out
 
 ## Why a machine stopped, for "What went wrong".

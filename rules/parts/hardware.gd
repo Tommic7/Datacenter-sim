@@ -236,7 +236,7 @@ func tick(hours: float, seconds: float) -> void:
 
 ## Warmth doubles the chance every ten degrees, age adds to it, and a rebuild works the other disks hard.
 func _maybe_break(d: Dictionary, hours: float) -> void:
-	var warm: float = pow(2.0, (game.air.temp(d) - 25.0) / 10.0) * game.rules.breakdowns * hours / game.rules.part_year
+	var warm: float = pow(2.0, (game.air.temp(d) - (40.0 if game.water.in_bath(d) else 25.0)) / 10.0) * game.rules.breakdowns * hours / game.rules.part_year
 	var sum := 0.0
 	var odds := []
 	var hard := 4.0 if array(d) == "rebuilding" else 1.0

@@ -133,9 +133,10 @@ func cost_now() -> float:
 	var n := 0.0
 	for r: Dictionary in game.room.rooms():
 		var f := flow(r.id)
-		n += f.buy * price() - f.sell * sell_price() - heat_now(r.id) * game.rules.heat_price
+		n += f.buy * price() - f.sell * sell_price() - heat_now(r.id) * heat_worth(r.id) * game.rules.heat_price
 	return n
 ## Heat that goes to the homes, kW.
+func heat_worth(p: String) -> float: return 1.0 + game.water.share(p) * clampf((game.water.degrees(p) - 20.0) / 15.0, 0.0, 1.0) ## warm water heats a house better than warm air
 func heat_now(p: String) -> float: return used(p) * 0.85 if place(p).homes > 0 else 0.0
 
 ## Hour by hour, with the hour that is going on last.
@@ -156,7 +157,7 @@ func settle(hours: float) -> float:
 		var f := flow(r.id)
 		var x := place(r.id)
 		if f.store != 0.0: x.kwh = clampf(x.kwh + f.store * hours * ((1.0 - game.rules.store_loss) if f.store > 0.0 else 1.0), 0.0, most_kwh(r.id))
-		var heat: float = heat_now(r.id) * hours * game.rules.heat_price
+		var heat: float = heat_now(r.id) * heat_worth(r.id) * hours * game.rules.heat_price
 		var sold: float = f.sell * hours * sell_price()
 		var cost: float = f.buy * hours * price() - sold - heat
 		for k: String in ["used", "made"]: now[k] += f[k] * hours

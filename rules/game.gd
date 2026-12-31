@@ -40,6 +40,7 @@ var alerts: AlertsPart
 var bench: BenchPart
 var wiring: WiringPart
 var looks: LooksPart
+var water: WaterPart
 
 ## Who is acting now: "player", "rule" or "robot". See act_as.
 var who := "player"

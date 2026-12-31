@@ -346,6 +346,7 @@ func put(id: String, machine: String, place: String) -> Dictionary:
 	var have := build_of(d)
 	if from and from.id == machine: have.parts.erase(was)
 	var why := misfit(have.case, place, p.sort, have.parts)
+	if not why: why = game.water.why_not_in(d.rack, [p.sort])
 	if not why: why = _in_the_way(d, place)
 	if not why and from: why = _in_the_way(from, was)
 	if why: return Game.no(why)
@@ -380,6 +381,7 @@ func fit(machine: String, place: String, s: String) -> Dictionary:
 	var have := build_of(d)
 	have.parts.erase(place)
 	var why := misfit(have.case, place, s, have.parts)
+	if not why: why = game.water.why_not_in(d.rack, [s])
 	if not why: why = _in_the_way(d, place)
 	if not why and old and _plugged(old): why = "Unplug its cables first."
 	if why: return Game.no(why)
