@@ -18,6 +18,7 @@ var _cash: Label
 var _date: Label
 var _speeds: Dictionary = {}
 var _undo: Button
+var _mode := ""
 var _stale := true
 var _scroll := 0
 var _settle := 0 # frames in which wrapped text may still change height
@@ -34,6 +35,7 @@ func _ready() -> void:
 	resized.connect(_build)
 	var later := func() -> void: _stale = true
 	App.game.changed.connect(func(_w: String) -> void: _stale = true)
+	App.game.rules_changed.connect(func() -> void: if App.game.state.mode != _mode: _mode = App.game.state.mode; _build())
 	App.view_changed.connect(_build)
 	App.selected_changed.connect(later)
 	App.sheet_changed.connect(func() -> void: _scroll = 0; _build())
@@ -63,7 +65,7 @@ func _process(dt: float) -> void:
 		_cash.text = MoneyPart.euro(App.game.money.data.cash) if App.game.rules.money else "Free play"
 		var h := int(App.game.state.hours)
 		_date.text = "Month %d, day %d" % [h / 720 + 1, h / 24 % 30 + 1] if shape == "wide" else "Day %d" % (h / 24 + 1)
-	if _stale: _fill_panel()
+	if _stale and not _pressing(): _fill_panel()
 	elif _settle > 0:
 		_settle -= 1
 		_place()
@@ -106,15 +108,15 @@ func _build_bar() -> Control:
 func _build_clock() -> Control:
 	_speeds = {}
 	var kids := []
-	for s: float in [0.0, 1.0, 3.0, 8.0]:
+	for s: float in SandboxPart.SPEEDS if App.game.state.mode == "sandbox" else [0.0, 1.0, 3.0, 8.0]:
 		if shape == "tall" and s > 0: continue
-		var b := Kit.button("" if s == 0 else "%d×" % s, func() -> void: App.game.state.speed = s; _show_speed(), "Bare", "pause" if s == 0 else "")
+		var b := Kit.button(_times(s), func() -> void: App.game.state.speed = s; _show_speed(), "Bare", "pause" if s == 0 else "")
 		b.tooltip_text = "Pause" if s == 0 else ""
 		_speeds[s] = b
 		kids.append(b)
 	if shape == "tall": # one button that steps through the speeds
 		var step := Kit.button("1×", func() -> void:
-			App.game.state.speed = { 1.0: 3.0, 3.0: 8.0 }.get(App.game.state.speed, 1.0)
+			App.game.state.speed = { 1.0: 3.0, 3.0: 8.0, 8.0: 0.1 if App.game.state.mode == "sandbox" else 1.0 }.get(App.game.state.speed, 1.0)
 			_show_speed(), "Bare")
 		_speeds[1.0] = step
 		kids.append(step)
@@ -126,8 +128,9 @@ func _build_clock() -> Control:
 	# on an upright phone everything to press is near the thumb: these stand above the dock, and settings is in it
 	return Kit.row([_pill([_undo]), _pill(kids)] if shape == "tall" else [_pill(kids), _pill([_undo, set])], 8)
 
+static func _times(s: float) -> String: return "" if s == 0 else "⅒×" if s < 1 else "%d×" % s
 func _show_speed() -> void:
-	if shape == "tall" and App.game.state.speed > 0: _speeds[1.0].text = "%d×" % App.game.state.speed
+	if shape == "tall" and App.game.state.speed > 0: _speeds[1.0].text = _times(App.game.state.speed)
 	for s: float in _speeds:
 		_speeds[s].theme_type_variation = "Button" if is_equal_approx(s, App.game.state.speed) or (shape == "tall" and (s > 0) == (App.game.state.speed > 0)) else "Bare"
 
@@ -161,11 +164,11 @@ func _build_dock() -> PanelContainer:
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.add_theme_font_size_override("font_size", 13)
-			b.custom_minimum_size = Vector2(64, 54)
+			b.custom_minimum_size = Vector2(64 if shape == "low" else minf(64, (size.x - 26) / all.size() - 4), 54)
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			for s: String in ["normal", "hover", "pressed", "hover_pressed"]:
 				var box: StyleBoxFlat = theme.get_stylebox(s, b.theme_type_variation).duplicate()
-				box.content_margin_left = 6; box.content_margin_right = 6; box.content_margin_top = 6; box.content_margin_bottom = 5
+				box.content_margin_left = 2; box.content_margin_right = 2; box.content_margin_top = 6; box.content_margin_bottom = 5
 				b.add_theme_stylebox_override(s, box)
 		if i.get("badge", 0): b.text += "  %d" % i.badge
 		kids.append(b)
@@ -186,11 +189,13 @@ func _build_tools() -> VBoxContainer:
 	kids.append(fit)
 	return Kit.column(kids, 8)
 
+## A finger is down on the panel. Its buttons must stay until it is lifted, or the press would be lost.
+func _pressing() -> bool: return _panel != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _panel.get_global_rect().has_point(get_global_mouse_position())
+
 ## The card or the open sheet. Filled again whenever something changes, without losing the place in a long list.
 func _fill_panel() -> void:
 	_stale = false
 	if _undo: _undo.disabled = not App.game.can_undo()
-	if _panel and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): _stale = true; return # never take a button away from under a finger
 	var typing := get_viewport().gui_get_focus_owner()
 	if _panel and typing is LineEdit and _panel.is_ancestor_of(typing) and not typing.text == typing.get_meta("was", typing.text): _stale = true; return
 	if _panel:

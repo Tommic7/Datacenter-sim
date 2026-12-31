@@ -4,6 +4,9 @@ class_name Sheet extends RefCounted
 var game: Game:
 	get: return App.game
 
+## Show the panel again after a change that is not in the game, such as an open choice.
+func again() -> void: App.selected_changed.emit()
+
 func title() -> String: return ""
 func icon() -> String: return "more"
 func order() -> int: return 100

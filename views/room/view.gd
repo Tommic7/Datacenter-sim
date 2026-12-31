@@ -53,8 +53,10 @@ func things() -> Array: ## [{ id, box, sort }], boxes in metres
 	return out
 
 func pick(p: Vector2, reach: float) -> String:
+	var all := things()
+	all.reverse() # what is drawn last lies on top
 	for grow: float in [0.0, reach]:
-		for t: Dictionary in things(): if Rect2(t.box.position * M, t.box.size * M).grow(grow).has_point(p): return t.id
+		for t: Dictionary in all: if Rect2(t.box.position * M, t.box.size * M).grow(grow).has_point(p): return t.id
 	return ""
 func place_of(id: String) -> Rect2:
 	for t: Dictionary in things(): if t.id == id: return Rect2(t.box.position * M, t.box.size * M)

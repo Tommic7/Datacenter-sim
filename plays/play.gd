@@ -34,6 +34,11 @@ func _press(at: Vector2, down: bool) -> void:
 		t.pressed = down
 		_send(t)
 	else:
+		if down: # the mouse goes there first, as a real one does
+			var there := InputEventMouseMotion.new()
+			there.position = at
+			there.global_position = at
+			_send(there)
 		var m := InputEventMouseButton.new()
 		m.position = at
 		m.global_position = at
@@ -83,5 +88,7 @@ func press(text: String) -> void:
 	if scroll:
 		scroll.ensure_control_visible(b)
 		await tree.process_frame
+		b = find_button(text) # the panel may have been filled again meanwhile
+		if b == null: wrong.append("'%s' stays there" % text); return
 	ok(tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)), "'%s' is on the screen" % text)
 	await tap(b.get_global_rect().get_center() * tree.root.content_scale_factor)
