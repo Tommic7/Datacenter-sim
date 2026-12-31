@@ -140,7 +140,8 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 - `ping(from, to)` gives `{ ok, path, ms, loss }`, or `ok = false` and `why = { code, text, fix, at }`. `from` and `to` are a machine, its management port `"d3.m"`, a person on Wi-Fi `"w1"`, `Net.ROUTER` or `Net.INTERNET`. `tell(from, to)` says the same step by step.
 - `address(id)` is `{ ip, prefix, gw, from… }`. `link(id)` is `{ vlan, switches }`: the network it is in and the switches it hangs on now.
 - Settings: `set_host set_port set_net add_net rename_net drop_net set_lan set_guard`. `set_lan(machine, network)` is the easy one: the machine's switch ports follow it wherever it is plugged in. `set_dirt(cable, 0 to 2)` for a dirty fibre.
-- `game.part("patching")` picks the ports for "Connect its cables". `second(id)` and `add_second(id)` hang a second cable on another switch.
+- `game.part("patching")` picks the ports for "Connect its cables". `second(id)` and `add_second(id)` hang a second cable on another switch. `between(a, b)` picks the two ports for a cable from one machine to another, or says why none will do.
+- An access point explains itself: `game.part("wireless").next_step(id)` gives `{ step, text, button, with }`, and `do_step(id)` does it.
 - Trouble: `game.faults.start("line", line)` cuts a line in the street. The carrier mends it in `line_hours`.
 - `game.part("practice").start()` breaks something that matters and `mend()` puts it back. `mended` is told when the player has solved it.
 
@@ -248,6 +249,11 @@ noise.source("generators", func() -> Array: return [{ sort = "generator", id = "
 - Every steady sound comes from something on the screen, and trouble is always shown as well. No music and no beeps from the interface.
 - A look can say how it sounds: `sound = "soft"`, `"dry"` or `"toy"` in its entry in `LOOKS`.
 - `tools/play.sh sound` plays it all and leaves a recording in `shots/sound.wav`.
+
+### The network views
+- `views/network`: the map. `map.gd` (`NetMap`) decides where the boxes and cables go and draws nothing; `view.gd` draws. Drag from box to box to hang a cable. `follow(from, to)` sends one message and `step(1)` or `step(-1)` moves it; while it runs `App.selected` is `"message"`. The outside world is `"internet"`.
+- `views/wifi`: the floor plan, reached from the map. `field.gdshader` works out the signal behind walls once per change, for up to 8 access points and 96 walls; `waves.gdshader` draws the waves and the coverage.
+- `NetChain` in `ui/net_chain.gd` is the small drawing of access point, PoE switch and servers.
 
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.

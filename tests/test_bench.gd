@@ -189,4 +189,4 @@ func test_two_parts_change_places() -> void:
 	ok(not g.bench.swap(two, a, "disk1").ok, "a processor is no disk")
 	ok(g.bench.data.shelf.has(two), "and nothing moved")
 	g.undo()
-	same(g.device(a).parts.has("cpu1"), false, "undone in one step")
+	same(g.device(a).parts.cpu1.id, two, "undone in one step")

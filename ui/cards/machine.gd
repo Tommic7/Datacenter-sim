@@ -5,6 +5,7 @@ func title(id: String) -> String: return game.device(id).get("name", "")
 func fill(into: VBoxContainer, id: String) -> void:
 	var d := game.device(id)
 	if not d: return
+	if d.has("floor"): return # an access point hangs on a ceiling: see network.gd
 	var k := game.kind(d)
 	if game.gear.is_strip(d):
 		var s: float = game.power.loads().get(id, 0.0)

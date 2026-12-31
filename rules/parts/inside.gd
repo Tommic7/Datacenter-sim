@@ -23,13 +23,14 @@ const N := 20 ## the lid of a processor is N by N small squares, to spread paste
 
 var _at := {} # machine -> { cpu1 = degrees }
 var _pace := {} # machine -> { cpu1 = 0.2 to 1 }, only of those that slow down
+var _still := {} # machine -> [what decided its heat, look()], so that a machine in which nothing changes costs nothing
 var _saved := {} # machine -> watts it draws less than its parts say
 
 func order() -> int: return 16
 func rules() -> Dictionary: return { chip_heat = true, chip_slow = 95.0 } ## chip_heat false: chips stay cool whatever is on them
 func choices() -> Dictionary: return { chip_heat = { group = "Heat", name = "Chips can get too hot", about = "Off: any cooler will do." } }
 func begin() -> void:
-	game.restored.connect(func() -> void: _at = {}; _pace = {}; _saved = {})
+	game.restored.connect(func() -> void: _at = {}; _pace = {}; _saved = {}; _still = {})
 	game.happened.connect(_on)
 
 # ---------- questions ----------
@@ -106,9 +107,11 @@ func look(parts: Dictionary, u: int, air: float, load: float, more := {}) -> Dic
 
 func _more(d: Dictionary) -> Dictionary:
 	var out := { flow = FrontPart.lets_through(game.front.now(d)), dust = SalvagePart.dust(d) }
-	if game.air.has_method("airflow"): out.flow *= game.air.call("airflow", d)
-	var water := _outside_water(d)
-	if water: out.supply = water
+	var water := game.part("water")
+	if water and water.has_method("in_bath") and water.call("in_bath", d): out.flow = 1.0 # liquid reaches every chip, without a fan
+	elif game.air.has_method("airflow"): out.flow *= game.air.call("airflow", d)
+	var outside := _outside_water(d)
+	if outside: out.supply = outside
 	return out
 ## Water from the rack, when that exists and this machine hangs on it: { degrees, on }.
 func _outside_water(d: Dictionary) -> Dictionary:
@@ -138,6 +141,7 @@ func tick(_hours: float, _seconds: float) -> void:
 	if not each_second(): return
 	var new_pace := {}
 	var told := []
+	var heat: bool = game.rules.chip_heat
 	for d: Dictionary in game.devices():
 		if not d.has("parts") or d.has("floor"): continue
 		var was: Dictionary = _at.get(d.id, {})
@@ -148,14 +152,20 @@ func tick(_hours: float, _seconds: float) -> void:
 			_saved.erase(d.id)
 			continue
 		var load := game.power.busy(d)
-		var l := look(d.parts, _u(d), game.air.temp(d), load, _more(d))
+		var decides := [game.revision, snappedf(game.air.temp(d), 0.5), snappedf(load, 0.01), _more(d)]
+		var last: Array = _still.get(d.id, [[], {}])
+		var l: Dictionary = last[1]
+		if last[0] != decides:
+			l = look(d.parts, _u(d), decides[1], decides[2], decides[3])
+			l.less = game.hardware.places(d, "fan").size() * FAN_POWER * load * (1.0 - l.fans)
+			_still[d.id] = [decides, l]
 		if not l.chips: continue
 		var now := {}
-		var less: float = game.hardware.places(d, "fan").size() * FAN_POWER * load * (1.0 - l.fans)
+		var less: float = l.less
 		for place: String in l.chips:
 			var c: Dictionary = l.chips[place]
 			now[place] = AirPart._ease(was.get(place, game.air.temp(d)), c.degrees, 5.0, 1.0)
-			if c.pace >= 0.99 or not game.rules.chip_heat: continue
+			if c.pace >= 0.99 or not heat: continue
 			var before: float = _pace.get(d.id, {}).get(place, 1.0)
 			if before == 1.0 and now[place] < game.rules.chip_slow - 2.0: continue # still warming up
 			new_pace.get_or_add(d.id, {})[place] = before if absf(before - c.pace) < 0.03 else c.pace
@@ -163,7 +173,7 @@ func tick(_hours: float, _seconds: float) -> void:
 			if before == 1.0: told.append([d.id, place])
 		_at[d.id] = now
 		if absf(_saved.get(d.id, 0.0) - less) > 2.0: _saved[d.id] = less; game.power._built = -1
-	for m: String in _at.keys() + _saved.keys(): if not game.device(m): _at.erase(m); _saved.erase(m)
+	for m: String in _at.keys() + _saved.keys(): if not game.device(m): _at.erase(m); _saved.erase(m); _still.erase(m)
 	if new_pace == _pace: return
 	_pace = new_pace
 	game.touch("heat")
