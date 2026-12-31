@@ -16,6 +16,16 @@ func fill(into: VBoxContainer) -> void:
 		var r := game.room.buy_rack(at, "down", units, room)
 		if App.did(r): App.go("room", { room = room }); App.show_thing(r.rack))
 
+	var saved: TemplatesPart = game.part("templates")
+	for t: Dictionary in saved.data.list.values():
+		var why := saved.locked(t)
+		_offer(into, "rack/%d" % t.units, t.name, why if why else "Your own rack with %d machines, cables and all." % t.machines.size(), saved.price(t), why != "", func() -> void:
+			var room: String = App.stage.views.room.room().id
+			var at := game.room.free_spot(room)
+			if at.x < 0: App.say("There is no floor left for a rack."); return
+			var r := saved.build(t.id, at, "down", room)
+			if App.did(r): App.go("room", { room = room }); App.show_thing(r.rack))
+
 func _offer(into: VBoxContainer, look: String, name: String, about: String, price: int, locked: bool, run: Callable) -> void:
 	var buy := Kit.button(MoneyPart.euro(price) if game.rules.money else "Take", run, "Tint")
 	buy.name = "Buy " + name

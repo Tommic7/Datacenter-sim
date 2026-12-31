@@ -5,10 +5,10 @@ tools/godot.sh --headless --import >/dev/null 2>&1
 if [ -z "$DISPLAY" ]; then
 	D=$(tools/gl.sh)
 	out=$(LIBGL_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri __EGL_VENDOR_LIBRARY_DIRS=/usr/share/glvnd/egl_vendor.d GODOT_GL="$D" \
-		xvfb-run -a -s '-screen 0 1600x1200x24' tools/godot.sh --audio-driver Dummy -s plays/run.gd -- "$@" 2>&1); code=$?
+		timeout ${PLAY_SECONDS:-120} xvfb-run -a -s '-screen 0 1600x1200x24' tools/godot.sh --audio-driver Dummy -s plays/run.gd -- "$@" 2>&1); code=$?
 else
 	out=$(tools/godot.sh -s plays/run.gd -- "$@" 2>&1); code=$?
 fi
-echo "$out" | grep -v '^Godot Engine\|^OpenGL\|^$'
+echo "$out" | grep -v '^Godot Engine\|^OpenGL\|^$\|godot-cpu-note\|V-Sync\|set_use_vsync'
 echo "$out" | grep -q 'SCRIPT ERROR' && exit 1
 exit $code

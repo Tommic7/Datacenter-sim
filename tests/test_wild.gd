@@ -57,6 +57,17 @@ func test_water_trips_the_strips_until_it_is_gone() -> void:
 	g.run_hours(WildPart.DRIES + 1)
 	same(wild.data.puddles.size(), 0, "dries up")
 
+func test_rain_floods_the_room() -> void:
+	open()
+	for v: String in g.room.get_room().vents.keys(): g.room.get_room().vents.erase(v)
+	ok(wild.let_rain(true).ok, "rain")
+	g.run_seconds(120)
+	ok(wild.data.puddles.size() <= 12, "puddles run together: %d" % wild.data.puddles.size())
+	ok(g.power.tripped(g.gear.strip(g.racks()[0].id, "A").id), "and reach the rack")
+	wild.let_rain(false)
+	g.run_hours(WildPart.DRIES + 1)
+	same(wild.data.puddles.size(), 0, "dry again")
+
 func test_an_open_tile_drains_water() -> void:
 	open()
 	g.room.set_vent(Vector2i(1, 7), true)
