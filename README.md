@@ -72,6 +72,7 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.power.running(d)`, `condition(d)` | on and working; or `off starting running dark broken` |
 | `game.power.feeds_of(d)`, `on_both_feeds(d)`, `watts(d)`, `loads()` | power now |
 | `game.network.online(d)`, `reach()`, `switches_of(d)`, `needs(d)` | network now, and what a machine needs next |
+| `game.network.ping(from, to)`, `address(id)`, `link(id)`, `guarded(id)`, `exposure()` | see "The network" |
 | `game.room.rooms()`, `get_room(id)`, `racks_in(id)`, `room_of(rack)` | places. There can be many, so never assume one |
 | `game.air.inlet(d)`, `room(id)` | degrees |
 | `game.part("auto").list()`, `tell(rule)`, `about(id)`, `holds(d.id)`, `lit(rack)` | the player's rules |
@@ -81,7 +82,7 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.part("story").chains()` | why it went wrong, see below |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
 
-`power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
+`power.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
 
 ### The player's rules
 `rules/parts/auto.gd` runs rules such as "when the air in Rack 1 passes 27°C, switch off every machine nobody uses". Any part can add something to watch or to do, in its `begin()`. One entry is enough: the rule gets its sentence, its place in the list, its undo and its saving from it.
@@ -117,8 +118,27 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 - `game.wiring.hand_made(a, b, [order, order])` joins two copper ports with wires in the order the player put them. `wire_speed(cable)` is what comes through.
 - `game.part("templates")` saves a finished rack and builds it again.
 
+### The network
+`rules/net.gd` works out addresses, routes and rings from plain data and knows nothing about the game. `rules/parts/network.gd` makes that data from the racks and cables, once after each change, and holds the settings.
+
+- **Without a router** the carrier's box runs one simple network, and nobody has to set anything. **With a router** there are up to 20 networks; it starts with Servers (10), Management (20) and Wi-Fi (30).
+- `ping(from, to)` gives `{ ok, path, ms, loss }`, or `ok = false` and `why = { code, text, fix, at }`. `from` and `to` are a machine, its management port `"d3.m"`, a person on Wi-Fi `"w1"`, `Net.ROUTER` or `Net.INTERNET`. `tell(from, to)` says the same step by step.
+- `address(id)` is `{ ip, prefix, gw, from… }`. `link(id)` is `{ vlan, switches }`: the network it is in and the switches it hangs on now.
+- Settings: `set_host set_port set_net add_net rename_net drop_net set_lan set_guard`. `set_lan(machine, network)` is the easy one: the machine's switch ports follow it wherever it is plugged in. `set_dirt(cable, 0 to 2)` for a dirty fibre.
+- `game.part("patching")` picks the ports for "Connect its cables". `second(id)` and `add_second(id)` hang a second cable on another switch.
+- Trouble: `game.faults.start("line", line)` cuts a line in the street. The carrier mends it in `line_hours`.
+- `game.part("practice").start()` breaks something that matters and `mend()` puts it back. `mended` is told when the player has solved it.
+
+**Firewalls** are kinds with `passes = "pairs"`, `pairs = [[in, out]]`, `stops = ["breakin", "flood", "clever"]` and `checks` in Gb/s. Cable from outside into IN, and from OUT to the router. `exposure()` gives, for each outside line, `{ line, name, stops, open = { attack: [machines] }, gap = { attack: { cable, text, fix, at } } }`. `guarded(id)` gives `{ all, stops }` for one machine. `pair_state(d, i)` and `swap_pair(id, i)` are for its lights and for cables the wrong way round.
+
+**Hackers** (`rules/parts/hackers.gd`) only come when `stir(kinds)` is called, because something new went online. The first visit warns, and a line behind the right firewall is always safe. Rule `hackers`: `off`, `warn` or `on`. `speed_left(id)`, `clean(id)`, `restart_line(line)`, `test(attack)`.
+
+**Radio.** `game.part("wireless")` has the floor plan with walls (`storey`), access points (`hang tune move`), people (`data.clients`) and `air()`: who hears which access point, how well. `ether` carries everything else as real bytes with real noise: `add({ id, x, y, mhz, width, pw, on })`, `remove(id)`, `hear(id, x, y)`, `power(x, y, { mhz, width })`, `send(id, x, y, bytes, modulation)`, `scan(x, y)`.
+
+**Data.** `game.part("traffic").mail` moves real files in packets over the real cables: `send(from, to, bytes, name, type)`, `ask(from, to, name)`, `put(machine, name, bytes)`, `has(machine)`, `jobs`, `progress(job)`, and in each job `state`, `why` (when it is stuck) and `air`: its packets on their way, with the hop they are on. Bytes are always a `PackedByteArray`.
+
 ### Events
-`game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
+`game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`, `hackers_warn` / `hackers_in { attack, line, text, fix, gap, targets }`, `hackers_gone`, `firewall_worn` / `firewall_half` / `firewall_dead { device }`.
 
 ### What went wrong
 The card is `ui/sheets/story.gd`. `App` offers it when an outage is over, and `App.open_sheet("story")` opens it.

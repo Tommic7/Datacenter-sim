@@ -34,7 +34,7 @@ func begin() -> void:
 	sense("feed", { group = "Power", all = game.power.feeds, there = func(t: String) -> bool: return t in game.power.feeds(),
 		text = func(t: String, _v: float) -> String: return "%s goes dead" % feed_name(t),
 		bad = func(t: String, _v: float, _l: Dictionary) -> bool: return not game.power.feed_up(t) })
-	sense("load", { group = "Power", limit = [85.0, 30.0, 110.0, 5.0, "%"], all = _strips, there = func(t: String) -> bool: return game.device(t).get("kind", "") == "strip",
+	sense("load", { group = "Power", limit = [85.0, 30.0, 110.0, 5.0, "%"], all = _strips, there = func(t: String) -> bool: return (not game.device(t).is_empty() and game.gear.is_strip(game.device(t))),
 		text = func(t: String, v: float) -> String: return "%s passes %d%% of its breaker" % [strip_name(t), v],
 		now = func(t: String) -> float: return _percent(t),
 		bad = func(t: String, v: float, _l: Dictionary) -> bool: return _percent(t) > v,
@@ -127,7 +127,7 @@ func many_name(t: Variant) -> String:
 
 func machines() -> Array: return game.devices().filter(func(d: Dictionary) -> bool: return d.rack != "" and game.kind(d).max > 0)
 func hottest(rack: String) -> float: return game.gear.in_rack(rack).reduce(func(n: float, d: Dictionary) -> float: return maxf(n, game.air.inlet(d)) if game.power.running(d) else n, 0.0)
-func _strips() -> Array: return game.devices().filter(func(d: Dictionary) -> bool: return d.kind == "strip").map(func(d: Dictionary) -> String: return d.id)
+func _strips() -> Array: return game.devices().filter(func(d: Dictionary) -> bool: return game.gear.is_strip(d)).map(func(d: Dictionary) -> String: return d.id)
 func _percent(strip: String) -> float: return game.power.loads().get(strip, 0.0) / game.power.limit(game.device(strip)) * 100.0
 func _coming_back(strip: String, l: Dictionary) -> float: # percent the strip would get on top
 	var w := 0.0

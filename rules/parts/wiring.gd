@@ -41,7 +41,7 @@ func need(a: String, b: String) -> float:
 	return (p.y + q.y) / 1000.0 + over + 0.5
 func _spot(d: Dictionary, ref: String) -> Vector2:
 	var p := game.gear.port(ref)
-	return Vector2(-60.0 if d.side == "A" else Catalog.W + 60, p.y) if d.kind == "strip" else Vector2(p.x, d.slot * Catalog.U + p.y)
+	return Vector2(-60.0 if d.side == "A" else Catalog.W + 60, p.y) if game.gear.is_strip(d) else Vector2(p.x, d.slot * Catalog.U + p.y)
 
 func length_of(c: Dictionary) -> float: ## what the player chose, or on Automatic the shortest that reaches
 	return c.spec.get("length", 0.0) if c.spec.get("length", 0.0) > 0 else _shortest(need(c.a, c.b))
@@ -79,7 +79,7 @@ func price(sort: String, length: float) -> int: return roundi(SORTS[sort].start 
 func use_of(a: String, b: String) -> String:
 	for ref: String in [a, b]:
 		var d := game.gear.owner(ref)
-		if d.get("kind") == "strip": return "feed " + d.side
+		if d and game.gear.is_strip(d): return "feed " + d.side
 	if game.gear.port(a).get("role") == "manage" or game.gear.port(b).get("role") == "manage": return "manage"
 	return "uplink" if game.gear.port(a).get("type") != "rj45" else "network"
 
