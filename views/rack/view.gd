@@ -159,7 +159,7 @@ func _port_near(p: Vector2, reach: float, fine: Callable) -> String:
 	for d: Dictionary in here() + strips():
 		if not box_of(d).grow(reach).has_point(p): continue
 		for q: Dictionary in game.kind(d).ports:
-			var ref := "%s:%s" % [d.id, q.id]
+			var ref := GearPart.ref_of(d, q)
 			if not fine.call(ref): continue
 			var at: Vector2 = port_at(ref)
 			var out: Vector2 = ((p - at).abs() - Catalog.PORT[q.type].size / 2).max(Vector2.ZERO)
@@ -455,7 +455,7 @@ func _cables() -> Array: ## those with at least one end in this rack
 func _dim(c: Dictionary) -> float:
 	var d := game.device(App.selected)
 	if not d or d.rack != rack_id or game.gear.is_strip(d): return 1.0
-	return 1.0 if c.a.begins_with(d.id + ":") or c.b.begins_with(d.id + ":") else 0.25
+	return 1.0 if game.gear.owner(c.a).get("id") == d.id or game.gear.owner(c.b).get("id") == d.id else 0.25
 
 func _line_of(c: Dictionary) -> PackedVector2Array:
 	var pa: Variant = port_at(c.a)
@@ -518,7 +518,7 @@ func _draw_hints(p: Pen) -> void:
 	if start and face == "rear" and game.gear.port(start):
 		var pulse := 1.0 if Player.get_set("calm") else 0.7 + 0.3 * sin(time * 5)
 		for d: Dictionary in here() + strips(): for q: Dictionary in game.kind(d).ports:
-			var ref := "%s:%s" % [d.id, q.id]
+			var ref := GearPart.ref_of(d, q)
 			var mine: bool = ref == start or _held.get("to") == ref
 			if not mine and game.gear.cannot_join(start, ref): continue
 			var r := Rect2(port_at(ref) - Catalog.PORT[q.type].size / 2, Catalog.PORT[q.type].size).grow(3 * p.px)

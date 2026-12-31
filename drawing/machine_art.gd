@@ -100,7 +100,7 @@ static func link_lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, t: float)
 	for q: Dictionary in k.ports:
 		i += 1
 		if q.type in ["c13", "c14"]: continue
-		var ref := "%s:%s" % [d.id, q.id]
+		var ref := GearPart.ref_of(d, q)
 		var c := g.gear.cable_at(ref)
 		if not c: continue
 		var o := g.gear.owner(g.gear.other(c, ref))

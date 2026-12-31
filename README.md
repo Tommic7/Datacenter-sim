@@ -7,7 +7,7 @@ The name is not final. It is written in one place, `config/name` in `project.god
 - **Play it from the source:** open the folder in Godot 4.8 and press F5.
 - **Run the tests of the rules:** `tools/test.sh`, or `tools/test.sh gear` for a part of them. No window needed.
 - **Play the game by script and take pictures:** `tools/play.sh first_rack`. Pictures land in `shots/`.
-- **Make the Windows program:** `tools/build.sh`. It lands in `build/`.
+- **Make the Windows program:** `tools/build.sh`, or `tools/build.sh Linux`. It lands in `build/`.
 
 `tools/godot.sh` finds Godot, and fetches it in a cloud container that has none.
 
@@ -74,12 +74,35 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 | `game.network.online(d)`, `reach()`, `switches_of(d)`, `needs(d)` | network now, and what a machine needs next |
 | `game.room.rooms()`, `get_room(id)`, `racks_in(id)`, `room_of(rack)` | places. There can be many, so never assume one |
 | `game.air.inlet(d)`, `room(id)` | degrees |
+| `game.part("auto").list()`, `tell(rule)`, `about(id)`, `holds(d.id)`, `lit(rack)` | the player's rules |
 | `game.faults.start("feed", "p1:A")`, `stop(…)`, `on(…)` | trouble by name. Add a sort with `faults.add(name, start, stop)` |
 | `game.gear.cable_at("d6:psu1")`, `far_end(ref)`, `best_port(ref)`, `in_rack(id)`, `loose()` | machines and cables |
 | `game.money.cannot(price)`, `pay`, `refund`, `earn` | money |
+| `game.part("story").chains()` | why it went wrong, see below |
 | `game.unlocked("part:gpu")`, `lock_reason(…)` | locks |
 
 `power.gd`, `network.gd`, `air.gd` and `faults.gd` are simple stand-ins. The thread that owns a system replaces the inside of its file and keeps these names.
+
+### The player's rules
+`rules/parts/auto.gd` runs rules such as "when the air in Rack 1 passes 27°C, switch off every machine nobody uses". Any part can add something to watch or to do, in its `begin()`. One entry is enough: the rule gets its sentence, its place in the list, its undo and its saving from it.
+```gdscript
+var auto: AutoPart = game.part("auto")
+auto.sense("battery", { group = "Power", limit = [60.0, 10.0, 95.0, 5.0, "%"], all = feeds, there = is_feed,
+	text = func(t, v): return "the batteries on feed %s fall below %d%%" % [t, v], bad = func(t, v, _live): return charge(t) < v })
+auto.switch_deeds("cooler", { group = "Cooling", all = …, there = …, called = name_of, is_on = …, turn = … })   # "switch on" and "switch off"
+auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are spare, and may be switched off
+```
+`sense()` and `deed()` in that file list every field. How rules behave is one test each in `tests/test_auto.gd`.
+
+### Robots and the sandbox
+`rules/parts/robots.gd`: a robot does what the player could do, through the same actions, only slower, and only jobs the player has done by hand. Teach it another with `game.part("robots").job("swap disk", { learn = "part_swapped", steps = …, step = …, hurts = … })`; `job()` lists the fields. `send(job, device)` returns `ask = true` when something that works would stop, so the screen can ask first.
+
+`rules/parts/sandbox.gd`: `open_copy(slot)` plays on in a copy and only reads the real save, `rewind(seconds)` goes back about a minute at most, `bend(rule, value)` changes a law of nature, `to_code()` and `from_code(text)` share a layout. Any part can offer a law with `law(rule, label, least, most, step)`.
+
+`rules/parts/wild.gd`: heavy gravity pulls loose plugs out, `shake()`, `pour()` water, `drop_magnet()`, `let_loose()` a robot. Sandbox only. They act on whatever is there, through the usual actions. A part that knows more can ask `wet(box, room)` or `magnet(at, room)`.
+
+### The Lab
+`rules/parts/lab.gd`, with its gadgets in `rules/lab/gadgets.gd`. Gadgets lie on the floor, and wires carry messages of real bytes between them. A gadget only knows how to take a message and how to send one, so new ones work with all the others by themselves. Your part can add one in `begin()`: `game.part("lab").gadget("tuner", { name, group, about, takes, sends, settings, take, tick, act })`. A new thing to measure goes in `sensors`. `now(gadget)` holds what a screen shows (`say`, `show`, `lit`, `blink`, `last`), and `flying` the messages on their way. Gadgets that work the room do so in the sandbox only.
 
 ### Machines, ports and cables are data
 - A server or switch is a case with parts in named places: `d.parts = { cpu1 = part, disk3 = part, bay2 = part }`. A part is `{ id, sort, wear, broken, ports }`. Shop machines are built from the same parts (`build` in their kind), so price, watts, ports and what it gives always add up. Never write those numbers beside a `build`.
@@ -97,8 +120,68 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 ### Events
 `game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`.
 
+### What went wrong
+`game.part("story")` follows an outage back to its first cause. `chains()` gives the lines for the card, worst first: `{ steps = [{ text, after, at }], hurt, left, seconds, over, tip }`. `happened` tells `outage` and `outage_over`. It works from the wiring, so most new things need nothing extra. A part that knows more teaches it, in its own `begin()`:
+
+```gdscript
+var story := game.part("story")
+story.explain("feed", func(feed: String) -> Array:    # also "breaker", "network" and "machine", see story.gd
+	if not flat(feed): return []                       # nothing to say about this one
+	return [story.known("batt " + feed, func() -> int: return story.note("batt " + feed, "batt", "The batteries on feed B", "ran out",
+		{ group = "sets of batteries", because = [the_grid_note], tip = "Batteries only buy time." }))])
+story.clear("batt " + feed)                           # when it is over, so the next time is a new note
+```
+- Whoever owns customers says `customer_off { customer, name, machines, why }`, `customer_on { customer }` and `customer_left { customer, name }`. `why` is a sentence for when no machine explains it.
+- `tripped` carries `device`, `watts` (what it carried) and `starting` (ids of machines that were starting).
+
 ### Places
 A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, open floor tiles, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
 
 ### Saves
 Text without anything that can run. Everything is checked on opening: what does not fit is left out, and a damaged save is refused and kept. Check your own section in `loaded()`. `Store` keeps each save in its own slot.
+
+## Screens
+
+`App` is the running program: `App.game`, `App.selected`, `App.select(id)`, `App.go("room")`, `App.open_sheet("shop")`, `App.say("text", "Button", work)`, `App.did(result)` (tells the player why something failed) and **`App.show_thing(id)`**, which takes the player to anything and selects it. Everything on screen has an id: machine `d3`, port ref, cable `c7`, rack `r2`, air handler `a1`.
+
+`Player` holds what belongs to the person and not to one game, in its own file: look, day or night, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
+
+### Add something to a card
+```gdscript
+# ui/cards/temperature.gd: found by itself. Several files may add to one card, in order().
+extends CardPart
+func order() -> int: return 30
+func fill(into: VBoxContainer, id: String) -> void:
+	var d := game.device(id)
+	if d: into.add_child(Kit.fact("Air", "%d°C" % roundi(game.air.inlet(d))))
+```
+### Add a sheet
+```gdscript
+# ui/sheets/customers.gd: found by itself. in_dock() puts it in the dock; badge() gives it a number.
+extends Sheet
+func title() -> String: return "Customers"
+func icon() -> String: return "customers"      # a name from ui/icons.gd, or an SVG path
+func order() -> int: return 40
+func fill(into: VBoxContainer) -> void: into.add_child(Kit.words("Nobody yet."))
+```
+Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
+
+### Draw in a view
+```gdscript
+var rack: RackView = App.stage.views.rack
+var layer := rack.add_layer(func(p: Pen) -> void:
+	for d in rack.here(): p.rect(&"glass", rack.box_of(d), Color(Look.c.warn, 0.3), 3), 3)   # 3: above the machines
+layer.queue_redraw()   # when it must change. A third argument `true` redraws it all the time, for things that move
+```
+Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place_of(id)`, `view.pick(point, reach)`. Colours come only from `Look.c`, edges and text only from `Pen`.
+
+- **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
+- **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.
+- **How a machine looks:** `drawing/machines/<kind or sort>.gd`, worked out from the numbers in `k`.
+- **A look:** one entry in `Look.LOOKS`.
+- **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
+- **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Play it by script
+`plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.
+

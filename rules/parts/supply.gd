@@ -343,6 +343,7 @@ func _story(f: String) -> Array:
 	var side := f.get_slice(":", 1)
 	if game.power.data.down.has(f) or feed_on(f): return []
 	if feed(f).bad: return [story.known("ups " + f, func() -> int: return story.note("ups " + f, "ups", "The battery cabinet of feed " + side, "failed", { group = "battery cabinets", at = { on = "feed", id = f } }))]
+	if feed(f).kw <= 0.0 and game.faults.on("grid"): return [] # the plain story will do
 	var key := "grid" if game.faults.on("grid") else "grid " + p
 	var grid: int = story.known(key, func() -> int: return story.note(key, "grid", "The grid", "failed", { at = { on = "grid" } }))
 	if feed(f).kw <= 0.0: return [grid]

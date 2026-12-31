@@ -40,7 +40,7 @@ func run() -> void:
 	await wait(0.6)
 	ok(g.network.online(g.device(pc)), "online")
 	await shot("5-online")
-	await tap(on_screen(pc + ":eth1"))
+	await tap(on_screen(g.gear.refs(g.device(pc), "net")[0]))
 	ok(g.cable(App.selected), "tapping a plug selects its cable")
 	App.select("")
 	await wait(0.4)
