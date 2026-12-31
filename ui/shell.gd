@@ -265,7 +265,18 @@ func _say(text: String, action: String, run: Callable) -> void:
 	m.custom_minimum_size.y = 44
 	m.add_child(l)
 	var kids := [m]
-	if action: kids.append(Kit.button(action, func() -> void: run.call(); _note_left = 0.01, "Tint"))
+	if action:
+		var act := Kit.button(action, func() -> void: run.call(); _note_left = 0.01, "Tint")
+		if w + act.get_combined_minimum_size().x > size.x - 90: # no room beside the words, so it goes under them
+			var both := VBoxContainer.new()
+			m.remove_child(l)
+			m.add_theme_constant_override("margin_top", 8)
+			m.add_theme_constant_override("margin_bottom", 8)
+			both.add_theme_constant_override("separation", 10)
+			both.add_child(l)
+			both.add_child(act)
+			m.add_child(both)
+		else: kids.append(act)
 	_note = _pill(kids)
 	_note.name = "Note"
 	_note.mouse_filter = MOUSE_FILTER_PASS

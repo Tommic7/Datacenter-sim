@@ -40,6 +40,7 @@ static func use(look: String, at_night: bool) -> void:
 
 ## The player's paint on a thing, or the colour it has by itself.
 static func paint(thing: Dictionary, own: Color) -> Color: return Color.from_string(thing.get("paint", ""), own) if thing.get("paint") else own
+static func net(id: int) -> Color: return Color.from_ok_hsl(fposmod(0.62 + id * 0.0619, 1.0), 0.62, 0.68 if night else 0.52) ## the dot of a network
 static func bright(x: Color) -> bool: return x.get_luminance() > 0.3
 ## Dark text on a light part, light text on a dark one.
 static func ink_on(x: Color) -> Color: return Color("#232733") if bright(x) else Color("#f1f3f6")

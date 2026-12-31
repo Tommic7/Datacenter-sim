@@ -52,7 +52,7 @@ func _notification(what: int) -> void: # closing the window, or leaving the app 
 
 func exists(id: String) -> bool:
 	if ":" in id: return not game.gear.port(id).is_empty()
-	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id)
+	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or game.part("wireless").data.clients.has(id) or id in ["internet", "message"]
 
 func select(id: String) -> void:
 	if id: close_sheet()
