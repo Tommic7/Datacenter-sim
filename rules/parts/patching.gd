@@ -56,6 +56,7 @@ func best_port(ref: String) -> String:
 		for s: Dictionary in _switches(d): if s.id != d.id and d not in net.linked(s) and _open(s, _sfp): return _open(s, _sfp)
 		return ""
 	if game.kind(d).passes: # a copper port of a switch looks for a machine that has no network yet
+		if _powers(d) and net.given(d) + 15.4 <= game.kind(d).feeds: for x: Dictionary in game.part("wireless").aps(): if _open(x, _copper): return _open(x, _copper)
 		for x: Dictionary in _near(net.racked(func(o: Dictionary) -> bool: return not game.kind(o).passes and net.linked(o).is_empty()), d): if _open(x, _copper): return _open(x, _copper)
 		return ""
 	var mine := net.linked(d)
@@ -146,6 +147,34 @@ func _splice(d: Dictionary) -> int:
 				break
 			if done: break
 	return n
+
+## A cable straight from one machine to another: { ok, from, to }, or why not. With an access point on the wrong thing also { ap }.
+func between(a: String, b: String) -> Dictionary:
+	var net := game.network
+	var d := game.device(a)
+	var e := game.device(b)
+	if not d or not e: return Game.no("Only machines take a cable.")
+	for x: Array in [[d, e], [e, d]]:
+		if not game.kind(x[0]).get("by_cable", false) or _powers(x[1]): continue
+		var why: String = "%s gives no power through its ports. An access point needs a PoE switch." % x[1].name if game.kind(x[1]).passes else "%s and %s both go to a switch, not to each other. The access point needs a PoE switch, which also powers it." % [x[0].name, x[1].name]
+		return Game.no(why).merged({ ap = x[0].id })
+	var picks := _free(d, e)
+	var found := false
+	for p: String in picks: for q: String in _free(e, d):
+		found = true
+		if Catalog.cable_for(game.gear.port(p).type, game.gear.port(q).type): return Game.yes({ from = p, to = q })
+	return Game.no("No cable fits both of these. One has copper ports free, the other fibre." if found else "%s has no free network port." % (e.name if picks else d.name))
+## The free ports of d, the best ones for a cable to e first.
+func _free(d: Dictionary, e: Dictionary) -> Array:
+	var net := game.network
+	var free := net.ports(d).filter(func(r: String) -> bool: return not game.gear.cable_at(r))
+	var street := net.is_line(e) or (net.is_wall(e) and net.linked(e).any(net.is_line))
+	return Net.ordered(free, func(r: String) -> int:
+		if net.is_wall(d):
+			var out: bool = net.pairs(d).any(func(p: Array) -> bool: return p[1] == r)
+			var half := game.gear.far_end(net._partner(d, r)) != ""
+			return (0 if out != net.is_line(e) else 2) + (0 if half else 1)
+		return 0 if net.is_wan(r) == street else 1)
 
 ## Where a second network cable could go: { from, to }, or {} when there is no free port or no other switch.
 func second(id: String) -> Dictionary:

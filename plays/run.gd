@@ -4,6 +4,7 @@ extends SceneTree
 func _initialize() -> void: _go.call_deferred()
 
 func _go() -> void:
+	RenderingServer.render_loop_enabled = false # only shot() draws, which is many times faster without a graphics card. Needs --fixed-fps, and has to go if the game ever gets GPU particles
 	var args := OS.get_cmdline_user_args()
 	var player := root.get_node("Player")
 	player.keep = false

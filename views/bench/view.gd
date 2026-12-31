@@ -120,7 +120,7 @@ func place_box(place: String) -> Rect2:
 	var o := inside_at()
 	match goes:
 		"disk":
-			var r: Rect2 = load("res://drawing/machines/server.gd").slot({ u = BenchPart.CASES[build().case].u, drives = n, build = { case = build().case } }, i)
+			var r: Rect2 = load("res://drawing/machines/server.gd").slot({ u = BenchPart.CASES[build().case].u, build = { case = build().case }, drives = n }, i)
 			return Rect2(r.position + front_at(), r.size)
 		"psu":
 			if not has_inside(): return Rect2(rear_at() + Vector2(21 + i * 34, 6), Vector2(33, U - 12))

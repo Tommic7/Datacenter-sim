@@ -65,7 +65,7 @@ func _notification(what: int) -> void:
 
 func exists(id: String) -> bool:
 	if ":" in id: return not game.gear.port(id).is_empty()
-	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or stage.views.values().any(func(v: View) -> bool: return v.place_of(id) != Rect2())
+	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or id in ["internet", "message"] or game.part("wireless").data.clients.has(id) or stage.views.values().any(func(v: View) -> bool: return v.place_of(id) != Rect2())
 
 func select(id: String) -> void:
 	if id: close_sheet()
