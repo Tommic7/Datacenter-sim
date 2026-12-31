@@ -210,7 +210,7 @@ static func gadget(p: Pen, lab: LabPart, g: Dictionary, b: Rect2, raised := fals
 	p.rect(&"glass", glass, Look.c.deep, 5 * u, -1.2 * u)
 	face(p, lab, g, glass.grow_individual(-6 * u, -5 * u, -6 * u, -5 * u))
 	var n := lab.now(g)
-	if n.get("say") or g.kind in ["tx", "rx"]: p.text(n.get("say", tuned(g)), b.position + Vector2(50, 67) * u, 5.4 * u, Color(ink, 0.75), 0, 500, 90 * u)
+	if n.get("say") or g.kind in ["tx", "rx"]: p.text(n.say if n.get("say") else tuned(g), b.position + Vector2(50, 67) * u, 5.4 * u, Color(ink, 0.75), 0, 500, 90 * u)
 	var fresh := clampf(1.0 - (lab.clock - n.get("blink", -9.0)) * 2.0, 0.0, 1.0)
 	if k.has("act"):
 		var knob := knob_at(b)

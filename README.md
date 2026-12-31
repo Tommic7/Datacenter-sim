@@ -113,6 +113,8 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 ### The Lab
 `rules/parts/lab.gd`, with its gadgets in `rules/lab/gadgets.gd`. Gadgets lie on the floor, and wires carry messages of real bytes between them. A gadget only knows how to take a message and how to send one, so new ones work with all the others by themselves. Your part can add one in `begin()`: `game.part("lab").gadget("tuner", { name, group, about, takes, sends, settings, take, tick, act })`. A new thing to measure goes in `sensors`. `now(gadget)` holds what a screen shows (`say`, `show`, `lit`, `blink`, `last`), and `flying` the messages on their way. Gadgets that work the room do so in the sandbox only.
 
+Radio gadgets are in `rules/lab/radio.gd` and use the same air as Wi-Fi: `game.part("wireless").ether_in(room)` is an `Ether` that carries real bytes with real noise. An emitter and a listener may each have `{ aim, beam }`. Extra walls join in through `wireless.more_walls`. `rules/lab/post.gd` moves files between real machines. The screen is `views/lab/view.gd`, in the dock while playing in the sandbox, and `drawing/lab_art.gd` draws the gadgets. A setting with `when` or `unless` shows only beside a certain other setting.
+
 ### Machines, ports and cables are data
 - A server or switch is a case with parts in named places: `d.parts = { cpu1 = part, disk3 = part, bay2 = part }`. A part is `{ id, sort, wear, broken, ports }`. Shop machines are built from the same parts (`build` in their kind), so price, watts, ports and what it gives always add up. Never write those numbers beside a `build`.
 - `game.kind(d)` is the answer to what a machine is now: its kind, then what its parts add up to, then `d.spec` on top. `gives` can have `compute` (cores), `speed`, `storage`, `graphics`, `encryption`. `lacks` says why it could not start. A broken part gives nothing.
@@ -196,6 +198,13 @@ func fill(into: VBoxContainer) -> void: into.add_child(Kit.words("Nobody yet."))
 ```
 Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
 
+### The workbench, paint and own chips
+
+- `views/bench` shows a machine from the front, the rear and inside, `App.stage.go("bench", { machine = id })`, or a design that is not built yet, `{ plan = build }`. Things on it are called `place/cpu1` and `shelf/x12`.
+- `views/chip` is the drawing board of an own processor.
+- `App.stage.brush = func(id: String) -> bool` lends the view to a tool: every tap and stroke calls it with whatever is touched, until it is set back to `Callable()`. The Paint sheet uses it. Such a sheet returns true from `beside()`, so a phone keeps room for the view.
+- `Swatches.pick(colour, run)` is the choice of a colour, with every other colour behind "Any colour".
+
 ### Draw in a view
 ```gdscript
 var rack: RackView = App.stage.views.rack
@@ -213,6 +222,19 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Sound
+`rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.
+```gdscript
+App.felt.emit("lid", "d3", 1.0)           # any one-shot by name: sound/files/lid_1.ogg to lid_4.ogg is enough
+var noise: NoisePart = game.part("noise")  # a steady sound, in your part's begin()
+noise.source("generators", func() -> Array: return [{ sort = "generator", id = "g1", level = 0.5, room = "p1" }])
+```
+- Ready and waiting for a source: `battery`, `battery_low`, `generator` (its starter comes by itself) and `filter_clogged`. `source("rooms", …)` replaces the simple air handlers. A new sort: `noise.sort(…)`.
+- Fans follow the watts and the air. `wear` from 0.7 on a fan, disk or power supply is heard, marked in the view and said on the card.
+- Every steady sound comes from something on the screen, and trouble is always shown as well. No music and no beeps from the interface.
+- A look can say how it sounds: `sound = "soft"`, `"dry"` or `"toy"` in its entry in `LOOKS`.
+- `tools/play.sh sound` plays it all and leaves a recording in `shots/sound.wav`.
 
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.

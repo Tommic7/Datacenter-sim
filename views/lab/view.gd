@@ -191,7 +191,7 @@ func _draw_waves(p: Pen) -> void:
 		var c: Color = Look.c.live if sender and sender.kind == "tx" else Look.c.warn if sender and sender.kind == "oven" else Look.c.feed_b
 		var ground := -168.0 + 10.0 * Wifi.log10(e.width * 1e6)
 		var gap := clampf(300.0 / e.mhz * 1.6, 0.28, 0.75) # longer waves for lower frequencies, not to scale
-		var far := maxf(room().w, room().h) * 1.25
+		var far := maxf(room().w, room().h) * 0.95
 		var r := fposmod(lab.clock * 1.6, gap) + 0.2
 		while r < far:
 			var line := PackedVector2Array()
@@ -204,7 +204,7 @@ func _draw_waves(p: Pen) -> void:
 				var a := clampf((level - ground) / 90.0, 0.0, 1.0) * clampf((far - r) / far * 1.6, 0, 1)
 				if a > 0.02: any = true
 				line.append((Vector2(e.x, e.y) + ray.way * r) * M)
-				colours.append(Color(c, a * 0.75))
+				colours.append(Color(c, a * 0.55))
 			if any: p.to.draw_polyline_colors(line, colours, maxf(16, 1.6 * p.px), true)
 			r += gap
 func _rays(e: Dictionary) -> Array:
@@ -235,7 +235,7 @@ func _draw_gadgets(p: Pen) -> void:
 			continue
 		if aims(g):
 			var mid := b.get_center()
-			LabArt.antenna(p, mid.lerp(handle(g), 0.45), g.p.aim, wide() * 0.24, g.kind == "sat" or g.p.beam < 30)
+			LabArt.antenna(p, mid.lerp(handle(g), 0.45), g.p.aim, wide() * 0.32, g.kind == "sat" or g.p.beam < 30)
 			var h := handle(g)
 			if g.id in [App.selected, _turned] or p.px * 44 < wide() * 0.5:
 				p.circle(h, wide() * 0.085, Color(Look.c.accent, 0.2))

@@ -9,6 +9,6 @@ if [ -z "$DISPLAY" ]; then
 else
 	out=$(tools/godot.sh -s plays/run.gd -- "$@" 2>&1); code=$?
 fi
-echo "$out" | grep -v '^Godot Engine\|^OpenGL\|^$'
+echo "$out" | grep -v '^Godot Engine\|^OpenGL\|^$\|godot-cpu-note\|V-Sync\|set_use_vsync'
 echo "$out" | grep -q 'SCRIPT ERROR' && exit 1
 exit $code

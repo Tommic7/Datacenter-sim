@@ -15,10 +15,10 @@ func fill(into: VBoxContainer, id: String) -> void:
 	var k: Dictionary = lab.gadgets[g.kind]
 	into.add_child(Kit.words(k.about + "."))
 	if k.has("act"): into.add_child(Kit.button(k.act[0], lab.act.bind(id), "Main"))
+	if lab.now(g).get("heard"): into.add_child(Dots.new(lab, id))
 	for s: Dictionary in k.settings:
 		if s.has("when") and g.p[s.when[0]] != s.when[1] or s.has("unless") and g.p[s.unless[0]] == s.unless[1]: continue
 		_setting(into, g, s)
-	if lab.now(g).get("heard"): into.add_child(Dots.new(lab, id))
 	if g.kind in ["screen", "seal", "guard", "bad", "cipher", "squeeze", "cast", "rx"]: into.add_child(Face.new(lab, id))
 	if k.sends and not lab.wires_from(id): into.add_child(Kit.words("Drag from the socket on its right to join it to another gadget."))
 	into.add_child(Kit.button("Remove it", func() -> void: lab.remove(id); App.select("")))
