@@ -74,6 +74,7 @@ func home() -> Rect2:
 	var d := shown()
 	if trying():
 		var tall := maxf(17.0, d.h / 2 + 11.0)
+		if App.shell and App.shell.shape == "tall": return Rect2(-24, -tall, 70, tall * 2) # a narrow screen shows less cable
 		return Rect2(-34, -tall, 96, tall * 2)
 	return Rect2(-d.w / 2, -d.h / 2, d.w, d.h).grow(maxf(4.0, maxf(d.w, d.h) * 0.24))
 func bounds() -> Rect2: return home().grow(30)
@@ -377,22 +378,22 @@ func _draw_live(p: Pen) -> void:
 	var inn := clampf(-_x / IN, 0, 1)
 	var lit := works()
 	p.rect(&"hole", Rect2(-400, -300, 400, 600), Look.shade(Look.c.deep, 0.05))
-	PlugArt.cut_port(p, d, inn, 1.0 if lit else 0.0)
+	PlugArt.cut_port(p, d, inn, lit)
 	if has_plug():
 		var colour := cable_colour()
-		if _rope: p.cable(_rope.curve(), _thick(), colour)
+		if _rope: PlugArt.cable(p, _rope.curve(), _thick(), colour)
 		p.push(Vector2(_x, _y))
 		PlugArt.cut_plug(p, d, _turned, colour, inn, _held)
 		p.pop()
 		if lit: _signals(p, d)
 
-func _thick() -> float: return clampf(2.4 + shown().pins.size() * 0.12, 3.0, 7.0)
+func _thick() -> float: return PlugArt.cable_d(shown())
 
 ## Light and current on their way, in both directions.
 func _signals(p: Pen, d: Dictionary) -> void:
 	if Player.get_set("calm"): return
 	var i := 0
-	for r: Dictionary in PlugArt.rows(d):
+	for r: Dictionary in PlugArt._rows(d):
 		for n in 4:
 			i += 1
 			var t := fposmod(_time * (0.55 if r.job == "power" else 0.8) + n / 4.0 + i * 0.13, 1.0)
@@ -439,7 +440,4 @@ func _draw_over(p: Pen) -> void:
 			if bad.has(i): _circle(p, at[i].at, def.thick / 2 + 3 * p.px, Look.c.warn, 2.2 * p.px)
 			if App.selected == "pin/%d" % i: _circle(p, at[i].at, def.thick / 2 + 6 * p.px, Look.c.accent, 3 * p.px)
 func _wall() -> float: return clampf(minf(def.w, def.h) * 0.12, 0.5, 1.6)
-func _circle(p: Pen, at: Vector2, r: float, colour: Color, width: float) -> void: 
-	var ring := PackedVector2Array()
-	for i in 42: ring.append(at + Vector2.from_angle(TAU * i / 41) * r)
-	p.stroke(ring, colour, width)
+func _circle(p: Pen, at: Vector2, r: float, colour: Color, width: float) -> void: p.arc(at, r, 0, TAU, colour, width)

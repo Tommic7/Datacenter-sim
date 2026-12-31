@@ -30,7 +30,7 @@ static func plate(p: Pen, h: float, colour: Color) -> void:
 	for x: float in [8.0, W - 8]: for y: float in [8.0, h - 8]: screw(p, Vector2(x, y), colour)
 static func screw(p: Pen, at: Vector2, on: Color) -> void:
 	if p.px > 1.6: return
-	if Look.k.vent == "line": p.to.draw_arc(at, 2.3, 0, TAU, 16, Look.c.outline, maxf(0.7, p.px), true); return
+	if Look.k.vent == "line": p.arc(at, 2.3, 0, TAU, Look.c.outline, 0.7); return
 	p.circle(at, 2.5, Look.shade(on, -0.22 if Look.bright(on) else 0.3))
 	if p.px > 0.45: p.circle(at, 1.1, Look.shade(on, -0.62)); return
 	p.circle(at, 1.9, Look.shade(on, -0.05)) # close by: a cross to put a screwdriver in, not quite straight
@@ -197,7 +197,7 @@ static func blades(p: Pen, at: Vector2, r: float, turn: float, hub: Color) -> vo
 		for s in 5: q.append(at + Vector2.from_angle(a + s * 0.08) * lerpf(r * 0.24, r * 0.84, s / 4.0))
 		for s in 5: q.append(at + Vector2.from_angle(a + 0.33 + 0.36 * (1 - s / 4.0)) * lerpf(r * 0.84, r * 0.24, s / 4.0))
 		p.shape(q, blade)
-	for i in 3: p.to.draw_arc(at, r * (0.42 + i * 0.2), 0, TAU, 40, Look.shade(Look.c.bay, 0.2), maxf(1.5, p.px), true)
+	for i in 3: p.arc(at, r * (0.42 + i * 0.2), 0, TAU, Look.shade(Look.c.bay, 0.2), 1.5)
 	p.circle(at, r * 0.25, hub)
 
 ## Something to hold on to. Only heavy machines have them.

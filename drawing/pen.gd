@@ -33,6 +33,15 @@ func pop() -> void:
 
 # ---------- shapes ----------
 
+## Godot softens the edge of lines and circles over about one unit. These draw with a pixel as the unit, so an edge is
+## equally crisp from far away and up close.
+func _fine() -> void: to.draw_set_transform_matrix(_at * Transform2D(0, Vector2(px, px), 0, Vector2.ZERO))
+func _coarse() -> void: to.draw_set_transform_matrix(_at)
+func arc(at: Vector2, r: float, from: float, end: float, colour: Color, width: float) -> void:
+	_fine()
+	to.draw_arc(at / px, r / px, from, end, clampi(int(sqrt(r / px) * absf(end - from) * 1.6), 6, 90), colour, maxf(width / px, 1), true)
+	_coarse()
+
 ## A box with round corners. raise > 0 is a solid part that stands out, < 0 a recess, 0 a flat mark.
 ## shadow is how far it hangs above what is behind it.
 func rect(stuff: StringName, r: Rect2, colour: Color, radius := 0.0, raise := 0.0, shadow := 0.0) -> void:
@@ -46,10 +55,11 @@ func rect(stuff: StringName, r: Rect2, colour: Color, radius := 0.0, raise := 0.
 
 ## One soft light from above: a little lighter at the top, a little darker below, and a thin lit edge.
 func _solid(r: Rect2, colour: Color, radius: float, s: float) -> void:
-	var key := Vector3(r.size.x, r.size.y, radius)
+	var steps := _steps(radius)
+	var key := Vector4(r.size.x, r.size.y, radius, steps)
 	if not _rings.has(key):
 		if _rings.size() > 2000: _rings.clear()
-		var pts := _ring(Rect2(Vector2.ZERO, r.size), radius)
+		var pts := _ring(Rect2(Vector2.ZERO, r.size), radius, steps)
 		var fan := PackedInt32Array()
 		for i in range(1, pts.size() - 1): fan.append_array([0, i, i + 1])
 		var edge := pts.duplicate()
@@ -62,17 +72,20 @@ func _solid(r: Rect2, colour: Color, radius: float, s: float) -> void:
 	to.draw_set_transform_matrix(_at * Transform2D(0, r.position))
 	RenderingServer.canvas_item_add_triangle_array(to.get_canvas_item(), _rings[key][1], _rings[key][0], cols)
 	cols.append(cols[0])
-	to.draw_polyline_colors(_rings[key][2], cols, px, true) # polygons have hard edges in the renderer phones use
-	if s > 0 and r.size.y / px > 12: to.draw_line(Vector2(radius, px / 2), Vector2(r.size.x - radius, px / 2), Color(1, 1, 1, 0.4 * s), px)
+	to.draw_set_transform_matrix(_at * Transform2D(0, Vector2(px, px), 0, r.position))
+	to.draw_polyline_colors(Transform2D(0, Vector2.ONE / px, 0, Vector2.ZERO) * (_rings[key][2] as PackedVector2Array), cols, 1, true) # polygons have hard edges in the renderer phones use
+	if s > 0 and r.size.y / px > 12: to.draw_line(Vector2(radius / px, 0.5), Vector2((r.size.x - radius) / px, 0.5), Color(1, 1, 1, 0.4 * s), 1)
 	to.draw_set_transform_matrix(_at)
 
-static func _ring(r: Rect2, radius: float) -> PackedVector2Array:
+## Points in a quarter circle: enough that no corner shows.
+func _steps(radius: float) -> int: return clampi(int(sqrt(radius / px) * 1.7), 3, 32)
+static func _ring(r: Rect2, radius: float, steps := 6) -> PackedVector2Array:
 	if radius < 0.05: return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 	radius = minf(radius, minf(r.size.x, r.size.y) / 2 - 0.01) # never two points in one spot
 	var pts := PackedVector2Array()
 	for i in 4:
 		var mid := r.position + Vector2(radius if i in [0, 3] else r.size.x - radius, radius if i < 2 else r.size.y - radius)
-		for s in 7: pts.append(mid + Vector2.from_angle(PI + i * PI / 2 + s * PI / 12) * radius)
+		for s in steps + 1: pts.append(mid + Vector2.from_angle(PI + i * PI / 2 + s * PI / 2 / steps) * radius)
 	return pts
 
 func _box(r: Rect2, colour: Color, radius: float, shadow := 0.0, offset := Vector2.ZERO) -> void:
@@ -89,7 +102,7 @@ func _box(r: Rect2, colour: Color, radius: float, shadow := 0.0, offset := Vecto
 		b = StyleBoxFlat.new()
 		b.bg_color = colour
 		b.set_corner_radius_all(int(radius * k))
-		b.corner_detail = clampi(int(radius / px / 2) + 2, 2, 10)
+		b.corner_detail = clampi(int(sqrt(radius / px) * 1.7) + 1, 2, 20)
 		b.anti_aliasing = true
 		b.anti_aliasing_size = maxf(px * k, 0.01)
 		if shadow > 0:
@@ -105,34 +118,45 @@ func _box(r: Rect2, colour: Color, radius: float, shadow := 0.0, offset := Vecto
 		to.draw_set_transform_matrix(_at)
 
 func outline(r: Rect2, colour: Color, width: float, radius := 0.0) -> void:
-	var pts := _ring(r, radius)
+	var pts := _ring(r, radius, _steps(radius))
 	pts.append(pts[0])
-	stroke(pts, colour, width)
+	_polyline(pts, colour, width)
 
-## Godot softens an edge over one unit, whatever the zoom. Close by that is many pixels, so everything thin is drawn in
-## pixels there: the edge stays one pixel wide.
-func _close(on: bool) -> void: to.draw_set_transform_matrix(_at.scaled_local(Vector2.ONE * px) if on else _at)
+func _polyline(pts: PackedVector2Array, colour: Color, width: float) -> void:
+	_fine()
+	to.draw_polyline(Transform2D(0, Vector2.ONE / px, 0, Vector2.ZERO) * pts, colour, maxf(width / px, 0.5), true)
+	_coarse()
+
 func circle(at: Vector2, r: float, colour: Color) -> void:
-	if px > 0.8: to.draw_circle(at, r, colour, true, -1.0, true); return
-	_close(true)
-	to.draw_circle(at / px, r / px, colour, true, -1.0, true)
-	_close(false)
-## A line through all these points, as thick as it is, with a clean edge at any zoom.
-func stroke(pts: PackedVector2Array, colour: Color, width: float) -> void:
-	if px > 0.8: to.draw_polyline(pts, colour, width, true); return
-	var near := PackedVector2Array()
-	for q in pts: near.append(q / px)
-	_close(true)
-	to.draw_polyline(near, colour, width / px, true)
-	_close(false)
+	_fine()
+	to.draw_circle(at / px, r / px, colour, true, -1.0, r / px > 0.7)
+	_coarse()
 ## Never thinner than a pixel: a finer line gets paler instead, so grids do not break up when small.
-func line(a: Vector2, b: Vector2, colour: Color, width: float) -> void: stroke(PackedVector2Array([a, b]), Color(colour, colour.a * minf(1, width / px)), maxf(width, px))
+func line(a: Vector2, b: Vector2, colour: Color, width: float) -> void:
+	_fine()
+	to.draw_line(a / px, b / px, Color(colour, colour.a * minf(1, width / px)), maxf(width / px, 1), true)
+	_coarse()
 func path(pts: PackedVector2Array, colour: Color, width: float) -> void:
 	if pts.size() > 1:
-		stroke(pts, colour, width)
+		_polyline(pts, colour, width)
 		circle(pts[0], width / 2, colour)
 		circle(pts[-1], width / 2, colour)
-func shape(pts: PackedVector2Array, colour: Color) -> void: to.draw_colored_polygon(pts, colour)
+func shape(pts: PackedVector2Array, colour: Color) -> void:
+	to.draw_colored_polygon(pts, colour)
+	if colour.a < 1: return # its edge would show as a second line
+	var edge := pts.duplicate()
+	edge.append(pts[0])
+	_polyline(edge, colour, px) # without this its edge is jagged
+## The same with a colour for every corner.
+func blend(pts: PackedVector2Array, colours: PackedColorArray) -> void:
+	to.draw_polygon(pts, colours)
+	var edge := pts.duplicate()
+	var cols := colours.duplicate()
+	edge.append(pts[0])
+	cols.append(cols[0])
+	_fine()
+	to.draw_polyline_colors(Transform2D(0, Vector2.ONE / px, 0, Vector2.ZERO) * edge, cols, 1, true)
+	_coarse()
 
 ## Where air goes in: slots, fine lines or round holes, as the look wants them.
 func vents(r: Rect2, pitch := 7.0, colour := Look.c.vent as Color) -> void:
@@ -178,7 +202,7 @@ func cable(pts: PackedVector2Array, d: float, colour: Color) -> void:
 	if shading and px < 1.2 and Look.k.shade > 0:
 		var up := PackedVector2Array()
 		for q in pts: up.append(q - Vector2(d, d) * 0.16)
-		stroke(up, Color(Look.shade(colour, 0.35), colour.a * (0.3 + 0.8 * Look.k.shade)), d * 0.28)
+		_polyline(up, Color(Look.shade(colour, 0.35), colour.a * (0.3 + 0.8 * Look.k.shade)), d * 0.28)
 
 # ---------- text ----------
 
