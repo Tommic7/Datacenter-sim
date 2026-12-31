@@ -132,6 +132,16 @@ func remove(id: String) -> void:
 	flying = flying.filter(func(f: Dictionary) -> bool: return data.wires.has(f.wire))
 	game.touch("lab")
 
+func clear() -> void:
+	game.mark()
+	_empty()
+	game.touch("lab")
+func _empty() -> void:
+	data.things.clear()
+	data.wires.clear()
+	_now.clear()
+	flying.clear()
+
 func cannot_wire(a: String, b: String) -> String:
 	if not thing(a) or not thing(b) or a == b: return "Pick two gadgets."
 	if not gadgets[thing(a).kind].sends: return "%s has nothing to send." % gadgets[thing(a).kind].name
@@ -247,9 +257,10 @@ const EXAMPLES := {
 	remix = { name = "Hear what a picture sounds like", about = "The same bytes, played as notes", things = [["draw", .15, .4], ["cast", .4, .4], ["speaker", .65, .3], ["screen", .65, .65]], wires = [[0, 1], [1, 2], [0, 3]] },
 	watch = { name = "An alarm for a dead feed", about = "A sensor, a rule and a lamp", things = [["sensor", .12, .4, { "what": "feed p1:A" }], ["only", .34, .4, { "op": "has", "v": "off" }], ["lamp", .6, .3, { "mode": "flash" }], ["speaker", .6, .6]], wires = [[0, 1], [1, 2], [1, 3]] },
 }
-func example(name: String, room := "") -> Array: ## the ids, in the order of the list. One undo takes it all away
+func example(name: String, room := "", instead := false) -> Array: ## the ids, in the order of the list. One undo takes it all away. instead: clear the floor first
 	if not EXAMPLES.has(name) or data.things.size() + EXAMPLES[name].things.size() > MOST: return []
 	game.mark()
+	if instead: _empty()
 	var size := game.room.size(room)
 	var ids: Array = EXAMPLES[name].things.map(func(t: Array) -> String: return _make(t[0], Vector2(t[1], t[2]) * size, t[3] if t.size() > 3 else {}, room).id)
 	for w: Array in EXAMPLES[name].wires:

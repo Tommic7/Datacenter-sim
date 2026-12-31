@@ -10,7 +10,7 @@ func title() -> String: return "Sandbox"
 func icon() -> String: return "sandbox"
 func order() -> int: return 5
 func in_dock() -> bool: return game.state.mode == "sandbox"
-func _init() -> void: TOYS.add_to(App.stage.views.room)
+func _init() -> void: for v: String in ["room", "lab"]: TOYS.add_to(App.stage.views[v])
 
 ## Play on in a copy of the game that is open. The game itself stays as it is.
 static func enter() -> void:
