@@ -97,6 +97,7 @@ func share(place: String) -> float:
 	return clampf(heat(place) / all, 0.0, 1.0) if all > 0.0 else 0.0
 ## Watts it takes to cool one watt of heat out of the water. Water warmer than it is outside cools by itself.
 func effort(place: String) -> float: return 0.04 + 0.02 * maxf(0.0, game.air.outside(place) + 4.0 - target(place))
+## Kilowatts the units of a place can take away together.
 func capacity(place: String) -> float: return units_in(place).filter(runs).size() * float(game.rules.water_kw)
 
 ## Why this may not lie in liquid, or "".

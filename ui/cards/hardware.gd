@@ -5,7 +5,7 @@ func order() -> int: return 8
 func fill(into: VBoxContainer, id: String) -> void:
 	var d := game.device(id)
 	if not d or game.gear.is_strip(d): return
-	if game.power.watts(d) > 0.0: into.add_child(Kit.live("Air it takes in", func() -> String: return "%d°C" % roundi(game.air.temp(d))))
+	if game.power.watts(d) > 0.0: into.add_child(Kit.live("Liquid around it" if game.water.in_bath(d) else "Air it takes in", func() -> String: return "%d°C" % roundi(game.air.temp(d))))
 	var trouble := game.power.trouble_text(d)
 	if trouble and d.on: into.add_child(Kit.words(trouble + ".", false))
 	var bad := game.hardware.wrong(d)

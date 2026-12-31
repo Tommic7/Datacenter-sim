@@ -13,7 +13,8 @@ func fill(into: VBoxContainer, id: String) -> void:
 		return
 	var r := game.rack(id)
 	if not r: return
-	into.add_child(Kit.live("Air in front", func() -> String:
+	if game.water.is_bath(id): into.add_child(Kit.live("Liquid", func() -> String: return "%d°C" % roundi(game.water.fluid(id))))
+	else: into.add_child(Kit.live("Air in front", func() -> String:
 		var a := game.air.rack(id)
 		return "%d°C" % roundi(a.top) if roundi(a.top) == roundi(a.bottom) else "%d to %d°C" % [roundi(a.bottom), roundi(a.top)]))
 	for a: Dictionary in game.alerts.about(id): if a.target == id: into.add_child(Kit.words("%s. %s" % [a.title, a.fix], false))
@@ -21,7 +22,7 @@ func fill(into: VBoxContainer, id: String) -> void:
 	var f := game.power.forecast(id)
 	if game.room.room_of(id).feeds.size() > 1: into.add_child(Kit.words("Survives losing one feed." if f.holds and not f.single else "%s would go dark if one feed goes off." % (game.device(f.single[0]).name if f.single.size() == 1 else "%d machines" % f.single.size()) if f.single else "If one feed goes off, the other breaker opens."))
 	var acts := []
-	if game.air.tiles(id) * game.rules.vent_air < game.air.need(game.power.rack_watts(id)) and game.air.outlet_spot(id).x >= 0: acts.append(Kit.button("Hang an air outlet", func() -> void: App.did(game.air.add_outlet(id))))
+	if not game.water.is_bath(id) and game.air.tiles(id) * game.rules.vent_air < game.air.need(game.power.rack_watts(id)) and game.air.outlet_spot(id).x >= 0: acts.append(Kit.button("Hang an air outlet", func() -> void: App.did(game.air.add_outlet(id))))
 	if game.rules.surge_amps > 0.0:
 		var one: bool = game.power.data.order.has(id)
 		acts.append(Kit.toggle("Start one by one", one, func(on: bool) -> void: App.did(game.power.one_by_one(id, on))))

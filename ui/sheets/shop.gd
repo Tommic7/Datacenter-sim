@@ -16,6 +16,20 @@ func fill(into: VBoxContainer) -> void:
 		var r := game.room.buy_rack(at, "down", units, room)
 		if App.did(r): App.go("room", { room = room }); App.show_thing(r.rack))
 
+	var here: String = App.stage.views.room.room().id
+	var w := game.water
+	var no_unit := game.lock_reason("water:unit")
+	_offer(into, "Cooling unit", no_unit if no_unit else "Pumps cool water round this place, for racks with hoses and for liquid baths.", int(game.rules.unit_price), no_unit != "", func() -> void:
+		var r := w.buy_unit(here)
+		if App.did(r): App.go("room", { room = here }); App.show_thing(r.unit))
+	if w.units_in(here):
+		var no_bath := game.lock_reason("water:bath")
+		_offer(into, "Liquid bath, %d units" % units, no_bath if no_bath else "Machines lie in a liquid that carries no current. No fans, no noise, no warm air. Hard disks cannot go in.", w.bath_price(units), no_bath != "", func() -> void:
+			var at := game.room.free_spot(here)
+			if at.x < 0: App.say("There is no floor left for a bath."); return
+			var r := w.buy_bath(at, here)
+			if App.did(r): App.go("room", { room = here }); App.show_thing(r.rack))
+
 	var saved: TemplatesPart = game.part("templates")
 	for t: Dictionary in saved.data.list.values():
 		var why := saved.locked(t)

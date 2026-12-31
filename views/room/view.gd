@@ -17,6 +17,7 @@ func order() -> int: return 10
 
 func _ready() -> void:
 	_plan = add_layer(_draw_plan, -10)
+	add_layer(_draw_water, -1, true)
 	_things = add_layer(_draw_things, 0)
 	add_layer(func(p: Pen) -> void: HeatLayer.over_room(p, self, Time.get_ticks_msec() / 1000.0), 5, true)
 	game.changed.connect(func(_w: String) -> void: if visible: redraw())
@@ -36,6 +37,11 @@ func _ready() -> void:
 		free = func(id: String, b: Rect2) -> bool: return game.room.is_free(b, id, room_id),
 		move = func(id: String, at: Vector2) -> Dictionary: return game.room.move_cooler(id, at),
 		draw = _draw_cooler })
+	add_things({
+		list = func(room: Dictionary) -> Array: return game.water.units_in(room.id).map(func(u: Dictionary) -> Dictionary: return { id = u.id, box = WaterPart.box(u) }),
+		free = func(id: String, b: Rect2) -> bool: return game.room.is_free(b, id, room_id),
+		move = func(id: String, at: Vector2) -> Dictionary: return game.water.move_unit(id, at),
+		draw = func(p: Pen, id: String, b: Rect2) -> void: WaterArt.unit(p, game, game.water.unit(id), b) })
 
 func add_things(sort: Dictionary) -> void:
 	kinds_of_things.append(sort)
@@ -145,8 +151,30 @@ func _draw_outlet(p: Pen, _id: String, b: Rect2) -> void:
 		p.rect(&"steel", q.grow(-15), Look.shade(Look.c.metal, 0.3), 20 - i * 3)
 	p.rect(&"hole", Rect2(at, Vector2.ZERO).grow(34), Look.shade(Look.c.metal, -0.5), 8)
 
+## Where a thing is now, also while it is being dragged.
+func _corner(id: String, own: Vector2) -> Vector2: return _held.to if _held.get("id") == id else own
+## The hoses from the nearest cooling unit to every rack that has water.
+func _draw_water(p: Pen) -> void:
+	if not room() or not game.water.data.hoses: return
+	var units := game.water.units_in(room_id)
+	if not units: return
+	var warm := game.water.degrees(room_id)
+	var time := Time.get_ticks_msec() / 1000.0 * 1.6 if game.water.flows(room_id) and not Player.get_set("calm") else 0.0
+	for r: Dictionary in game.room.racks_in(room_id):
+		if not game.water.data.hoses.has(r.id): continue
+		var at := _corner(r.id, Vector2(r.x, r.y))
+		var up: bool = r.facing == "up"
+		var to := (at + Vector2(RoomPart.RACK.x / 2, RoomPart.RACK.y - 0.05 if up else 0.05)) * M
+		var from := Vector2.INF
+		for u: Dictionary in units:
+			var q := (_corner(u.id, Vector2(u.x, u.y)) + Vector2(WaterPart.UNIT.x / 2, WaterPart.UNIT.y - 0.05)) * M
+			if from == Vector2.INF or q.distance_to(to) < from.distance_to(to): from = q
+		WaterArt.run(p, from, to, 1.0 if up else -1.0, WaterArt.colour(warm), WaterArt.colour(warm + 12), time)
+
 func _draw_rack(p: Pen, id: String, b: Rect2) -> void:
 	var r := game.rack(id)
+	if game.water.is_bath(id): WaterArt.bath(p, game, r, b); return
+	if game.water.data.doors.has(id): WaterArt.door(p, Rect2(b.position.x + 30, b.position.y - 70 if r.facing == "down" else b.end.y - 25, b.size.x - 60, 95), WaterArt.colour(game.water.degrees(room_id)))
 	var colour := Look.paint(r, Look.c.frame)
 	p.rect(&"enamel", b.grow(-15), colour, 30, 8, 40)
 	var all := game.gear.in_rack(id).filter(func(d: Dictionary) -> bool: return game.power.inlets(d).size() > 0)

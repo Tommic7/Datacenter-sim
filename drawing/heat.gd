@@ -45,7 +45,8 @@ static func curve(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> PackedVecto
 static func over_rack(p: Pen, v: RackView) -> void:
 	if not on or not v.rack(): return
 	var g := v.game
-	var air := g.air.rack(v.rack_id)
+	var wet := g.water.is_bath(v.rack_id)
+	var air := g.air.rack(v.rack_id) if not wet else { bottom = g.water.fluid(v.rack_id), top = g.water.fluid(v.rack_id) }
 	var rear := v.face == "rear"
 	var U := Catalog.U
 	var W := Catalog.W
@@ -53,7 +54,7 @@ static func over_rack(p: Pen, v: RackView) -> void:
 	var taken := {}
 	for d: Dictionary in v.here():
 		var working := g.power.watts(d) > 0.0
-		var t := g.air.temp(d) + (AirPart.RISE if rear and working else 0.0)
+		var t := g.air.temp(d) + (AirPart.RISE if rear and working and not wet else 0.0)
 		var box := v.box_of(d)
 		for u: int in g.kind(d).u: taken[d.slot + u] = true
 		p.rect(&"glass", box, Color(Look.heat(t), 0.62 if working else 0.3), 2)
@@ -62,7 +63,7 @@ static func over_rack(p: Pen, v: RackView) -> void:
 		if taken.has(u): continue
 		var t: float = lerpf(air.bottom, air.top, 1.0 - float(u) / n)
 		p.rect(&"glass", Rect2(0, u * U, W, U), Color(Look.heat(t), 0.34))
-	if rear: return
+	if rear or wet: return
 	for d: Dictionary in v.here(): # warm air that comes back to the front through the nearest gap
 		if g.power.watts(d) <= 0.0: continue
 		for side: int in [-1, 1]:
@@ -87,7 +88,8 @@ static func over_room(p: Pen, v: RoomView, time: float) -> void:
 	if _picture == null or absf(time - _made) > 0.7: _picture = _paint(g, r); _made = time
 	p.to.draw_texture_rect(_picture, Rect2(0, 0, r.w * M, r.h * M), false)
 	for k: Dictionary in g.room.racks_in(r.id):
-		if g.power.rack_watts(k.id) <= 0.0: continue
+		if g.power.rack_watts(k.id) <= 0.0 or g.water.is_bath(k.id): continue
+		var rise := AirPart.RISE * (1.0 - g.water.door(k.id))
 		var box := g.room.box(k)
 		var up: bool = k.facing == "up"
 		var way := -1.0 if up else 1.0
@@ -96,7 +98,7 @@ static func over_room(p: Pen, v: RoomView, time: float) -> void:
 		var front := Vector2(box.get_center().x, box.position.y if up else box.end.y) * M
 		var back := Vector2(front.x, (box.end.y if up else box.position.y) * M)
 		var cold := Look.shade(Look.heat(g.air.room(r.id)), -0.15)
-		var warm := Look.shade(Look.heat(t + AirPart.RISE), -0.1)
+		var warm := Look.shade(Look.heat(t + rise), -0.1)
 		var fed := false
 		for vent: String in r.vents: # from every outlet in front of it
 			var at := Vector2(vent.get_slice(",", 0).to_float() + 0.5, vent.get_slice(",", 1).to_float() + 0.5) * RoomPart.TILE * M
@@ -135,12 +137,13 @@ static func _paint(g: Game, r: Dictionary) -> ImageTexture:
 	var base := g.air.room(r.id)
 	var spots := [] # [middle, degrees above the room, width]
 	for k: Dictionary in g.room.racks_in(r.id):
-		if g.power.rack_watts(k.id) <= 0.0: continue
+		if g.power.rack_watts(k.id) <= 0.0 or g.water.is_bath(k.id): continue
+		var rise := AirPart.RISE * (1.0 - g.water.door(k.id))
 		var air := g.air.rack(k.id)
 		var t: float = (air.bottom + air.top) / 2 - base
 		spots.append([AirPart.front(k).get_center(), t, 0.5])
 		spots.append([g.room.box(k).get_center(), t + AirPart.RISE * 0.6, 0.5])
-		spots.append([AirPart.back(k).get_center(), t + AirPart.RISE, 0.65])
+		spots.append([AirPart.back(k).get_center(), t + rise, 0.65])
 	for vent: String in r.vents:
 		if r.coolers.keys().any(func(c: String) -> bool: return g.air.cooler_flow(c) > 0.0): spots.append([Vector2(vent.get_slice(",", 0).to_float() + 0.5, vent.get_slice(",", 1).to_float() + 0.5) * RoomPart.TILE, -4.0, 0.45])
 	for y in h: for x in w:
