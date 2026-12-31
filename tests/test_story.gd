@@ -75,7 +75,7 @@ func test_a_dead_switch_explains_the_servers_behind_it() -> void:
 	g.run_seconds(1)
 	lose(g, "The bakery", [servers(g)[0]])
 	same(texts(g), ["Feed A failed.", "Switch 1 went dark.", "Compute server 1 lost the network.", "The bakery went offline."], "the story")
-	ok("each feed" in story(g).chains()[0].tip, "a tip that fits")
+	ok("Switch 1 has one power cord" in story(g).chains()[0].tip, "a tip that fits")
 
 func test_a_closet_with_one_feed_gets_no_tip_about_two() -> void:
 	var g := room(1, { place = "closet" })
@@ -231,6 +231,20 @@ func test_another_part_can_teach_it() -> void:
 	g.touch("power")
 	g.run_seconds(1)
 	same(texts(g), ["Compute server 1 overheated."], "and for a machine")
+
+func test_which_cards_lead_to_the_story() -> void:
+	var g := room(2)
+	var ids := servers(g)
+	g.device(ids[0]).broken = true
+	g.touch("power")
+	g.run_seconds(1)
+	ok(story(g).tells_about(ids[0]) and not story(g).tells_about(ids[1]), "only the machine it is about")
+	g.device(ids[0]).broken = false
+	g.touch("power")
+	g.run_seconds(5)
+	ok(not story(g).on() and story(g).tells_about(ids[0]), "still, just afterwards")
+	g.run_seconds(200)
+	ok(not story(g).tells_about(ids[0]), "not for ever")
 
 func test_never_more_than_five_steps_and_little_to_remember() -> void:
 	var g := room(4, QUICK)

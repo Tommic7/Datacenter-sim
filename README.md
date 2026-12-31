@@ -149,6 +149,8 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 `game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`, `too_hot { device, stopped }`, `part_worn part_dead part_swapped data_lost backup_back rebuilt`, `battery_empty { feed }`, `generator_on generator_stuck generator_empty { generator }`, `repaired`, `hackers_warn` / `hackers_in { attack, line, text, fix, gap, targets }`, `hackers_gone`, `firewall_worn` / `firewall_half` / `firewall_dead { device }`.
 
 ### What went wrong
+The card is `ui/sheets/story.gd`. `App` offers it when an outage is over, and `App.open_sheet("story")` opens it.
+
 `game.part("story")` follows an outage back to its first cause. `chains()` gives the lines for the card, worst first: `{ steps = [{ text, after, at }], hurt, left, seconds, over, tip }`. `happened` tells `outage` and `outage_over`. It works from the wiring, so most new things need nothing extra. A part that knows more teaches it, in its own `begin()`:
 
 ```gdscript
