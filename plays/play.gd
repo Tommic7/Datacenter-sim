@@ -92,9 +92,15 @@ func press(text: String) -> void:
 	var scroll := b.get_parent()
 	while scroll and not scroll is ScrollContainer: scroll = scroll.get_parent()
 	if scroll:
-		scroll.ensure_control_visible(b)
-		await tree.process_frame
-		b = find_button(text) # the panel may have been filled again meanwhile
+		for i in 12: # the panel may be filled again meanwhile, and long text settles over a few frames
+			scroll.ensure_control_visible(b)
+			await tree.process_frame
+			b = find_button(text)
+			if b == null: break
+			if i > 1 and tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)): break
+			scroll = b.get_parent()
+			while scroll and not scroll is ScrollContainer: scroll = scroll.get_parent()
+			if not scroll: break
 		if b == null: wrong.append("'%s' stays there" % text); return
 	ok(tree.root.get_visible_rect().encloses(b.get_global_rect().grow(-2)), "'%s' is on the screen" % text)
 	await tap(b.get_global_rect().get_center() * tree.root.content_scale_factor)
