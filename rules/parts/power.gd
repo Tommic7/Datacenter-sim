@@ -102,12 +102,12 @@ func inlets(d: Dictionary) -> Array:
 ## The inlets with voltage on them and a power supply that works.
 func live_inlets(d: Dictionary) -> Array:
 	return game.remember("live " + d.id, func() -> Array: return inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "" and not i.dead and live(i.from)))
-func powered(d: Dictionary) -> bool: return inlets(d).is_empty() or not live_inlets(d).is_empty()
+func powered(d: Dictionary) -> bool: return game.network.fed(d) if game.kind(d).get("by_cable", false) else inlets(d).is_empty() or not live_inlets(d).is_empty()
 
 ## "off", "starting", "running", "dark" (switched on, no power) or "broken" (has power and does not work, see trouble).
 func condition(d: Dictionary) -> String:
 	if d.broken: return "broken"
-	if not d.on or not d.rack: return "off"
+	if not d.on or not game.network.placed(d): return "off"
 	if not powered(d): return "dark"
 	if trouble(d): return "broken"
 	if data.starting.has(d.id) or data.waiting.has(d.id): return "starting"
@@ -134,7 +134,7 @@ func feeds_of(d: Dictionary) -> Array:
 	return out
 func on_both_feeds(d: Dictionary) -> bool: return feeds_of(d).size() > 1
 
-func busy(_d: Dictionary) -> float: return game.rules.busy
+func busy(d: Dictionary) -> float: return 1.0 if game.part("hackers").borrowed(d.id) else game.rules.busy
 func _base(d: Dictionary, k: Dictionary) -> float: return lerpf(k.idle, k.max, busy(d))
 
 func watts(d: Dictionary) -> float:
@@ -286,7 +286,7 @@ func _weigh() -> void:
 		if inlets(d).any(func(i: Dictionary) -> bool: return i.from != "" and not tripped(game.gear.owner(i.from).id)): _wanted[game.rack(d.rack).room] = _wanted.get(game.rack(d.rack).room, 0.0) + base
 		var w := 0.0
 		match condition(d):
-			"running": w = (base if not game.air.slow(d.id) else base * 0.6) * game.air.fans(d.id)
+			"running": w = (base if not game.air.slow(d.id) else base * 0.6) * game.air.fans(d.id) + game.network.given(d)
 			"starting": w = k.max if not data.waiting.has(d.id) else 0.0
 			"broken": w = base * 0.5 if trouble(d) in ["data", "restoring"] else 0.0
 		if w <= 0.0: continue

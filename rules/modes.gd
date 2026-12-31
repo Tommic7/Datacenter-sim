@@ -4,6 +4,6 @@ class_name Modes
 
 const LIST := {
 	realistic = { name = "Realistic", about = "Real numbers and real consequences.", rules = {} },
-	easy = { name = "Easy", about = "More money, and mistakes cost less.", rules = { start_cash = 60000.0, breakers = false } },
-	sandbox = { name = "Sandbox", about = "Everything is free and nothing is locked.", rules = { money = false, locks = false } },
+	easy = { name = "Easy", about = "More money, and mistakes cost less.", rules = { start_cash = 60000.0, breakers = false, hackers = "warn" } },
+	sandbox = { name = "Sandbox", about = "Everything is free and nothing is locked.", rules = { money = false, locks = false, hackers = "off" } },
 }

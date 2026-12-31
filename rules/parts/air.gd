@@ -234,6 +234,7 @@ func _room(p: Dictionary, seconds: float) -> void:
 			var mix := cold + again / (1.0 - again) * RISE
 			to = { bottom = lerpf(cold, mix, 0.55), top = mix + game.power.rack_watts(r.id) / 1000.0 * 0.03 }
 		var now: Dictionary = data.racks.get_or_add(r.id, { bottom = cold, top = cold })
+		if not game.rules.heat: now.merge(to, true); continue
 		now.bottom = _ease(now.bottom, to.bottom, 240.0 / speed, seconds)
 		now.top = _ease(now.top, to.top, 240.0 / speed, seconds)
 
