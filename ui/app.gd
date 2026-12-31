@@ -27,7 +27,7 @@ func _ready() -> void:
 
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
-		"tripped": say("%s switched itself off. It carried too much." % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
+		"tripped": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
 
 ## Open the player's save, or begin a new game.
 func open_slot(name: String) -> void:
@@ -52,7 +52,7 @@ func _notification(what: int) -> void: # closing the window, or leaving the app 
 
 func exists(id: String) -> bool:
 	if ":" in id: return not game.gear.port(id).is_empty()
-	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id)
+	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or stage.views.values().any(func(v: View) -> bool: return v.place_of(id) != Rect2())
 
 func select(id: String) -> void:
 	if id: close_sheet()
