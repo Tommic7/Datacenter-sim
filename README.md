@@ -144,7 +144,7 @@ Text without anything that can run. Everything is checked on opening: what does 
 
 `App` is the running program: `App.game`, `App.selected`, `App.select(id)`, `App.go("room")`, `App.open_sheet("shop")`, `App.say("text", "Button", work)`, `App.did(result)` (tells the player why something failed) and **`App.show_thing(id)`**, which takes the player to anything and selects it. Everything on screen has an id: machine `d3`, port ref, cable `c7`, rack `r2`, air handler `a1`.
 
-`Player` holds what belongs to the person and not to one game, in its own file: look, day or night, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
+`Player` holds what belongs to the person and not to one game, in its own file: look, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
 
 ### Add something to a card
 ```gdscript
@@ -178,7 +178,8 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
 - **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.
 - **How a machine looks:** `drawing/machines/<kind or sort>.gd`, worked out from the numbers in `k`.
-- **A look:** one entry in `Look.LOOKS`.
+- **A look:** one entry in `Look.LOOKS`, with only what differs from the first. `Look.c` holds the colours, `Look.k` corners, strengths and movement. `tests/test_look.gd` checks that text stays readable, and `tools/play.sh looks` takes pictures of all of them.
+- **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
 

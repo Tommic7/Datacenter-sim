@@ -1,53 +1,86 @@
 extends MachineArt
-## Any server: drives in front, supplies, cards and ports behind.
+## Any server. You can tell what it does from its front: small upright drives compute, big ones from edge to edge store,
+## fans pull air over graphics cards.
 
-## Low machines carry their drives upright in one row, taller ones lie them down in rows.
-static func bay(k: Dictionary, i: int) -> Rect2:
-	var n := maxi(1, k.drives)
+const HEAVY := 18.0 ## kilos from which a machine has handles
+
+## How many places for disks the case has. Without a case: as many as there are drives.
+static func places(k: Dictionary) -> int: return BenchPart.CASES[k.build.case].places.disk if k.build.get("case") else k.drives
+
+## Place i for a disk, counted down each column. Low machines have one row of upright ones, taller ones lie them down.
+static func slot(k: Dictionary, i: int) -> Rect2:
+	var n := maxi(1, places(k))
 	if k.u == 1:
 		var w1 := minf(44, (344 - 2.4 * (n - 1)) / n)
-		return Rect2(94 + i * (w1 + 2.4), 5.5, w1, 33.5)
+		return Rect2(96 + i * (w1 + 2.4), 5.5, w1, 33.5)
 	var rows := maxi(1, int((k.u * U - 7) / 27))
 	var cols := maxi(4, ceili(float(n) / rows))
 	var size := Vector2(374.0 / cols - 2, (k.u * U - 8) / rows - 1.4)
-	return Rect2(Vector2(23, 4.7) + Vector2(i % cols, i / cols) * (size + Vector2(2, 1.4)), size)
+	return Rect2(Vector2(23, 4.7) + Vector2(i / rows, i % rows) * (size + Vector2(2, 1.4)), size)
+
+## place -> part of everything in front: { disk3 = { broken } }. The shop shows a machine by its recipe.
+static func inside(d: Dictionary, k: Dictionary) -> Dictionary:
+	if d.get("parts"): return d.parts
+	if k.build.get("parts"): return k.build.parts
+	var out := {}
+	for i: int in k.drives: out["disk%d" % (i + 1)] = true
+	return out
+
+## A graphics card sits where three disks would be, counted from the other end.
+static func card(k: Dictionary, n: int) -> Rect2:
+	var last := places(k) - (n - 1) * 3
+	return slot(k, last - 3).merge(slot(k, last - 1))
+
+static func tape_at(k: Dictionary) -> Rect2: return Rect2(22, 7, 66, 14) if k.u == 1 else Rect2(399, k.u * U - 22, 62, 14)
+static func light_at(k: Dictionary) -> Vector2: return Vector2(W - 8, k.u * U / 2 - (0.0 if k.u == 1 else 24.5))
+static func latch_of(k: Dictionary) -> Color: return Look.c.get("latch_" + k.latch, Look.c.latch_compute)
 
 func front(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	var h: float = k.u * U
-	plate(p, h, face_of(d))
-	if k.u == 1:
-		p.vents(Rect2(24, 22, 62, 14))
-		var last := bay(k, maxi(0, k.drives - 1)).end.x if k.drives else 90.0
-		if last < 420: p.vents(Rect2(last + 8, 9, 452 - last, h - 18))
-	else: p.vents(Rect2(400, 10, 60, h - 32))
-	var latch: Color = Look.c.get("latch_" + k.latch, Look.c.latch_compute)
-	for i: int in k.drives:
-		var b := bay(k, i)
+	var paint := face_of(d, Look.c.dark_face if k.latch == "gpu" else Look.c.face)
+	plate(p, h, paint)
+	p.vents(Rect2(22, 26, 66, 11) if k.u == 1 else Rect2(400, 10, 60, h - 38))
+	button(p, light_at(k), paint)
+	if k.kg >= HEAVY: handles(p, h, paint)
+	var have := inside(d, k)
+	var cards := 0
+	for place: String in have: if BenchPart.goes(place) == "card":
+		cards = maxi(cards, BenchPart.number(place))
+		var r := card(k, BenchPart.number(place))
+		p.rect(&"plastic", r, Look.c.bay, 3, 0.7)
+		_fan_in(p, r, 0.4, k)
+	for i in places(k) - cards * 3:
+		var b := slot(k, i)
+		if not have.has("disk%d" % (i + 1)): # a blank, so air cannot leak through
+			p.rect(&"plastic", b, Look.shade(paint, -0.07), 2.2, 0.3)
+			continue
 		p.rect(&"plastic", b, Look.c.bay, 2.2, 0.7)
-		if b.size.y > b.size.x:
-			p.rect(&"plastic", Rect2(b.position.x + 3, b.position.y + 3, b.size.x - 6, 4), latch, 2)
-			p.vents(Rect2(b.position.x + 4, b.position.y + 11, b.size.x - 8, b.size.y - 19), 6)
-		else:
-			p.rect(&"plastic", Rect2(b.position.x + 3.2, b.position.y + 4, 4, b.size.y - 8), latch, 2)
-			if b.size.y > b.size.x * 0.6: p.vents(Rect2(b.position.x + 11, b.position.y + 7, b.size.x - 16, b.size.y - 17), 6)
-			else: p.vents(Rect2(b.position.x + 13, b.position.y + 6, b.size.x - 27, b.size.y - 12))
+		var latch := Rect2(b.position + Vector2(3, 3.6), Vector2(4.8, b.size.y - 7.2))
+		p.rect(&"plastic", latch, latch_of(k), 2.2, 0.8)
+		if p.px < 0.8: # the dent for a fingertip, and the hinge
+			p.rect(&"plastic", Rect2(latch.position + Vector2(1.1, latch.size.y * 0.56), Vector2(2.6, latch.size.y * 0.3)), Look.shade(latch_of(k), -0.35), 1.3)
+			p.line(latch.position + Vector2(1, 3), latch.position + Vector2(3.8, 3), Look.shade(latch_of(k), -0.35), 0.5)
+		p.vents(Rect2(b.position + Vector2(10.5, 6.5), b.size - Vector2(18 if b.size.x < 60 else 26, 14)), 6)
+
+func _fan_in(p: Pen, r: Rect2, turn: float, k: Dictionary) -> void: blades(p, r.get_center(), minf(r.size.x, r.size.y) / 2 - 3, turn, latch_of(k))
 
 func rear(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	var h: float = k.u * U
 	var y := h - U
-	plate(p, h, Look.shade(face_of(d), -0.12))
-	for q: Dictionary in k.ports: if q.type == "c14": # every supply with its handle
+	var paint := face_of(d, Look.c.dark_face if k.latch == "gpu" else Look.c.face)
+	plate(p, h, Look.shade(paint, -0.1))
+	var taken := bays(p, d, k)
+	var spots: int = BenchPart.CASES[k.build.case].places.psu if k.build.get("case") else 0
+	for i in spots: if not k.ports.any(func(q: Dictionary) -> bool: return q.id == "psu%d" % (i + 1)): p.rect(&"hole", Rect2(22 + i * 78, y + 3.5, 74, U - 7), Look.c.deep, 2, -0.8)
+	for q: Dictionary in k.ports: if q.id.begins_with("psu"): # every supply with its handle
 		p.rect(&"steel", Rect2(q.x - 12, q.y - 8.5, 74, U - 7), Look.c.metal, 2, 0.7)
 		p.vents(Rect2(q.x + 33, q.y - 4, 25, U - 16))
 		p.rect(&"plastic", Rect2(q.x + 2, q.y + 24, 24, 3.2), Look.c.latch_compute, 1.6)
-	p.vents(Rect2(182, y + 7, 92, 12))
-	for x: float in [288.0, 376.0]: _fan(p, Rect2(x, y + 4.5, 84, U - 9))
-	for r: int in k.u - 1: for i in 4: _fan(p, Rect2(24 + i * 110, 4.5 + r * U, 105, U - 9))
+	p.vents(Rect2(184, y + 8, 44, 11))
+	taken.append(Rect2(18, y, 212, U))
+	grilles(p, taken, 230, W - 20, y, Look.c.metal)
+	for r: int in k.u - 1: grilles(p, taken, 22, W - 20, r * U, Look.c.metal)
 	ports(p, k)
-
-func _fan(p: Pen, r: Rect2) -> void:
-	p.rect(&"steel", r, Look.c.metal, 2, 0.6)
-	p.vents(r.grow(-6))
 
 func lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, face: String, t: float) -> void:
 	var h: float = k.u * U
@@ -55,13 +88,19 @@ func lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, face: String, t: floa
 	var on := state == "running"
 	var green := light_of(d)
 	if face == "front":
-		var main: Color = green if on else Look.c.warn if state in ["dark", "broken"] else Look.c.off
-		if state == "starting": p.lamp(Vector2(W - 8, h / 2), 2.1, green, 0.5 + 0.5 * sin(t * 6))
-		else: p.lamp(Vector2(W - 8, h / 2), 2.1, main)
-		for i: int in k.drives:
-			var b := bay(k, i)
-			p.lamp(b.end - Vector2(5, 4.6), 1.25, green if on else Look.c.off, beat(i + d.slot * 3, t, g.power.busy(d)) if on else 1.0)
-		tape(p, d, Rect2(24, 8, 62, 9) if k.u == 1 else Rect2(399, h - 16, 62, 9))
+		var at := light_at(k)
+		if state == "starting": p.lamp(at, 2.3, green, 0.5 + 0.5 * sin(t * 6))
+		else: p.lamp(at, 2.3, green if on else Look.c.warn if state in ["dark", "broken"] else Look.c.off)
+		var have := inside(d, k)
+		for place: String in have:
+			var n := BenchPart.number(place)
+			var broken: bool = have[place] is Dictionary and have[place].get("broken", false)
+			match BenchPart.goes(place):
+				"disk":
+					var b := slot(k, n - 1)
+					p.lamp(b.end - Vector2(5, 4.6), 1.9 if broken else 1.3, Look.c.warn if broken else green if on else Look.c.off, beat(n + d.slot * 3, t, g.power.busy(d)) if on and not broken else 1.0)
+				"card": if d.get("id"): _fan_in(p, card(k, n), 0.4 + spin(g, d, t), k)
+		tape(p, d, tape_at(k))
 	else:
 		for i: Dictionary in g.power.inlets(d):
 			var q := g.gear.port(i.ref)
