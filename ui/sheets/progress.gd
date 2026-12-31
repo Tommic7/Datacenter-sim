@@ -13,7 +13,7 @@ func badge() -> int: return game.part("research").data.picks
 func in_dock() -> bool: return game.rules.customers
 
 func fill(into: VBoxContainer) -> void:
-	into.add_child(Kit.choice(PAGES, page, func(p: String) -> void: page = p; again()))
+	into.add_child(Kit.choice(PAGES, page, func(p: String) -> void: page = p; App.sheet_changed.emit())) # from the top
 	call("_" + page, into)
 
 func _proofs(into: VBoxContainer) -> void:

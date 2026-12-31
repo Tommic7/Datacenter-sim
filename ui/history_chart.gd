@@ -28,6 +28,6 @@ func _draw() -> void:
 		if b.x - a.x > 0.01 and minf(absf(a.y - zero), absf(b.y - zero)) > 0.5 and (a.y < zero) == (b.y < zero): draw_colored_polygon(PackedVector2Array([a, b, Vector2(b.x, zero), Vector2(a.x, zero)]), Color(Look.c.accent, 0.18))
 	draw_polyline(line, Look.c.accent, 2.5, true)
 	pen.circle(line[-1] - Vector2(3, 0), 4, Look.c.accent)
-	pen.text("most: " + StatsPart.write(series, points.max()), Vector2(8, 12), 13, Look.c.soft, -1, 600)
+	pen.text("At most " + StatsPart.write(series, points.max()), Vector2(size.x / 2, size.y - foot / 2 + 2), 13, Look.c.soft, 0)
 	pen.text("Day 1", Vector2(0, size.y - foot / 2 + 2), 13, Look.c.soft)
 	pen.text("Now", Vector2(size.x, size.y - foot / 2 + 2), 13, Look.c.soft, 1)

@@ -12,7 +12,7 @@ func heading() -> String:
 	if c.deal(at): return Clients.who(c.deal(at).client).name
 	return "Customers"
 func icon() -> String: return "customers"
-func order() -> int: return 30
+func order() -> int: return 25 # customers are the heart of the game: in reach on a phone too
 func in_dock() -> bool: return game.rules.customers
 func people() -> CustomersPart: return game.part("customers")
 

@@ -18,7 +18,7 @@ var _cash: Label
 var _date: Label
 var _speeds: Dictionary = {}
 var _undo: Button
-var _mode := ""
+var _mode: Array = [] # mode and buttons the dock was made for
 var _stale := true
 var _scroll := 0
 var _settle := 0 # frames in which wrapped text may still change height
@@ -35,7 +35,11 @@ func _ready() -> void:
 	resized.connect(_build)
 	var later := func() -> void: _stale = true
 	App.game.changed.connect(func(_w: String) -> void: _stale = true)
-	App.game.rules_changed.connect(func() -> void: if App.game.state.mode != _mode: _mode = App.game.state.mode; _build())
+	var other := func() -> void: # other rules can mean other buttons
+		var now := [App.game.state.mode] + dock_items().map(func(i: Dictionary) -> String: return i.id)
+		if now != _mode: _mode = now; _build()
+	App.game.rules_changed.connect(other)
+	App.game.restored.connect(other)
 	App.view_changed.connect(_build)
 	App.selected_changed.connect(later)
 	App.sheet_changed.connect(func() -> void: _scroll = 0; _build())

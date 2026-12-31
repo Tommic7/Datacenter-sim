@@ -36,7 +36,9 @@ func _buzz(what: String, _id: String, strength: float) -> void:
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
 		"tripped": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
-		"live": say("%s is online. %s came in." % [Clients.who(info.client).name, MoneyPart.euro(game.part("customers").deal(info.deal).fee - game.part("customers").deal(info.deal).paid)])
+		"live":
+			var d: Dictionary = game.part("customers").deal(info.deal)
+			say("%s is online." % Clients.who(info.client).name + (" %s came in." % MoneyPart.euro(d.fee - d.paid) if d.fee > d.paid else ""))
 		"customer_off": say("%s went offline. %s" % [info.name, info.get("why", "")])
 		"customer_left": say("%s left. %s" % [info.name, "It was not ready in time." if info.why == "late" else "They were offline for too long."])
 		"too_late": say("%s stays with what they had. The new part was not ready in time." % info.name)

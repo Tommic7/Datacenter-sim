@@ -1,5 +1,7 @@
 extends Sheet
 ## The other companies: what they have, what they can promise, and what you can do with them.
+var asking := "" # the rival you are about to buy
+
 func title() -> String: return "Rivals"
 func in_dock() -> bool: return false
 
@@ -19,12 +21,14 @@ func fill(into: VBoxContainer) -> void:
 		var with_you: bool = p.data.partner == r
 		into.add_child(Kit.toggle("Work together, %s a month" % MoneyPart.euro(p.fee(r)), with_you, func(on: bool) -> void: App.did(p.team_up(r if on else ""))))
 		if with_you: into.add_child(Kit.words("When one of your customers goes offline, %s runs them until you are back, for half the money. Up to %d cores each." % [who.name, int(x.cores * RivalsPart.HELP)]))
-		var buy := Kit.button("Buy them for %s" % MoneyPart.euro(p.price(r)), func() -> void: _buy(r))
+		if asking == r:
+			into.add_child(Kit.words("This cannot be undone. You get their machines, and three of their customers want a place here within 40 days.", false))
+			var yes := Kit.button("Buy for %s" % MoneyPart.euro(p.price(r)), func() -> void:
+				if App.did(p.buy(r), "%s is yours." % who.name): asking = ""; App.open_sheet("customers"), "Main")
+			yes.name = "Yes, buy " + who.name
+			into.add_child(Kit.flow([yes, Kit.button("Not now", func() -> void: asking = ""; again())]))
+			continue
+		var buy := Kit.button("Buy them for %s" % MoneyPart.euro(p.price(r)), func() -> void: asking = r; again())
 		buy.name = "Buy " + who.name
 		buy.disabled = game.money.cannot(p.price(r)) != ""
 		into.add_child(buy)
-
-func _buy(r: String) -> void:
-	var name: String = RivalsPart.LIST[r].name
-	App.say("This cannot be undone. You get their machines, and three of their customers want a place here within 40 days.", "Buy " + name, func() -> void:
-		if App.did(game.part("rivals").buy(r), "%s is yours." % name): App.open_sheet("customers"))
