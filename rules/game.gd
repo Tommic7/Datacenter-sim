@@ -38,6 +38,7 @@ var hardware: HardwarePart
 var alerts: AlertsPart
 var bench: BenchPart
 var wiring: WiringPart
+var cords: CordsPart
 var looks: LooksPart
 
 ## Who is acting now: "player", "rule" or "robot". See act_as.

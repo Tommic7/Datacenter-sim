@@ -276,6 +276,7 @@ static func report(def: Dictionary) -> Dictionary:
 	out.glass = by.glass.size() / 2 * 100.0
 	if by.glass.size() % 2: out.notes.append({ text = "One fibre has no partner. Light needs one to go and one to come back.", pins = [by.glass[-1]], bad = true })
 	out.copper = _nice(minf(out.copper, FASTEST))
+	out.pairs = by.data.size() / 2
 	out.glass = minf(out.glass, FASTEST)
 	out.speed = minf(out.copper + out.glass, FASTEST)
 	if by.power.size() > 1:
@@ -306,7 +307,7 @@ static func speed_text(gbps: float) -> String: return "%s Gb/s" % (str(gbps) if 
 ## What a type of port carries: copper and glass in Gb/s, amps.
 static func gives(type: String) -> Dictionary:
 	match type:
-		"rj45": return { copper = 10.0, glass = 0.0, amps = 0.0 }
+		"rj45": return { copper = 10.0, glass = 0.0, amps = 0.0, pairs = 4 }
 		"sfp", "lc": return { copper = 0.0, glass = 100.0, amps = 0.0 }
 		"c13", "c14": return { copper = 0.0, glass = 0.0, amps = 10.0 }
 	return Catalog.PORT.get(type, {}).get("report", { copper = 0.0, glass = 0.0, amps = 0.0 })

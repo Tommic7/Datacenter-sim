@@ -244,8 +244,9 @@ func _tip(id: String) -> String:
 
 ## Why no signal gets through this cable, or "".
 func dark(c: Dictionary) -> String:
-	if c.spec.get("dirt", 0) >= 2: return "The fibre between %s and %s gets no light. Its end is dirty." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
+	if c.spec.get("dirt", 0) >= 2 and not game.cords.feature(c, "second"): return "The fibre between %s and %s gets no light. Its end is dirty." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	for ref: String in [c.a, c.b]: if game.gear.port(ref).get("on") == false: return "%s of %s is switched off." % [Net.cap(_label(ref)), game.gear.owner(ref).name]
+	if game.cords.wet(c): return "Water got into the cable between %s and %s." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	if game.wiring.wire_speed(c) == 0.0: return "The wires of the cable between %s and %s are in the wrong order." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	return ""
 

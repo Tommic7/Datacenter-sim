@@ -13,7 +13,9 @@ func fill(into: VBoxContainer, id: String) -> void:
 	if w.wire_speed(c) < INF: into.add_child(Kit.words("Its wires are in the wrong order, so it is %s." % ("dead" if w.wire_speed(c) == 0 else "slow"), false))
 	into.add_child(Kit.field(c.label, "Label on both ends", func(t: String) -> void: App.did(game.looks.label(id, t))))
 	into.add_child(Kit.toggle("Choose another cable", shown, func(on: bool) -> void: shown = on; App.selected_changed.emit()))
+	into.add_child(Kit.button("Look inside", func() -> void: App.stage.go("cord", { cable = id, fit = true })))
 	if not shown: return
+	into.add_child(Kit.button("Design your own cable", func() -> void: App.stage.go("cord", { make = true, fit = true })))
 	var sorts := w.sorts_for(c.a, c.b)
 	if sorts.size() > 1:
 		into.add_child(Kit.choice(sorts.map(func(s: String) -> Array: return [s, WiringPart.SORTS[s].name]), w.sort_of(c), func(s: String) -> void: App.did(w.change(id, { sort = s }))))

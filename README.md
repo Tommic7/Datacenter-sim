@@ -212,6 +212,14 @@ Cards and sheets are filled again after every change, so keep nothing in them. B
 - **A new feature** needs an entry in `FEATURES` that says what it does, its price and its lock, and something in the rules that does it. An entry that does nothing is not a feature.
 - `views/plug` shows any port cut open, `App.stage.go("plug", { ref = "x12:1" })` with the real cable in it, `{ known = "rj45" }`, or `{ make = true }` to design one. `drawing/plug_art.gd` draws every port and cable from the dictionary alone.
 
+### Cables the player designs
+
+- A cable is a recipe: `wires fibres cores`, `twist wire core shields strength filling`, `sleeve clear flat coil`, `features` and colours. `CordsPart` (`rules/parts/cords.gd`) has the choices, and the real cables in the same words (`KNOWN`).
+- `CordsPart.report(r)` says what a recipe can do and why not more, and `CordsPart.link(r, a, b)` what it does between two types of port. A finished one is a sort in `WiringPart.SORTS`, `cord_…`, so everything that asks `game.wiring.rating(cable)` knows it.
+- `game.cords`: `make`, `swap_all(ids, sort)` for many at once, `bundle(id)`, `by_hand(id, sort, work, many)`, `feature(cable, "light")`, `amps_in(cable)`, `break_cable(id, by)`. Events: `cable_made { design }`, `cable_broke { cable, by, between }`.
+- What a cable does in the room: a thin power cord gets hot and burns through, a weak one tears when its plug holds better, a loose one gets wet, and a thick loose one is in the way of the air.
+- `views/cord` shows any cable cut through and peeled open, `App.stage.go("cord", { cable = id })`, designs one, `{ make = true }`, and is where the player puts one together by hand.
+
 ### Draw in a view
 ```gdscript
 var rack: RackView = App.stage.views.rack

@@ -136,9 +136,10 @@ func line(a: Vector2, b: Vector2, colour: Color, width: float) -> void:
 	_fine()
 	to.draw_line(a / px, b / px, Color(colour, colour.a * minf(1, width / px)), maxf(width / px, 1), true)
 	_coarse()
-func path(pts: PackedVector2Array, colour: Color, width: float) -> void:
+func path(pts: PackedVector2Array, colour: Color, width: float, round_ends := true) -> void:
 	if pts.size() > 1:
 		_polyline(pts, colour, width)
+		if not round_ends: return
 		circle(pts[0], width / 2, colour)
 		circle(pts[-1], width / 2, colour)
 func shape(pts: PackedVector2Array, colour: Color) -> void:
@@ -194,14 +195,14 @@ func light(at: Vector2, r: float, colour: Color) -> void:
 	to.draw_texture_rect(glow, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2), false, colour)
 
 ## A cable or cord, d thick.
-func cable(pts: PackedVector2Array, d: float, colour: Color) -> void:
+func cable(pts: PackedVector2Array, d: float, colour: Color, round_ends := true) -> void:
 	d *= Look.k.cable
-	if Look.k.outline > 0: path(pts, colour, maxf(d, px)); return # a drawing shows a cable as one line
-	path(pts, Color(Look.shade(colour, -0.45), colour.a), d + minf(1.6, maxf(d * 0.12, 3 * px)))
-	path(pts, colour, d)
+	if Look.k.outline > 0: path(pts, colour, maxf(d, px), round_ends); return # a drawing shows a cable as one line
+	path(pts, Color(Look.shade(colour, -0.45), colour.a), d + minf(1.6, maxf(d * 0.12, 3 * px)), round_ends)
+	path(pts, colour, d, round_ends)
 	if shading and px < 1.2 and Look.k.shade > 0:
 		var up := PackedVector2Array()
-		for q in pts: up.append(q - Vector2(d, d) * 0.16)
+		for q in pts: up.append(q - (Vector2(d, d) * 0.16 if round_ends else Vector2(0, d * 0.2)))
 		_polyline(up, Color(Look.shade(colour, 0.35), colour.a * (0.3 + 0.8 * Look.k.shade)), d * 0.28)
 
 # ---------- text ----------

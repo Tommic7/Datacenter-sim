@@ -187,17 +187,6 @@ func _read(t: String) -> void:
 	App.stage.go("plug", { make = true, def = d, fit = true })
 
 func _named(name: String, c: Control) -> Control: return Kit.column([Kit.label(name, 15, 600, true), c], 6)
-## A number to step up and down, or to type.
 func _number(name: String, now: float, by: float, least: float, most: float, run: Callable) -> Control:
 	var v := view()
-	var put := func(x: float) -> void: v.edit(func() -> void: run.call(snappedf(clampf(x, least, most), 0.01)))
-	var text := str(int(now)) if now == roundf(now) else str(snappedf(now, 0.01))
-	var field := Kit.field(text, "", func(t: String) -> void: if t.replace(",", ".").is_valid_float(): put.call(t.replace(",", ".").to_float()))
-	field.custom_minimum_size.x = 62
-	field.size_flags_horizontal = Control.SIZE_SHRINK_END
-	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var less := Kit.button("−", func() -> void: put.call(now - by))
-	less.name = "Less " + name
-	var more := Kit.button("+", func() -> void: put.call(now + by))
-	more.name = "More " + name
-	return Kit.row([Kit.stretch(Kit.label(name, 16)), less, field, more], 6)
+	return Kit.number(name, now, by, least, most, func(x: float) -> void: v.edit(func() -> void: run.call(x)))

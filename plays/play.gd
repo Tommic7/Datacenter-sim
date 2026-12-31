@@ -78,7 +78,7 @@ func let_go(at: Vector2) -> void:
 func on_screen(id: String) -> Vector2: return App.stage.to_screen(App.stage.now.place_of(id).get_center())
 func find_button(text: String) -> Button:
 	for b in tree.root.find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and not b.is_queued_for_deletion() and (b.text == text or b.name == text.validate_node_name()): return b
+		if b.is_visible_in_tree() and not b.is_queued_for_deletion() and (b.text == text or (text.ends_with("…") and b.text.begins_with(text.trim_suffix("…"))) or b.name == text.validate_node_name()): return b
 	return null
 func press(text: String) -> void:
 	await wait(0.05) # let a card that just changed be filled

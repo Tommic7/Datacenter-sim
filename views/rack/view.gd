@@ -279,7 +279,14 @@ func drag(p: Vector2) -> void:
 	elif _held.has("cable"):
 		_held.rope.grab(_held.i, p)
 		var pull: Dictionary = _held.rope.stretch()
-		if pull.by > 60 * _grip(_held.cable, pull.first) and game.rules.tug_out: # it gives, and that end comes out
+		var tears: float = game.cords.tear_of(game.cable(_held.cable)) if game.rules.tug_tears else INF
+		if pull.by > 60 * tears and tears < _grip(_held.cable, pull.first): # the plug holds and the cable does not
+			var torn: String = _held.cable
+			_held.rope.let_go()
+			_held = {}
+			game.cords.break_cable(torn, "hand")
+			App.say("The cable tore. The plug held on.", "Undo", func() -> void: App.game.undo())
+		elif pull.by > 60 * _grip(_held.cable, pull.first) and game.rules.tug_out: # it gives, and that end comes out
 			var id: String = _held.cable
 			_held.rope.let_go()
 			_held = {}
@@ -592,9 +599,17 @@ func _draw_wires(p: Pen) -> void:
 	for c: Dictionary in _cables():
 		var line := _line_of(c)
 		var colour := Look.cable(game, c)
-		if c.id == App.selected: p.path(line, Color.WHITE, Catalog.CABLE[c.type].d + 7)
-		p.cable(line, Catalog.CABLE[c.type].d, Color(colour, _dim(c)))
-		if c.spec.get("stripe"): _stripe(p, line, Catalog.CABLE[c.type].d, Color(Look.paint({ paint = c.spec.stripe }, colour), _dim(c)))
+		var own: Dictionary = game.wiring.rating(c).get("recipe", {})
+		var d: float = CordsPart.report(own).d if own else Catalog.CABLE[c.type].d
+		if c.id == App.selected: p.path(line, Color.WHITE, d + 7)
+		if CordsPart.has(own, "light") and p.shading and _works(c): p.path(line, Color(Look.c.live, 0.35 * _dim(c)), d + 5)
+		if own and _dim(c) >= 1: PlugArt.cable(p, line, d * Look.k.cable, colour, own.merged({ paint = "", stripe = "" }, true))
+		else: p.cable(line, d, Color(colour, _dim(c)))
+		if c.spec.get("stripe"): _stripe(p, line, d, Color(Look.paint({ paint = c.spec.stripe }, colour), _dim(c)))
+		if CordsPart.has(own, "screen") and p.px < 0.6:
+			for ref: String in [c.a, c.b]:
+				var there: Variant = port_at(ref)
+				if there != null: _reading(p, there + Vector2(0, -15), "%.1f A" % game.cords.amps_in(c) if c.type == "power" else PlugsPart.speed_text(game.wiring.rating(c).speed) if _works(c) else "No link", _works(c))
 		if c.label:
 			for ref: String in [c.a, c.b]:
 				var at: Variant = port_at(ref)
@@ -616,6 +631,14 @@ func _stripe(p: Pen, line: PackedVector2Array, d: float, colour: Color) -> void:
 			p.to.draw_line(line[i] + way * on, line[i] + way * minf(on + 5, gap), colour, d)
 			on += 14
 		left = on - gap
+
+func _works(c: Dictionary) -> bool:
+	if c.type == "power": return game.cords.amps_in(c) > 0
+	return [c.a, c.b].all(func(ref: String) -> bool: return MachineArt.link(game, game.gear.owner(ref), game.kind(game.gear.owner(ref)), game.gear.port(ref)) == "up")
+func _reading(p: Pen, at: Vector2, text: String, good: bool) -> void:
+	var w := Pen.width(text, 5, 600) + 5
+	p.rect(&"plastic", Rect2(at - Vector2(w / 2, 4), Vector2(w, 8)), Look.c.hole, 1.2)
+	p.text(text, at, 5, Look.c.live if good else Look.c.warn, 0, 600)
 
 func _flag(p: Pen, at: Vector2, text: String) -> void:
 	var w := Pen.width(text, 7, 600) + 6

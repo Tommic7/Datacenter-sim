@@ -19,7 +19,7 @@ static func metal(def: Dictionary) -> Color: return { "silver": Look.c.solder, "
 static func _shell(def: Dictionary) -> Color: return Color.from_string(str(def.get("shell", "")), Look.c.jack)
 static func _inside(def: Dictionary) -> Color: return Color.from_string(str(def.get("inside", "")), Look.c.chip)
 static func _has(def: Dictionary, what: String) -> bool: return what in def.get("features", [])
-static func wire(i: int) -> Color: return Look.c.get(WIRES[i % WIRES.size()], Look.c.accent)
+static func wire(i: int) -> Color: return Color("#8a5a3a") if i % WIRES.size() == 3 else Look.c.get(WIRES[i % WIRES.size()], Look.c.accent)
 ## How thick the cable behind this plug is, in mm.
 static func cable_d(def: Dictionary) -> float:
 	var room := 0.0
@@ -463,25 +463,15 @@ static func _lock_plug(p: Pen, def: Dictionary, h: float, body: float, colour: C
 
 # ---------- a cable cut through ----------
 
-## cable: { wires, fibres, hoses, twist 0 to 1, wire in mm, shields 0 to 3, strength, filling "air", "gel" or "foam",
+## cable: { wires, fibres, cores (thick copper for power, `core` mm), hoses, twist 0 to 1, wire in mm, shields 0 to 3, strength, filling "air", "gel" or "foam",
 ## sleeve "smooth", "braided" or "metal", clear, flat, paint, stripe }. All of it may be missing.
 static func cut_cable(p: Pen, cable: Dictionary, box: Rect2, colour := Look.c.accent as Color) -> void:
 	colour = Color.from_string(str(cable.get("paint", "")), colour)
 	var sleeve: String = cable.get("sleeve", "smooth")
-	var wires: int = cable.get("wires", 8)
-	var fibres: int = cable.get("fibres", 0)
-	var hoses: int = cable.get("hoses", 0)
-	var core: float = cable.get("wire", 0.5)
-	var twist: float = cable.get("twist", 0.5)
 	var shields: int = cable.get("shields", 0)
-	var things := []
-	for n in hoses: things.append({ sort = "hose", r = 3.2, i = n })
-	for n in wires: things.append({ sort = "wire", r = core * 0.97, i = n, pair = twist > 0 }) # twisted ones lie two by two
-	for n in fibres: things.append({ sort = "fibre", r = 0.45, i = n })
 	var flat: bool = cable.get("flat", false)
-	var inner := _pack(things, flat)
-	var skin := 0.55 + 0.35 * shields
-	var half := inner + Vector2.ONE * (skin + 0.5)
+	var things := _things(cable)
+	var half := _pack(things, flat) + Vector2.ONE * (_skin(cable) + 0.5)
 	var k := minf(box.size.x / half.x, box.size.y / half.y) / 2
 	p.push(box.get_center(), Vector2(k, k))
 	var was := p.px
@@ -509,9 +499,24 @@ static func cut_cable(p: Pen, cable: Dictionary, box: Rect2, colour := Look.c.ac
 		for q in 260:
 			var at := Vector2.from_angle(q * 2.4) * sqrt(MachineArt.dice(q + 0.5)) * (half - Vector2.ONE * (by + 0.15))
 			p.circle(at, 0.09, Look.shade(Look.c.brass, 0.25))
-	for o: Dictionary in things: _strand(p, o, core)
+	for o: Dictionary in things: _strand(p, o, o.get("mm", 0.5))
 	p.px = was
 	p.pop()
+
+static func _things(cable: Dictionary) -> Array:
+	var core: float = cable.get("wire", 0.5)
+	var thick: float = cable.get("core", 1.2)
+	var out := []
+	for n: int in cable.get("hoses", 0): out.append({ sort = "hose", r = 3.2, i = n, pair = false })
+	for n: int in cable.get("cores", 0): out.append({ sort = "wire", r = thick * 0.97, i = n, pair = false, mm = thick })
+	for n: int in cable.get("wires", 8): out.append({ sort = "wire", r = core * 0.97, i = n, pair = cable.get("twist", 0.5) > 0 and not cable.get("flat", false), mm = core }) # twisted ones lie two by two
+	for n: int in cable.get("fibres", 0): out.append({ sort = "fibre", r = 0.45, i = n, pair = false })
+	return out
+static func _skin(cable: Dictionary) -> float: return 0.55 + 0.35 * cable.get("shields", 0)
+## Half the size of the cut in mm, and how thick everything around the wires is: { half, skin }.
+static func cut_size(cable: Dictionary) -> Dictionary:
+	var skin := _skin(cable)
+	return { half = _pack(_things(cable), cable.get("flat", false)) + Vector2.ONE * (skin + 0.5), skin = skin }
 
 static func _strand(p: Pen, o: Dictionary, core: float) -> void:
 	match o.sort:
@@ -570,23 +575,42 @@ static func _pack(things: Array, flat: bool) -> Vector2:
 
 # ---------- a cable along a line ----------
 
+## `cut`: its ends are cut off straight. `coil` is up to coiled().
+## A cable that rolls itself up, seen from the side: rings around a line, those at the back first.
+static func coiled(p: Pen, line: PackedVector2Array, d: float, colour: Color, more := {}) -> void:
+	var long := 0.0
+	for i in line.size() - 1: long += line[i].distance_to(line[i + 1])
+	var rings := maxi(3, int(long / (d * 1.18)))
+	var at := func(t: float, side: float) -> Vector2:
+		var x := clampf(t, 0, 1) * (line.size() - 1)
+		var i := mini(int(x), line.size() - 2)
+		return line[i].lerp(line[i + 1], x - i) + _side(line, i) * side * d * 1.25
+	var plain := more.duplicate()
+	for back in [true, false]: for i in rings:
+		var pts := PackedVector2Array()
+		for q in 9:
+			var u := q / 8.0
+			var way := -cos(u * PI) if back else cos(u * PI)
+			pts.append(at.call((i + (0.5 if back else 0.0) + u * 0.5) / rings, way))
+		cable(p, pts, d, Look.shade(colour, -0.35) if back else colour, plain.merged({ paint = "" }, true))
+
 static func cable(p: Pen, line: PackedVector2Array, d: float, colour: Color, more := {}) -> void:
 	if line.size() < 2: return
 	colour = Color.from_string(str(more.get("paint", "")), colour)
 	var sleeve: String = more.get("sleeve", "smooth")
 	if more.get("clear", false): # you see its wires through the sleeve
-		p.path(line, Color(colour, 0.35), d)
+		p.path(line, Color(colour, 0.35), d, not more.get("cut", false))
 		var n := clampi(more.get("wires", 0) + more.get("fibres", 0), 2, 6)
 		for i in n:
 			var pts := PackedVector2Array()
 			for k in line.size(): pts.append(line[k] + _side(line, k) * d * 0.3 * sin(k * 0.9 + i * TAU / n))
 			p.path(pts, wire(i), d * 0.16)
-	else: p.cable(line, d / Look.k.cable, Look.c.solder if sleeve == "metal" else colour)
+	else: p.cable(line, d / Look.k.cable, Look.c.solder if sleeve == "metal" else colour, not more.get("cut", false))
 	if p.px > d * 0.18: return
 	var stripe := Color.from_string(str(more.get("stripe", "")), Look.shade(colour, 0.35))
 	if sleeve != "smooth" or more.get("stripe"):
 		var gone := 0.0
-		var next := 0.0
+		var next: float = d * 0.55 if more.get("cut", false) else 0.0
 		var step: float = d * (0.45 if sleeve == "braided" else 0.6 if sleeve == "metal" else 3.0)
 		for k in line.size() - 1:
 			var long := line[k].distance_to(line[k + 1])
