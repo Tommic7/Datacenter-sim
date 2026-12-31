@@ -1,9 +1,10 @@
 extends Sheet
 ## The player's rules: the list, and one page to make or change a rule. What a rule does is in rules/parts/auto.gd.
 
-static var draft: Dictionary = {} ## the rule being made: { id, on, when, act, back }, or {}
-static var choosing := "" ## "when" or "then" while its list is open
+static var draft: Dictionary = {} ## the rule being made: { id, on, when, also, act, then, back }, or {}
+static var choosing := "" ## while a list is open, what it is for: "when", "also 0", "act" or "then 0"
 static var _group := ""
+const WAITS := [0.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0, 3600.0]
 
 func title() -> String: return "Rules" if not draft else "Change a rule" if draft.get("id") else "Make a rule"
 func icon() -> String: return "rules"
@@ -31,7 +32,7 @@ static func about(id: String) -> void:
 	else: t = g.power.feeds()[0] if g.power.feeds() else ""
 	var act := { k = "light", t = d.rack } if k == "down" else { k = "off", t = AutoPart.SPARE }
 	App.open_sheet("rules")
-	draft = { when = { k = k, t = t, v = auto.senses[k].limit[0] if auto.senses[k].has("limit") else 0.0 }, act = act, back = true }
+	draft = { when = { k = k, t = t, v = auto.senses[k].limit[0] if auto.senses[k].has("limit") else 0.0 }, also = [], act = act, then = [], back = true }
 	App.selected_changed.emit()
 static func edit(id: String) -> void:
 	App.open_sheet("rules")
@@ -61,31 +62,63 @@ func fill(into: VBoxContainer) -> void:
 			(into.get_child(-1).get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _make(into: VBoxContainer) -> void:
-	var s: Dictionary = auto.senses[draft.when.k]
-	var a: Dictionary = auto.deeds[draft.act.k]
-	into.add_child(_part("When", Kit.pick(AutoPart.cap(s.text.call(draft.when.t, draft.when.v)), _open.bind("when"))))
-	if s.has("limit"):
-		var unit: String = s.limit[4]
-		into.add_child(Kit.stepper("Limit", "%d%s" % [draft.when.v, unit], func(by: int) -> void:
-			draft.when.v = clampf(draft.when.v + by * s.limit[3], s.limit[1], s.limit[2])
-			again()))
-		if s.has("now"): into.add_child(Kit.words("Now it is %d%s." % [s.now.call(draft.when.t), unit]))
-	into.add_child(_part("Then", Kit.pick(AutoPart.cap(a.text.call(draft.act.t)), _open.bind("then"))))
-	if draft.act.t is Array: into.add_child(_machines())
-	if a.has("back"): into.add_child(Kit.toggle(a.back, draft.back, func(on: bool) -> void: draft.back = on; again()))
-	if draft.act.k == "off":
-		var w := auto.saves(draft.act.t)
-		var n := auto.picked(draft.act.t).size()
-		if n: into.add_child(Kit.words("Right now that is %d machine%s and %s." % [n, "" if n == 1 else "s", PowerPart.text(w)]))
-		elif draft.act.t is String: into.add_child(Kit.words("Right now no machine is spare, so it would do nothing yet."))
+	_when(into, "When", "when")
+	for n in draft.also.size(): _when(into, "And", "also %d" % n)
+	if draft.also.size() < AutoPart.ALSO: into.add_child(Kit.button("Only if something else is so too", func() -> void: draft.also.append(draft.when.duplicate()); _open("also %d" % (draft.also.size() - 1))))
+	_then(into, "Then", "act")
+	for n in draft.then.size(): _then(into, "After that", "then %d" % n)
+	if draft.then.size() < AutoPart.STEPS: into.add_child(Kit.button("Add a step", func() -> void: draft.then.append({ after = 10.0, act = draft.act.duplicate(true) }); _open("then %d" % (draft.then.size() - 1))))
+	var acts_all: Array = [draft.act] + draft.then.map(func(t: Dictionary) -> Dictionary: return t.act)
+	if acts_all.any(func(a: Dictionary) -> bool: return auto.deeds[a.k].has("back")):
+		into.add_child(Kit.toggle(auto.deeds[draft.act.k].get("back", "Put it back when it is over") if not draft.then else "Put everything back when it is over", draft.back, func(on: bool) -> void: draft.back = on; again()))
 	var acts := [Kit.button("Save the rule", _save, "Main"), Kit.button("Cancel", _close)]
 	if draft.get("id"): acts.append(Kit.button("Delete", func() -> void: auto.remove(draft.id); _close(); App.say("The rule is gone.", "Undo", game.undo)))
 	into.add_child(Kit.flow(acts))
 
+## The condition or deed that `choosing` or a line on the page is about.
+func _slot(what: String) -> Dictionary:
+	var n := int(what.get_slice(" ", 1))
+	match what.get_slice(" ", 0):
+		"also": return draft.also[n]
+		"then": return draft.then[n].act
+	return draft[what]
+func _with_cross(c: Control, what: String) -> Control: # later lines can go again
+	if not " " in what: return c
+	var n := int(what.get_slice(" ", 1))
+	var cross := Kit.button("", func() -> void: draft[what.get_slice(" ", 0)].remove_at(n); again(), "", "close")
+	cross.name = "Remove " + what
+	return Kit.row([Kit.stretch(c), cross], 6)
+
+func _when(into: VBoxContainer, head: String, what: String) -> void:
+	var w := _slot(what)
+	var s: Dictionary = auto.senses[w.k]
+	into.add_child(_part(head, _with_cross(Kit.pick(AutoPart.cap(auto.say_when(w)), _open.bind(what)), what)))
+	if not s.has("limit"): return
+	var unit: String = s.limit[4]
+	var row := Kit.stepper("Limit", "%d%s" % [w.v, unit], func(by: int) -> void: w.v = clampf(w.v + by * s.limit[3], s.limit[1], s.limit[2]); again())
+	into.add_child(row)
+	if s.has("now"): into.add_child(Kit.words("Now it is %d%s." % [s.now.call(w.t), unit]))
+
+func _then(into: VBoxContainer, head: String, what: String) -> void:
+	var a := _slot(what)
+	into.add_child(_part(head, _with_cross(Kit.pick(AutoPart.cap(auto.say_act(a)), _open.bind(what)), what)))
+	if " " in what:
+		var step: Dictionary = draft.then[int(what.get_slice(" ", 1))]
+		into.add_child(Kit.stepper("Wait first", AutoPart.seconds(step.after), func(by: int) -> void:
+			var at := WAITS.find(step.after) if step.after in WAITS else WAITS.bsearch(step.after)
+			step.after = WAITS[clampi(at + by, 0, WAITS.size() - 1)]
+			again()))
+	if a.t is Array: into.add_child(_machines(a))
+	if a.k == "off":
+		var w := auto.saves(a.t)
+		var n := auto.picked(a.t).size()
+		if n: into.add_child(Kit.words("Right now that is %d machine%s and %s." % [n, "" if n == 1 else "s", PowerPart.text(w)]))
+		elif a.t is String: into.add_child(Kit.words("Right now no machine is spare, so it would do nothing yet."))
+
 func _part(name: String, c: Control) -> VBoxContainer: return Kit.column([Kit.label(name, 15, 600, true), c], 6)
 func _open(what: String) -> void:
 	choosing = what
-	_group = auto.senses[draft.when.k].group if what == "when" else auto.deeds[draft.act.k].group
+	_group = (auto.senses if what.begins_with("when") or what.begins_with("also") else auto.deeds)[_slot(what).k].group
 	again()
 func _close() -> void:
 	draft = {}
@@ -94,22 +127,22 @@ func _close() -> void:
 func _save() -> void:
 	if App.did(auto.change(draft.id, draft) if draft.get("id") else auto.add(draft)): _close()
 
-func _machines() -> HFlowContainer:
+func _machines(a: Dictionary) -> HFlowContainer:
 	return Kit.flow(auto.machines().map(func(d: Dictionary) -> Button:
-		return Kit.toggle(d.name, d.id in draft.act.t, func(on: bool) -> void:
-			if on: draft.act.t.append(d.id)
-			else: draft.act.t.erase(d.id)
+		return Kit.toggle(d.name, d.id in a.t, func(on: bool) -> void:
+			if on: a.t.append(d.id)
+			else: a.t.erase(d.id)
 			again())), 6)
 
 ## Every choice as the end of the sentence, one group at a time.
 func _choose(into: VBoxContainer) -> void:
-	var when := choosing == "when"
+	var when := choosing.begins_with("when") or choosing.begins_with("also")
 	var table: Dictionary = auto.senses if when else auto.deeds
 	var groups := []
 	for k: String in table: if table[k].group not in groups: groups.append(table[k].group)
 	into.add_child(Kit.button("Back", func() -> void: choosing = ""; again(), "", "back"))
 	into.add_child(Kit.choice(groups.map(func(g: String) -> Array: return [g, g]), _group, func(g: String) -> void: _group = g; again()))
-	var now: Dictionary = draft.when if when else draft.act
+	var now := _slot(choosing)
 	for k: String in table:
 		var q: Dictionary = table[k]
 		if q.group != _group: continue
@@ -119,14 +152,14 @@ func _choose(into: VBoxContainer) -> void:
 			var v: float = now.v if when and now.k == k else q.limit[0] if q.has("limit") else 0.0
 			var text := AutoPart.cap(q.text.call(t, v) if when else q.text.call(t if t else [] if q.get("many", false) else t))
 			into.add_child(Kit.pick(text, func() -> void:
-				if when: draft.when = { k = k, t = t, v = v }
-				else: draft.act = { k = k, t = t }
+				now.merge({ k = k, t = t.duplicate() if t is Array else t }, true)
+				if when: now.v = v
 				choosing = ""
 				again(), "Tint" if now.k == k and typeof(now.t) == typeof(t) and now.t == t else ""))
 
 # ---------- the light on a rack ----------
 
-func _fitted(rack: String) -> bool: return auto.list().any(func(r: Dictionary) -> bool: return r.act.k == "light" and r.act.t == rack)
+func _fitted(rack: String) -> bool: return auto.has_light(rack)
 func _level(rack: String) -> float: return 0.0 if not auto.lit(rack) else 1.0 if Player.get_set("calm") else 0.35 + 0.65 * maxf(0.0, sin(Time.get_ticks_msec() * 0.005))
 func _lamp(p: Pen, at: Vector2, r: float, rack: String) -> void:
 	var on := _level(rack)

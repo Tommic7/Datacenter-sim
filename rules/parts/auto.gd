@@ -1,12 +1,16 @@
 class_name AutoPart extends Part
 ## Rules the player makes: "when the air in Rack 1 passes 27 degrees, switch off every machine nobody uses".
 ##
-## A rule is plain data: { id, on, when = { k, t, v }, act = { k, t }, back }.
+## A rule is plain data: { id, on, when = { k, t, v }, also = [when…], act = { k, t }, then = [{ after, act }…], back }.
+## `also` holds more things that must be so at the same time. `then` holds later steps, each so many seconds after the one
+## before it, as long as it still goes on. Every later step is known as "a7#1", "a7#2", and keeps its own notes in data.live.
 ## `k` names a sense or a deed below, `t` the thing it is about, `v` a limit. `back` puts things as they were when it is over.
 ## Every part can add its own senses and deeds in begin(), with sense(), deed() and switch_deeds().
 
 const SPARE := "spare" ## as a target: every machine nobody would miss
 const MOST := 40 ## rules
+const STEPS := 5 ## later steps in one rule
+const ALSO := 3 ## extra conditions in one rule
 const LOG := 12 ## lines remembered
 
 var senses: Dictionary = {} # name -> what a rule can watch, see sense()
@@ -96,7 +100,7 @@ func switch_deeds(name: String, s: Dictionary) -> void:
 			undo = func(r: Dictionary, l: Dictionary) -> String:
 				if not l.took or s.is_on.call(r.act.t) != on: return ""
 				for id: String in _others(r.id, mine): # another rule still wants it so: that one puts it back later
-					if data.rules[id].act.t == r.act.t: data.live[id].took = l.took; return ""
+					if part_of(id).act.t == r.act.t: data.live[id].took = l.took; return ""
 				s.turn.call(r.act.t, not on)
 				return "switched %s back %s" % [s.called.call(r.act.t), other] })
 
@@ -153,47 +157,83 @@ func saves(t: Variant) -> float: return picked(t).reduce(func(n: float, d: Dicti
 
 func get_rule(id: String) -> Dictionary: return data.rules.get(id, {})
 func list() -> Array: return data.rules.values()
-func tell(r: Dictionary) -> String: return "When %s, %s." % [senses[r.when.k].text.call(r.when.t, r.when.v), deeds[r.act.k].text.call(r.act.t)]
+## One part of a rule that does something: the rule itself for its first step, or a later step. { id, act, back }
+func part_of(id: String) -> Dictionary:
+	var r: Dictionary = data.rules.get(id.get_slice("#", 0), {})
+	if not r or not "#" in id: return r
+	var n := int(id.get_slice("#", 1)) - 1
+	return { id = id, act = r.then[n].act, back = r.back } if n >= 0 and n < r.then.size() else {}
+static func parts_of(r: Dictionary) -> Array: return [r.id] + range(1, r.then.size() + 1).map(func(n: int) -> String: return "%s#%d" % [r.id, n])
+func _parts() -> Array: return list().reduce(func(all: Array, r: Dictionary) -> Array: return all + parts_of(r), [])
+func _hot(part: String) -> bool: return data.live.get(part, {}).get("hot", false)
+
+func say_when(w: Dictionary) -> String: return senses[w.k].text.call(w.t, w.v)
+func say_act(a: Dictionary) -> String: return deeds[a.k].text.call(a.t)
+static func seconds(s: float) -> String: return "%d s" % s if s < 90 else "%d min" % roundi(s / 60)
+func tell(r: Dictionary) -> String:
+	var out := "When %s, %s." % [listed([say_when(r.when)] + r.also.map(say_when)), say_act(r.act)]
+	for s: Dictionary in r.then: out += " " + ("Then" if s.after < 1 else "After %s," % seconds(s.after)) + " %s." % say_act(s.act)
+	return out
 ## The thing it watches or acts on is no longer here.
-func missing(r: Dictionary) -> bool: return not _there(senses[r.when.k], r.when.t) or not _there(deeds[r.act.k], r.act.t)
+func missing(r: Dictionary) -> bool: return not ([r.when] + r.also).all(func(w: Dictionary) -> bool: return _there(senses[w.k], w.t)) or not parts_of(r).all(func(id: String) -> bool: return _gone_or_there(r, id))
+func _gone_or_there(r: Dictionary, id: String) -> bool: var a: Dictionary = r.act if id == r.id else r.then[int(id.get_slice("#", 1)) - 1].act; return _there(deeds[a.k], a.t)
 func _there(what: Dictionary, t: Variant) -> bool:
 	if t is Array: return t.any(func(id: String) -> bool: return not game.device(id).is_empty())
 	return not what.has("there") or (t == SPARE and what.get("spare", false)) or what.there.call(t)
 func happening(id: String) -> bool: return data.live.get(id, {}).get("hot", false)
 ## Rules that watch this thing or act on it, for its card.
-func about(thing: String) -> Array: return list().filter(func(r: Dictionary) -> bool: return r.when.t == thing or (thing in r.act.t if r.act.t is Array else r.act.t == thing))
+func about(thing: String) -> Array: return list().filter(func(r: Dictionary) -> bool: 
+	return ([r.when] + r.also).any(func(w: Dictionary) -> bool: return w.t == thing) or ([r.act] + r.then.map(func(s: Dictionary) -> Dictionary: return s.act)).any(func(a: Dictionary) -> bool: return thing in a.t if a.t is Array else a.t == thing))
 ## A rule keeps this machine switched off now.
-func holds(device: String) -> bool: return data.rules.keys().any(func(id: String) -> bool: return happening(id) and data.rules[id].act.k == "off" and device in data.live[id].took)
-func lit(rack: String) -> bool: return data.rules.keys().any(func(id: String) -> bool: return data.rules[id].act.k == "light" and data.rules[id].act.t == rack and data.live[id].get("lit", false))
+func holds(device: String) -> bool: return _parts().any(func(id: String) -> bool: return _hot(id) and part_of(id).act.k == "off" and device in data.live[id].took)
+func lit(rack: String) -> bool: return _parts().any(func(id: String) -> bool: return part_of(id).act.k == "light" and part_of(id).act.t == rack and data.live[id].get("lit", false))
+## Some rule can light this rack.
+func has_light(rack: String) -> bool: return _parts().any(func(id: String) -> bool: return part_of(id).act.k == "light" and part_of(id).act.t == rack)
 ## The player looked at this rack: a lamp whose cause is over goes out.
-func seen(rack: String) -> void: for id: String in data.rules: if not happening(id) and data.rules[id].act.t is String and data.rules[id].act.t == rack: data.live[id].lit = false
+func seen(rack: String) -> void: for id: String in _parts(): if not _hot(id) and part_of(id).act.t is String and part_of(id).act.t == rack: data.live[id].lit = false
 
 # ---------- what the player does ----------
 
 ## Anything may come in here: from a sheet, a save or a shared code. A good rule comes out, or {}.
 func clean(q: Variant) -> Dictionary:
 	if not q is Dictionary or not q.get("when") is Dictionary or not q.get("act") is Dictionary: return {}
-	var s: Variant = senses.get(q.when.get("k"))
-	var a: Variant = deeds.get(q.act.get("k"))
-	var about_what: Variant = q.when.get("t", "")
-	if s == null or a == null or not _word(about_what): return {}
-	var t: Variant = q.act.get("t", "")
+	var when := _clean_when(q.when)
+	var act := _clean_act(q.act)
+	if not when or not act: return {}
+	var r := { id = "", on = q.get("on") != false, when = when, also = [], act = act, then = [], back = q.get("back") != false }
+	for w: Variant in (q.also if q.get("also") is Array else []).slice(0, ALSO): if _clean_when(w): r.also.append(_clean_when(w))
+	for t: Variant in (q.then if q.get("then") is Array else []).slice(0, STEPS):
+		if not t is Dictionary or not _clean_act(t.get("act")): continue
+		var after: Variant = t.get("after", 10.0)
+		r.then.append({ after = clampf(after, 0.0, 3600.0) if (after is float or after is int) and is_finite(after) else 10.0, act = _clean_act(t.act) })
+	return r
+func _clean_when(q: Variant) -> Dictionary:
+	if not q is Dictionary: return {}
+	var s: Variant = senses.get(q.get("k"))
+	var t: Variant = q.get("t", "")
+	if s == null or not _word(t): return {}
+	var v := 0.0
+	if s.has("limit"):
+		var given: Variant = q.get("v", s.limit[0])
+		v = clampf(given, s.limit[1], s.limit[2]) if (given is float or given is int) and is_finite(given) else s.limit[0]
+	return { k = q.k, t = t, v = v }
+func _clean_act(q: Variant) -> Dictionary:
+	if not q is Dictionary: return {}
+	var a: Variant = deeds.get(q.get("k"))
+	if a == null: return {}
+	var t: Variant = q.get("t", "")
 	if a.get("many", false) and not (t is String and t == SPARE and a.get("spare", false)):
 		if not t is Array: return {}
 		t = t.filter(_word).slice(0, 200)
 	elif not _word(t): return {}
-	var v := 0.0
-	if s.has("limit"):
-		var given: Variant = q.when.get("v", s.limit[0])
-		v = clampf(given, s.limit[1], s.limit[2]) if (given is float or given is int) and is_finite(given) else s.limit[0]
-	return { id = "", on = q.get("on") != false, when = { k = q.when.k, t = about_what, v = v }, act = { k = q.act.k, t = t }, back = q.get("back") != false }
+	return { k = q.k, t = t }
 static func _word(t: Variant) -> bool: return t is String and t.length() < 40
 
 func _cannot(r: Dictionary) -> String:
 	var why := game.lock_reason("rules")
 	if why: return why
 	if not r: return "That rule is not complete."
-	return "Pick at least one machine." if r.act.t is Array and not r.act.t else ""
+	return "Pick at least one machine." if ([r.act] + r.then.map(func(s: Dictionary) -> Dictionary: return s.act)).any(func(a: Dictionary) -> bool: return a.t is Array and not a.t) else ""
 
 func add(q: Dictionary) -> Dictionary:
 	var r := clean(q)
@@ -203,7 +243,7 @@ func add(q: Dictionary) -> Dictionary:
 	game.mark()
 	r.id = game.new_id("a")
 	data.rules[r.id] = r
-	data.live[r.id] = _still()
+	_quiet(r)
 	game.touch("auto")
 	return Game.yes({ rule = r.id })
 
@@ -215,6 +255,7 @@ func change(id: String, q: Dictionary) -> Dictionary:
 	_drop(id)
 	r.id = id
 	data.rules[id] = r
+	_quiet(r)
 	game.touch("auto")
 	return Game.yes({ rule = id })
 
@@ -222,8 +263,8 @@ func remove(id: String) -> Dictionary:
 	if not data.rules.has(id): return Game.no("That rule is gone.")
 	game.mark()
 	_drop(id)
+	for part: String in parts_of(data.rules[id]): data.live.erase(part)
 	data.rules.erase(id)
-	data.live.erase(id)
 	game.touch("auto")
 	return Game.yes()
 
@@ -237,7 +278,7 @@ func turn(id: String, on: bool) -> Dictionary:
 
 # ---------- running them ----------
 
-func _still() -> Dictionary: return { hot = false, held = 0.0, took = [], watts = {}, times = [] }
+func _still() -> Dictionary: return { hot = false, held = 0.0, took = [], watts = {}, times = [], step = 0, wait = 0.0 }
 
 func tick(_hours: float, seconds: float) -> void:
 	if not data.rules and not data.queue: return
@@ -258,37 +299,59 @@ func _look(r: Dictionary, l: Dictionary, s: float) -> void:
 	if not r.on or missing(r):
 		if l.hot: _drop(r.id)
 		return
-	var w: Dictionary = senses[r.when.k]
-	var bad: bool = w.bad.call(r.when.t, r.when.v, l)
+	if r.also and l.get("notes", []).size() != r.also.size(): l.notes = r.also.map(func(_w: Dictionary) -> Dictionary: return _still())
+	var bad: bool = senses[r.when.k].bad.call(r.when.t, r.when.v, l)
+	for n in r.also.size(): bad = senses[r.also[n].k].bad.call(r.also[n].t, r.also[n].v, l.notes[n]) and bad # every one keeps its notes
 	if not l.hot:
 		l.held = l.held + s if bad else 0.0
 		if l.held < game.rules.rule_after: return
-		l.hot = true
 		l.held = 0.0
 		l.times = l.times.filter(func(t: float) -> bool: return data.clock - t < game.rules.rule_window) + [data.clock]
-		_note(r, game.act_as("rule", deeds[r.act.k].run.bind(r, l)))
-		game.touch("auto")
+		l.step = 0
+		l.wait = 0.0
+		_do(r, r.id)
 		return
-	var over: bool = w.clear.call(r.when.t, r.when.v, l) if w.has("clear") else not bad
+	var over: bool = _clear(r.when, l)
+	for n in r.also.size(): over = _clear(r.also[n], l.notes[n]) or over
 	l.held = l.held + s if over else 0.0
-	if l.held >= game.rules.rule_over and (l.times.size() < game.rules.rule_times or data.clock - l.times[0] >= game.rules.rule_window): _release(r, l)
+	if l.held >= game.rules.rule_over and (l.times.size() < game.rules.rule_times or data.clock - l.times[0] >= game.rules.rule_window): _release(r, l); return
+	if over: return # no further steps while it is passing
+	l.wait += s
+	while l.step < r.then.size() and l.wait >= r.then[l.step].after:
+		l.wait -= r.then[l.step].after
+		l.step = l.step + 1
+		_do(r, "%s#%d" % [r.id, l.step])
 
-func _release(r: Dictionary, l: Dictionary, quiet := false) -> void:
-	if l.hot and r.back and deeds[r.act.k].has("undo"):
-		var text: String = game.act_as("rule", deeds[r.act.k].undo.bind(r, l))
-		if not quiet: _note(r, text)
-	l.hot = false
-	l.held = 0.0
-	l.took = []
-	l.watts = {}
+func _clear(w: Dictionary, l: Dictionary) -> bool: return senses[w.k].clear.call(w.t, w.v, l) if senses[w.k].has("clear") else not senses[w.k].bad.call(w.t, w.v, l)
+func _do(r: Dictionary, id: String) -> void:
+	var part := part_of(id)
+	data.live[id].hot = true
+	_note(r, game.act_as("rule", deeds[part.act.k].run.bind(part, data.live[id])))
+	game.touch("auto")
+
+func _release(r: Dictionary, _l: Dictionary, quiet := false) -> void: # the last step is put back first
+	var ids := parts_of(r)
+	ids.reverse()
+	for id: String in ids:
+		var l: Dictionary = data.live[id]
+		var part := part_of(id)
+		if l.hot and r.back and deeds[part.act.k].has("undo"):
+			var text: String = game.act_as("rule", deeds[part.act.k].undo.bind(part, l))
+			if not quiet: _note(r, text)
+		l.hot = false
+		l.held = 0.0
+		l.took = []
+		l.watts = {}
 	game.touch("auto")
 func _drop(id: String) -> void: # stop at once, and give back what it took
 	_release(data.rules[id], data.live[id], true)
-	data.live[id] = _still()
+	for part: String in parts_of(data.rules[id]): data.live.erase(part)
+	_quiet(data.rules[id])
+func _quiet(r: Dictionary) -> void: for id: String in parts_of(r): data.live[id] = _still()
 
 func _note(r: Dictionary, text: String) -> void:
 	if not text: return
-	var why: String = senses[r.when.k].text.call(r.when.t, r.when.v)
+	var why := listed([say_when(r.when)] + r.also.map(say_when))
 	data.log.push_front({ hours = game.state.hours, text = cap(text), why = why })
 	data.log = data.log.slice(0, LOG)
 	game.happened.emit("rule", { rule = r.id, text = cap(text), why = why })
@@ -296,7 +359,7 @@ func _note(r: Dictionary, text: String) -> void:
 # ---------- the machine deeds ----------
 
 ## Other rules that are doing this now.
-func _others(id: String, deed_name: String) -> Array: return data.rules.keys().filter(func(o: String) -> bool: return o != id and happening(o) and data.rules[o].act.k == deed_name)
+func _others(id: String, deed_name: String) -> Array: return _parts().filter(func(o: String) -> bool: return o != id and _hot(o) and part_of(o).act.k == deed_name)
 
 func _turn(ids: Array, on: bool) -> void:
 	game.act_as("rule", func() -> void:
@@ -319,7 +382,7 @@ func _switch_back_on(r: Dictionary, l: Dictionary) -> String:
 		var d := game.device(id)
 		if not d or d.on: continue
 		var keeper := ""
-		for o: String in _others(r.id, "off"): if data.rules[o].act.t is String or id in data.rules[o].act.t: keeper = o
+		for o: String in _others(r.id, "off"): if part_of(o).act.t is String or id in part_of(o).act.t: keeper = o
 		if keeper: # another rule still wants it off: that one brings it back later
 			if id not in data.live[keeper].took: data.live[keeper].took.append(id)
 			data.live[keeper].watts[id] = l.watts.get(id, 0.0)
@@ -346,7 +409,7 @@ func undone(was: Dictionary) -> void:
 	data.live = {}
 	for id: String in data.rules:
 		var same: bool = was.rules.get(id, {}) == data.rules[id]
-		data.live[id] = was.live[id] if same else _still()
+		for part: String in parts_of(data.rules[id]): data.live[part] = was.live[part] if same and was.live.has(part) else _still()
 
 func loaded() -> void:
 	var kept := {}
@@ -356,7 +419,7 @@ func loaded() -> void:
 		if not r or not _word(id) or kept.size() >= MOST: continue
 		r.id = id
 		kept[id] = r
-		live[id] = _checked_live(data.live.get(id))
+		for part: String in parts_of(r): live[part] = _checked_live(data.live.get(part))
 	data.rules = kept
 	data.live = live
 	data.queue = data.queue.filter(_word)
@@ -370,5 +433,8 @@ func _checked_live(given: Variant) -> Dictionary:
 	l.times = l.times.filter(func(t: Variant) -> bool: return t is float and is_finite(t))
 	for id in l.watts.keys(): if not _word(id) or not l.watts[id] is float or not is_finite(l.watts[id]): l.watts.erase(id)
 	if not is_finite(l.held): l.held = 0.0
+	l.erase("notes")
+	l.step = maxi(0, l.step)
+	if not is_finite(l.wait): l.wait = 0.0
 	for k in ["lit", "up"]: if l.has(k) and not l[k] is bool: l.erase(k)
 	return l

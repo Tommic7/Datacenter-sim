@@ -241,3 +241,37 @@ func test_the_lock_and_unfinished_rules() -> void:
 
 class LockForTest extends Part:
 	func lock_reason(what: String) -> String: return "Learn it first." if what == "rules" else ""
+
+func test_a_rule_with_several_steps() -> void:
+	var a := room(2)
+	var lever := { down = false, second = true, cooled = false }
+	a.sense("lever", { group = "Test", text = func(_t: String, _v: float) -> String: return "the lever is down", bad = func(_t: String, _v: float, _l: Dictionary) -> bool: return lever.down })
+	a.sense("other", { group = "Test", text = func(_t: String, _v: float) -> String: return "the other one too", bad = func(_t: String, _v: float, _l: Dictionary) -> bool: return lever.second })
+	a.switch_deeds("fan", { group = "Cooling", all = func() -> Array: return ["f1"], there = func(t: String) -> bool: return t == "f1", called = func(_t: String) -> String: return "the fan", is_on = func(_t: String) -> bool: return lever.cooled, turn = func(_t: String, on: bool) -> void: lever.cooled = on })
+	var r := a.add({ when = { k = "lever" }, also = [{ k = "other" }], act = { k = "light", t = rack() }, then = [{ after = 10, act = { k = "fan on", t = "f1" } }, { after = 20.0, act = { k = "off", t = [servers[0]] } }, { act = { k = "dragon" } }], back = true })
+	ok(r.ok, "made: " + r.why)
+	same(a.get_rule(r.rule).then.size(), 2, "nonsense is left out")
+	ok(a.tell(a.get_rule(r.rule)).begins_with("When the lever is down and the other one too, blink the light on ") and ". After 10 s, switch on the fan. After 20 s, switch off " in a.tell(a.get_rule(r.rule)), a.tell(a.get_rule(r.rule)))
+	lever.down = true
+	lever.second = false
+	g.run_seconds(4)
+	ok(not a.lit(rack()), "both must be so")
+	lever.second = true
+	g.run_seconds(4)
+	ok(a.lit(rack()) and not lever.cooled, "the first step only")
+	g.run_seconds(10)
+	ok(lever.cooled and g.device(servers[0]).on, "the second step")
+	var saved := Game.new()
+	same(saved.from_text(g.to_text()), "", "saved halfway")
+	g.run_seconds(21)
+	ok(not g.device(servers[0]).on and a.holds(servers[0]), "the third step")
+	lever.down = false
+	g.run_seconds(12)
+	ok(not lever.cooled and g.device(servers[0]).on and not a.lit(rack()), "all put back")
+	lever.down = true
+	g.run_seconds(5)
+	lever.down = false
+	g.run_seconds(20)
+	ok(not lever.cooled, "over before the second step: it never came")
+	a.remove(r.rule)
+	same(a.data.live.size(), 0, "nothing left behind")
