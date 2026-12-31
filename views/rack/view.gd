@@ -40,6 +40,7 @@ func _ready() -> void:
 	_wires = add_layer(_draw_wires, 2, false, _turning)
 	_hints = add_layer(_draw_hints, 5, true, _turning)
 	_loose = add_layer(_draw_loose, 4)
+	add_layer(func(p: Pen) -> void: HeatLayer.over_rack(p, self), 3, true, _turning)
 	_pile.thud.connect(func(id: String, speed: float) -> void: App.felt.emit("thud", id, speed / 2500.0))
 	game.changed.connect(_on_changed)
 	game.restored.connect(_reset)
@@ -574,4 +575,5 @@ func tools() -> Array:
 	if face == "rear" and _cables():
 		var loose := _cables().any(func(c: Dictionary) -> bool: return not c.tidy)
 		out.append({ id = "tidy", label = "Tidy cables" if loose else "Let cables hang", icon = "tidy", run = func() -> void: App.did(game.gear.tidy(rack_id, loose)); App.view_changed.emit() })
+	out.append(HeatLayer.tool())
 	return out

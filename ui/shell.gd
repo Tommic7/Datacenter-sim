@@ -16,6 +16,9 @@ var _note: PanelContainer
 var _note_left := 0.0
 var _cash: Label
 var _date: Label
+var _warn: Button
+var _warn_box: PanelContainer
+var _look_in := 0.0
 var _speeds: Dictionary = {}
 var _undo: Button
 var _stale := true
@@ -62,6 +65,8 @@ func _process(dt: float) -> void:
 		_cash.text = MoneyPart.euro(App.game.money.data.cash) if App.game.rules.money else "Free play"
 		var h := int(App.game.state.hours)
 		_date.text = "Month %d, day %d" % [h / 720 + 1, h / 24 % 30 + 1] if shape == "wide" else "Day %d" % (h / 24 + 1)
+	_look_in -= dt
+	if _look_in <= 0.0: _count_warnings()
 	if _stale: _fill_panel()
 	elif _settle > 0:
 		_settle -= 1
@@ -76,14 +81,31 @@ func _build() -> void:
 	if size.x < 10 or not App.stage: return
 	shape = "low" if size.y < 500 and size.x > size.y else "tall" if size.x < 680 else "wide"
 	theme = Kit.theme()
-	for c in [_bar, _clock, _dock, _tools]: if c: c.queue_free()
+	for c in [_bar, _clock, _dock, _tools, _warn_box]: if c: c.queue_free()
 	_bar = _build_bar()
 	_clock = _build_clock()
 	_dock = _build_dock()
 	_tools = _build_tools()
-	for c in [_bar, _clock, _dock, _tools]: add_child(c)
+	_warn = Kit.button("", func() -> void: App.open_sheet("" if App.sheet == "warnings" else "warnings"), "Bare", "alert")
+	_warn.name = "Warnings"
+	_warn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_warn_box = _pill([_warn])
+	_count_warnings()
+	for c in [_bar, _clock, _dock, _tools, _warn_box]: add_child(c)
 	move_child(_dock, 0)
 	_fill_panel()
+	_place.call_deferred()
+
+## A button that is only there while something needs attention.
+func _count_warnings() -> void:
+	_look_in = 0.5
+	var all := App.game.alerts.list().filter(func(a: Dictionary) -> bool: return a.level < 3)
+	var text: String = "" if all.is_empty() else str(all.size()) if shape != "wide" else all[0].title if all.size() == 1 else "%d warnings" % all.size()
+	if _warn.text == text and _warn_box.visible == (text != ""): return
+	_warn.text = text
+	_warn_box.visible = text != ""
+	var c: Color = Look.c.warn_ink
+	for s: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]: _warn.add_theme_color_override(s, c)
 	_place.call_deferred()
 
 func _pill(kids: Array) -> PanelContainer:
@@ -218,7 +240,7 @@ func _fill_panel() -> void:
 func _place() -> void:
 	if not _bar: return
 	var s := safe().grow(-GAP if shape == "wide" else -8)
-	for c in [_bar, _clock, _dock, _tools]: c.size = c.get_combined_minimum_size()
+	for c in [_bar, _clock, _dock, _tools, _warn_box]: c.size = c.get_combined_minimum_size()
 	_bar.position = s.position
 	_clock.position = Vector2(s.end.x - _clock.size.x, s.position.y)
 	var top := s.position.y + _clock.size.y + 10
@@ -239,6 +261,7 @@ func _place() -> void:
 			free.position.x = _tools.position.x + _tools.size.x + 8
 			free.end.x = s.end.x
 			_bar.position.x = s.position.x + (_dock.size.x + 8 if _dock.position.y < _bar.size.y + 16 else 0.0)
+	_warn_box.position = Vector2(_bar.position.x + _bar.size.x + 8, s.position.y) if shape != "tall" else Vector2(s.position.x, top)
 	if _panel:
 		var w := 372.0 if shape == "wide" else minf(s.size.x, 340) if shape == "low" else s.size.x
 		_panel.size.x = w

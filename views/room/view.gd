@@ -18,8 +18,14 @@ func order() -> int: return 10
 func _ready() -> void:
 	_plan = add_layer(_draw_plan, -10)
 	_things = add_layer(_draw_things, 0)
+	add_layer(func(p: Pen) -> void: HeatLayer.over_room(p, self, Time.get_ticks_msec() / 1000.0), 5, true)
 	game.changed.connect(func(_w: String) -> void: if visible: redraw())
 	App.selected_changed.connect(func() -> void: _things.queue_redraw())
+	add_things({ # outlets on the duct above the racks: drag one to where the air is needed
+		list = func(room: Dictionary) -> Array: return room.vents.keys().map(func(v: String) -> Dictionary: return { id = "%s:vent%s" % [room.id, v], box = Rect2(_cell(v) * RoomPart.TILE, Vector2.ONE * RoomPart.TILE) }),
+		free = func(id: String, b: Rect2) -> bool: return id.ends_with("vent%s" % _key(b.position)) or not room().vents.has(_key(b.position)),
+		move = func(id: String, at: Vector2) -> Dictionary: return game.air.move_outlet(room_id, Vector2i(_cell(id.get_slice("vent", 1))), Vector2i((at / RoomPart.TILE).round())),
+		draw = _draw_outlet })
 	add_things({
 		list = func(room: Dictionary) -> Array: return game.room.racks_in(room.id).map(func(r: Dictionary) -> Dictionary: return { id = r.id, box = game.room.box(r) }),
 		free = func(id: String, b: Rect2) -> bool: return game.room.is_free(b, id, room_id),
@@ -34,6 +40,9 @@ func _ready() -> void:
 func add_things(sort: Dictionary) -> void:
 	kinds_of_things.append(sort)
 	if _things: _things.queue_redraw()
+
+static func _cell(v: String) -> Vector2: return Vector2(v.get_slice(",", 0).to_float(), v.get_slice(",", 1).to_float())
+static func _key(at: Vector2) -> String: return "%d,%d" % [roundi(at.x / RoomPart.TILE), roundi(at.y / RoomPart.TILE)]
 
 func room() -> Dictionary:
 	if not game.room.get_room(room_id): room_id = game.room.get_room().get("id", "")
@@ -73,6 +82,7 @@ func grab(p: Vector2, reach: float) -> bool:
 	return false
 func drag(p: Vector2) -> void:
 	_held.to = game.room.snap(p / M - _held.offset, _held.box.size, room_id)
+	if ":vent" in _held.id: _held.to = (_held.to / RoomPart.TILE).round() * RoomPart.TILE
 	_things.queue_redraw()
 func drop(p: Vector2) -> void:
 	var h := _held
@@ -92,10 +102,12 @@ func _draw_plan(p: Pen) -> void:
 	var t := RoomPart.TILE * M
 	for x in range(1, ceili(size.x / t)): p.line(Vector2(x * t, 0), Vector2(x * t, size.y), Look.c.line, 6)
 	for y in range(1, ceili(size.y / t)): p.line(Vector2(0, y * t), Vector2(size.x, y * t), Look.c.line, 6)
-	for v: String in r.vents:
-		var at := Vector2(v.get_slice(",", 0).to_float(), v.get_slice(",", 1).to_float()) * t
-		p.rect(&"steel", Rect2(at + Vector2(30, 30), Vector2(t - 60, t - 60)), Look.c.line, 20)
-		p.vents(Rect2(at + Vector2(70, 70), Vector2(t - 140, t - 140)), 60, Look.c.soft)
+	for v: String in r.vents: # the shadow of the duct that brings each outlet its air
+		var c := _source(r, v)
+		if c == Vector2.INF: continue
+		var to := (_cell(v) + Vector2(0.5, 0.5)) * t
+		p.to.draw_polyline(PowerView.bend([c, Vector2(c.x, to.y), to], 160), Look.shade(Look.c.metal, -0.16), 230, true)
+		p.to.draw_polyline(PowerView.bend([c, Vector2(c.x, to.y), to], 160), Look.c.metal, 206, true)
 	var d: Dictionary = r.door # the only door so far is in the bottom wall
 	p.rect(&"floor", Rect2(d.x * M, size.y - 2, d.w * M, 124), Look.c.wall)
 	p.line(Vector2(d.x * M, size.y + 60), Vector2(d.x * M + d.w * M, size.y + 60), Look.shade(wall, 0.4), 40)
@@ -114,6 +126,22 @@ func _draw_things(p: Pen) -> void:
 		_held.sort.draw.call(p, _held.id, b)
 		p.outline(b.grow(4 * p.px), Look.c.accent if fine else Look.c.warn, 4 * p.px, 40)
 
+func _source(r: Dictionary, v: String) -> Vector2: ## the air handler an outlet hangs on, the middle of its lower edge in mm
+	var best := Vector2.INF
+	for c: Dictionary in r.coolers.values():
+		var b := game.room.cooler_box(c)
+		var q := Vector2(b.get_center().x, b.end.y - 0.1) * M
+		if best == Vector2.INF or q.distance_to(_cell(v) * RoomPart.TILE * M) < best.distance_to(_cell(v) * RoomPart.TILE * M): best = q
+	return best
+func _draw_outlet(p: Pen, _id: String, b: Rect2) -> void:
+	p.rect(&"steel", b.grow(-24), Look.shade(Look.c.metal, 0.35), 44, 3, 26)
+	var at := b.get_center()
+	for i in 4: # square rings that spread the air
+		var q := Rect2(at, Vector2.ZERO).grow(226 - i * 54)
+		p.rect(&"steel", q, Look.shade(Look.c.metal, -0.45 if i % 2 == 0 else 0.3), 26 - i * 4)
+		p.rect(&"steel", q.grow(-15), Look.shade(Look.c.metal, 0.3), 20 - i * 3)
+	p.rect(&"hole", Rect2(at, Vector2.ZERO).grow(34), Look.shade(Look.c.metal, -0.5), 8)
+
 func _draw_rack(p: Pen, id: String, b: Rect2) -> void:
 	var r := game.rack(id)
 	var colour := Look.paint(r, Look.c.frame)
@@ -131,3 +159,5 @@ func _draw_cooler(p: Pen, id: String, b: Rect2) -> void:
 	p.rect(&"enamel", b.grow(-15), colour, 40, 8, 40)
 	p.vents(Rect2(b.position.x + 110, b.end.y - 230, b.size.x - 220, 130), 70)
 	p.text("%d°C" % roundi(game.air.room(room_id)), Vector2(b.get_center().x, b.position.y + b.size.y * 0.36), 190, Look.ink_on(colour), 0, 600)
+
+func tools() -> Array: return [HeatLayer.tool()]

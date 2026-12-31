@@ -369,6 +369,13 @@ func set_feed(feed: String, up: bool) -> void:
 	else: data.down[feed] = true
 	game.touch("power")
 
+## The main switch of a feed, thrown by hand.
+func switch_feed(feed: String, up: bool) -> Dictionary:
+	if feed not in feeds(): return Game.no("That feed is gone.")
+	set_feed(feed, up)
+	if up: game.faults.over("feed", feed)
+	return Game.yes()
+
 # ---------- what the player is told ----------
 
 func alerts() -> Array:

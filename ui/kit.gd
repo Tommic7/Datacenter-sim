@@ -113,6 +113,16 @@ static func fact(what: String, value: String, colour := Look.c.ink as Color) -> 
 	v.add_theme_color_override("font_color", colour)
 	return row([stretch(label(what, 16, 450, true)), v])
 
+## The same for a value that moves while nothing else changes, such as a temperature. `now` gives the text.
+static func live(what: String, now: Callable) -> HBoxContainer:
+	var f := fact(what, now.call())
+	var t := Timer.new()
+	t.wait_time = 0.5
+	t.autostart = true
+	t.timeout.connect(func() -> void: (f.get_child(1) as Label).text = now.call())
+	f.add_child(t)
+	return f
+
 ## A setting that is on or off.
 static func toggle(text: String, on: bool, run: Callable) -> Button:
 	var b := button(text, func() -> void: run.call(not on), "Tint" if on else "", "check" if on else "")

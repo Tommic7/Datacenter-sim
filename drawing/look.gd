@@ -10,6 +10,7 @@ const DAY := {
 	live = "#3ccf8a", warn = "#ff9b2f", off = "#5e6573", warn_ink = "#a04c00", good_ink = "#17704a",
 	dark_face = "#434956", bay = "#3b414d", rail = "#6d7483", trolley = "#2f62b5", metal = "#c6cad2", hole = "#14171d", brass = "#d8b45a",
 	latch_compute = "#4b86e6", latch_storage = "#e3a52f", latch_gpu = "#45b37d", shadow = "#121620",
+	cold = "#4a9fdc", mild_air = "#d5e6ea", mild = "#f2bd45", hot = "#e0523c", cabinet = "#eceef1", engine = "#4d6b5a",
 }
 const NIGHT := {
 	wall = "#1d212b", floor = "#2a2f3b", line = "#3b4150", ink = "#eceef4", soft = "#aab1c1",
@@ -40,6 +41,12 @@ static func use(look: String, at_night: bool) -> void:
 
 ## The player's paint on a thing, or the colour it has by itself.
 static func paint(thing: Dictionary, own: Color) -> Color: return Color.from_string(thing.get("paint", ""), own) if thing.get("paint") else own
+## Air of this many degrees: blue is cold, pale is comfortable, yellow is warm, red is too hot.
+static func heat(degrees: float) -> Color:
+	var stops := [[17.0, c.cold], [24.0, c.mild_air], [31.0, c.mild], [41.0, c.hot]]
+	for i in range(1, stops.size()):
+		if degrees < stops[i][0]: return (stops[i - 1][1] as Color).lerp(stops[i][1], clampf(inverse_lerp(stops[i - 1][0], stops[i][0], degrees), 0, 1))
+	return c.hot
 static func bright(x: Color) -> bool: return x.get_luminance() > 0.3
 ## Dark text on a light part, light text on a dark one.
 static func ink_on(x: Color) -> Color: return Color("#232733") if bright(x) else Color("#f1f3f6")

@@ -45,7 +45,7 @@ func _blank(id: String, sort: String) -> Dictionary:
 		amps = p.amps, ## what one power strip may carry
 		door = { wall = "bottom", x = p.w - 1.8, w = 1.2 },
 		coolers = {}, ## id -> { id, name, x, y, w, h, paint }
-		vents = {}, ## "column,row" of an open floor tile -> true
+		vents = {}, ## "column,row" of an air outlet on the duct of the air handlers -> true
 		paint = {}, ## wall, floor -> colour text
 	}
 

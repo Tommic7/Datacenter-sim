@@ -104,9 +104,16 @@ func feed(f: String) -> Dictionary:
 func generators(p: String) -> Array: return place(p).gens
 func _generator(t: String) -> Dictionary: ## "p1:0"
 	var i := t.get_slice(":", 1).to_int()
-	return generators(t.get_slice(":", 0))[i] if game.room.data.rooms.has(t.get_slice(":", 0)) and i >= 0 and i < generators(t.get_slice(":", 0)).size() else {}
+	return generators(t.get_slice(":", 0))[i] if game.room.data.rooms.has(t.get_slice(":", 0)) and t.get_slice(":", 1).is_valid_int() and i >= 0 and i < generators(t.get_slice(":", 0)).size() else {}
 ## How many generators fit in this place.
 func most(p: String) -> int: return maxi(game.room.get_room(p).get("generators", PLACES.get(game.room.get_room(p).get("sort", ""), PLACES.room).most), generators(p).size())
+
+## Is this an id of something in a power room? "p1" the place, "p1:A" a feed, "p1:0" a generator, "p1:new" the space for one.
+func knows(t: String) -> bool:
+	var r: Dictionary = game.room.data.rooms.get(t.get_slice(":", 0), {})
+	if not r: return false
+	var what := t.get_slice(":", 1) if ":" in t else ""
+	return what == "" or what in r.feeds or not _generator(t).is_empty() or (what == "new" and generators(r.id).size() < most(r.id))
 
 func grid_up(p: String) -> bool: return not game.faults.on("grid") and not game.faults.on("grid", p)
 ## Is there power before the batteries: from the grid or from a generator?

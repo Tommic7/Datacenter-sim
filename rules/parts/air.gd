@@ -1,5 +1,5 @@
 class_name AirPart extends Part
-## Heat. Air handlers push cold air under the floor, open tiles let it up in front of the racks, machines warm it.
+## Heat. Air handlers push cold air through a duct to outlets above the front of the racks, machines warm it.
 ## A rack that gets too little cold air, or has open gaps, breathes its own warm air again.
 ## A place without air handlers only loses heat through its walls and door.
 
@@ -20,7 +20,7 @@ func rules() -> Dictionary:
 		wall_loss = 0.12, ## kW that leaves through walls and door for each degree of difference
 		air_mass = 6.5, ## kJ that warm one square metre of the place by a degree
 		room_air = 10.0, ## m3 an hour for each square metre that racks can draw from the room itself, without any cooling
-		vent_air = 900.0, ## m3 an hour through one open floor tile
+		vent_air = 900.0, ## m3 an hour through one air outlet
 		cooler_air = 7500.0, ## m3 an hour from one air handler
 		cooler_kw = 30.0, ## heat it can take away
 		cooler_rest = 60.0, ## seconds a compressor waits before it starts again
@@ -135,9 +135,9 @@ func breath(r: Dictionary) -> float:
 	var n := 0.0
 	for o: Dictionary in game.room.racks_in(r.room): if o.id != r.id and absf(o.x - r.x) < 2.0 and absf(o.y - r.y) < 4.0: n += _shared(front(r), back(o)) / (RoomPart.RACK.x * 0.6) * 0.2
 	return minf(0.4, n) * (0.25 if game.room.get_room(r.room).get("aisle_doors", false) else 1.0)
-## Open floor tiles that serve this rack. A tile between two racks counts for both, by how much of it they cover.
+## Air outlets that serve this rack. One between two racks counts for both, by how much of it they cover.
 func tiles(id: String) -> float: return _floor(game.rack(id).room).get(id, 0.0)
-func _floor(place: String) -> Dictionary: # rack -> open tiles
+func _floor(place: String) -> Dictionary: # rack -> outlets
 	return game.remember("tiles " + place, func() -> Dictionary:
 		var out := {}
 		var racks := game.room.racks_in(place)
@@ -215,7 +215,7 @@ func _room(p: Dictionary, seconds: float) -> void:
 		for r: String in got:
 			if got[r] > want[r]: got[r] -= (got[r] - want[r]) / 2.0
 			elif lack > 0.0: got[r] += (want[r] - got[r]) * minf(1.0, spare / lack)
-			got[r] = minf(got[r], tile.get(r, 0.0) * game.rules.vent_air) # cold air only comes up through an open tile
+			got[r] = minf(got[r], tile.get(r, 0.0) * game.rules.vent_air) # cold air only comes out of an outlet
 	var cold: float = data.places.get(p.id, p.target)
 	if not game.rules.heat: cold = p.target
 	else:
@@ -293,6 +293,34 @@ func _service(c: String, price: float, what: String, change: Dictionary, over: A
 	game.happened.emit("repaired", { what = what })
 	return Game.yes()
 
+## A free place for one more air outlet in front of this rack, as column and row. (-1, -1): there is none.
+func outlet_spot(id: String) -> Vector2i:
+	var r := game.rack(id)
+	var place := game.room.get_room(r.get("room", ""))
+	if not r or place.coolers.is_empty(): return Vector2i(-1, -1)
+	var best := Vector2i(-1, -1)
+	var most := 0.02
+	for x in int(place.w / RoomPart.TILE): for y in int(place.h / RoomPart.TILE):
+		var t := Rect2(x * RoomPart.TILE, y * RoomPart.TILE, RoomPart.TILE, RoomPart.TILE)
+		if place.vents.has("%d,%d" % [x, y]) or game.room.racks_in(place.id).any(func(o: Dictionary) -> bool: return game.room.box(o).grow(-0.05).intersects(t)): continue
+		var a := _shared(front(r), t)
+		if a > most: most = a; best = Vector2i(x, y)
+	return best
+func add_outlet(id: String) -> Dictionary:
+	var at := outlet_spot(id)
+	if at.x < 0: return Game.no("There is no place left in front of this rack.")
+	game.room.set_vent(at, true, game.rack(id).room)
+	return Game.yes()
+func move_outlet(place: String, from: Vector2i, to: Vector2i) -> Dictionary:
+	var r := game.room.get_room(place)
+	if r.vents.has("%d,%d" % [to.x, to.y]): return Game.no("There is an outlet already.")
+	if to.x < 0 or to.y < 0 or (to.x + 1) * RoomPart.TILE > r.w + 0.01 or (to.y + 1) * RoomPart.TILE > r.h + 0.01: return Game.no("It does not fit there.")
+	game.mark()
+	r.vents.erase("%d,%d" % [from.x, from.y])
+	r.vents["%d,%d" % [to.x, to.y]] = true
+	game.touch("floor")
+	return Game.yes()
+
 # ---------- what the player is told ----------
 
 func alerts() -> Array:
@@ -312,7 +340,7 @@ func alerts() -> Array:
 			var fix := "Close the gaps with blanking panels."
 			if p.coolers.is_empty(): fix = "This place has no cooling. Run less here, or move to a place that has it."
 			elif not p.coolers.keys().any(func(c: String) -> bool: return cooler_kw(c) > 0.0): fix = "No air handler is cooling this place."
-			elif tiles(r.id) * game.rules.vent_air < need(game.power.rack_watts(r.id)) * 0.9: fix = "Open more floor tiles in front of it."
+			elif tiles(r.id) * game.rules.vent_air < need(game.power.rack_watts(r.id)) * 0.9: fix = "Hang an air outlet in front of it."
 			elif breath(r) > 0.05: fix = "It takes in the warm air of the rack in front of it."
 			out.append(AlertsPart.say("warm " + r.id, 2, r.id, "It is %d degrees at the top of %s" % [roundi(rack(r.id).top), r.name], fix, { place = p.id, rack = r.id }))
 	if game.faults.on("heatwave"): out.append(AlertsPart.say("heatwave", 3, "", "A heatwave outside", "The air handlers can take away less heat until it passes."))
