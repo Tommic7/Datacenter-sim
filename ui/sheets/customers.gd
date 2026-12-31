@@ -19,7 +19,7 @@ func people() -> CustomersPart: return game.part("customers")
 func _to(id: String, ask := false) -> void:
 	at = id
 	asking = ask
-	App.sheet_changed.emit()
+	again()
 
 func fill(into: VBoxContainer) -> void:
 	var c := people()

@@ -35,7 +35,7 @@ func _buzz(what: String, _id: String, strength: float) -> void:
 
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
-		"tripped": say("%s switched itself off. It carried too much." % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
+		"tripped": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
 		"live": say("%s is online. %s came in." % [Clients.who(info.client).name, MoneyPart.euro(game.part("customers").deal(info.deal).fee - game.part("customers").deal(info.deal).paid)])
 		"customer_off": say("%s went offline. %s" % [info.name, info.why])
 		"customer_left": say("%s left. %s" % [info.name, "It was not ready in time." if info.why == "late" else "They were offline for too long."])
@@ -70,7 +70,7 @@ func _notification(what: int) -> void:
 
 func exists(id: String) -> bool:
 	if ":" in id: return not game.gear.port(id).is_empty()
-	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id)
+	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or stage.views.values().any(func(v: View) -> bool: return v.place_of(id) != Rect2())
 
 func select(id: String) -> void:
 	if id: close_sheet()

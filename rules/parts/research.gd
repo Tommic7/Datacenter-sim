@@ -20,8 +20,11 @@ const TREE := {
 		["battery:2", "Bigger battery", "More time without the grid."],
 		["battery:3", "Biggest battery", "A whole evening without the grid."],
 		["generator", "Generators", "Hours without the grid."],
-		["kind:solar", "Solar panels", "Free power while the sun shines."],
-		["kind:wind", "Wind turbine", "Free power when it blows."],
+		["green:sun", "Solar panels", "Free power while the sun shines."],
+		["green:wind", "Wind turbine", "Free power when it blows."],
+		["green:water", "Water power", "A little power, day and night."],
+		["green:store", "Power store", "Keep what you make for the night."],
+		["green:homes", "Heat for homes", "Neighbours pay for your warm air."],
 	],
 	network = [
 		["kind:poe", "Switch that feeds gadgets", "Power and network in one cable."],
@@ -81,7 +84,7 @@ func item(id: String) -> Array:
 
 ## The items of a branch that mean something in this game.
 func shown(branch: String) -> Array:
-	return TREE[branch].filter(func(i: Array) -> bool: return _used.has(i[0]) or game.bench.sorts.values().any(func(s: Dictionary) -> bool: return s.lock == i[0]) or BenchPart.CASES.values().any(func(c: Dictionary) -> bool: return c.lock == i[0]) or game.catalog.all().any(func(k: Dictionary) -> bool: return k.lock == i[0]))
+	return TREE[branch].filter(func(i: Array) -> bool: return _used.has(i[0]) or (i[0].begins_with("green:") and game.part("green") != null) or game.bench.sorts.values().any(func(s: Dictionary) -> bool: return s.lock == i[0]) or BenchPart.CASES.values().any(func(c: Dictionary) -> bool: return c.lock == i[0]) or game.catalog.all().any(func(k: Dictionary) -> bool: return k.lock == i[0]))
 
 ## Why this item cannot be opened now, or "".
 func cannot(id: String) -> String:
