@@ -213,6 +213,7 @@ layer.queue_redraw()   # when it must change. A third argument `true` redraws it
 ```
 Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place_of(id)`, `view.pick(point, reach)`. Colours come only from `Look.c`, edges and text only from `Pen`.
 
+- **The rack door:** `rack.door.open()` and `is_open()`. It opens by itself when a hand or `App.select` reaches a machine behind it, so nothing has to wait for it. See `views/rack/door.gd` and `plays/doors.gd`.
 - **Something to press or pull on a machine:** `rack.hands.add(func(d, k, face): return [{ id = "bell", box = Rect2(400, 10, 20, 20), press = ring }])`, in mm from the machine's corner. See `views/rack/hands.gd`; `plays/hands.gd` tries the built-in ones.
 - **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
 - **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.
@@ -221,6 +222,14 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Show what something looks like
+```gdscript
+into.add_child(Preview.new("part/cpu-8"))   # a picture in a card or a shop, tap it to look closer. Also "kind/compute", "rack/24", "d3"
+App.look_at("d3")                            # the close-up: front, rear, its parts, and each part opened
+PartArt.draw(pen, game.bench.sort(id), box, part)   # one part, as large as fits in the box, with its wear and damage
+```
+Everything is drawn in real millimetres. A new sort of part gets its own drawing in `drawing/part_art.gd`; until then it is a box with its name. `plays/parts.gd` shows all of them.
 
 ### Sound
 `rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.

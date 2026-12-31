@@ -15,6 +15,7 @@ var from := "" ## the port whose partner is being chosen
 var time := 0.0
 
 var hands := RackHands.new(self)
+var door := RackDoor.new(self)
 var _swing := Spring.new(1, 40) # a rack is heavy
 var _pile := Pile.new()
 var _ropes: Dictionary = {} # cable id -> Rope
@@ -27,6 +28,7 @@ var _still: Layer
 var _lights: Layer
 var _wires: Layer
 var _loose: Layer
+var _door: Layer
 var _hints: Layer
 
 func title() -> String: return "Rack"
@@ -41,11 +43,13 @@ func _ready() -> void:
 	_lights = add_layer(_draw_lights, 1, true, _turning)
 	_wires = add_layer(_draw_wires, 2, false, _turning)
 	_hints = add_layer(_draw_hints, 5, true, _turning)
+	_door = add_layer(door.draw, 3, false, _turning)
 	_loose = add_layer(_draw_loose, 4)
 	_pile.thud.connect(func(id: String, speed: float) -> void: App.felt.emit("thud", id, speed / 2500.0))
 	game.changed.connect(_on_changed)
 	game.restored.connect(_reset)
 	game.happened.connect(_on_happened)
+	App.selected_changed.connect(func() -> void: if visible and face == "front" and game.device(App.selected).get("rack", "") == rack_id and rack_id: door.open())
 	App.selected_changed.connect(func() -> void: from = "" if App.selected != from else from; _wires.queue_redraw(); _loose.queue_redraw(); _back.queue_redraw())
 
 # ---------- which rack ----------
@@ -179,6 +183,8 @@ func _port_near(p: Vector2, reach: float, fine: Callable) -> String:
 # ---------- hands ----------
 
 func tap(p: Vector2, reach: float) -> void:
+	if door.under(p, reach): door.open(not door.is_open()); return
+	door.make_way(p)
 	if not from:
 		var h := hands.at(p, reach)
 		if h.has("press"): h.press.call(); return
@@ -215,6 +221,7 @@ func join(a: String, b: String) -> void:
 	App.select("")
 
 func grab(p: Vector2, reach: float) -> bool:
+	if door.grab(p, reach): App.select(""); return true
 	if face == "rear":
 		var port := _port_near(p, minf(reach, 14), func(_r: String) -> bool: return true)
 		if port:
@@ -257,6 +264,7 @@ func grab(p: Vector2, reach: float) -> bool:
 		App.select(d.id)
 		return false
 	App.select("")
+	if face == "front": door.open()
 	if not _pile.boxes.has(d.id): _pile.add(d.id, box_of(d))
 	_pile.boxes[d.id].held = true
 	App.felt.emit("grab", d.id, 1.0)
@@ -267,12 +275,14 @@ func grab(p: Vector2, reach: float) -> bool:
 func hover(p: Vector2, reach: float) -> void:
 	var h := hands.at(p, reach)
 	var shape := Input.CURSOR_ARROW
-	if h.has("press"): shape = Input.CURSOR_POINTING_HAND
+	if door.under(p, reach): shape = Input.CURSOR_DRAG
+	elif h.has("press"): shape = Input.CURSOR_POINTING_HAND
 	elif h.has("part"): shape = Input.CURSOR_DRAG if game.device(h.device).parts.has(h.part) else Input.CURSOR_POINTING_HAND
 	elif pick(p, reach): shape = Input.CURSOR_POINTING_HAND
 	Input.set_default_cursor_shape(shape)
 
 func drag(p: Vector2) -> void:
+	if door.held(): door.drag(p); return
 	if _held.has("rope") and _held.has("port"):
 		_held.to = _port_near(p, 26, func(r: String) -> bool: return game.gear.cannot_join(_held.port, r) == "")
 		_held.rope.ends(port_at(_held.port), port_at(_held.to) if _held.to else p)
@@ -299,6 +309,7 @@ func drag(p: Vector2) -> void:
 	_loose.queue_redraw()
 
 func drop(p: Vector2) -> void:
+	if door.held(): door.drop(); return
 	var h := _held
 	_held = {}
 	if h.has("port"):
@@ -395,6 +406,7 @@ func _sync() -> void:
 
 func _process(dt: float) -> void:
 	time += dt
+	if face == "front" and door.step(dt): _door.queue_redraw()
 	if _swing.step(dt) or _turning.scale.x != 1:
 		var s := clampf(absf(_swing.x), 0.02, 1.04)
 		if seen != face and _swing.x >= 0: seen = face; redraw()
@@ -479,31 +491,33 @@ func _draw_other(p: Pen, o: Dictionary) -> void:
 	p.push(o.box.position - BODY.position)
 	_draw_frame(p)
 	for d: Dictionary in here() + (strips() if seen == "rear" else []): _draw_machine(p, d, origin(d))
+	if seen == "front": RackDoor.paint(p, units(), Look.paint(rack(), Look.c.frame))
 	p.pop()
 	rack_id = was
 	p.rect(&"wall", o.box, Color(Look.c.wall, 0.45), 12)
 
-func _draw_frame(p: Pen) -> void:
-	var h := height()
+func _draw_frame(p: Pen) -> void: frame(p, units(), Look.paint(rack(), Look.c.frame), rack().name, seen, game.looks.data.logo)
+
+## An empty rack. The shop shows it too.
+static func frame(p: Pen, n: int, colour: Color, label: String, side: String, logo := "") -> void:
+	var h := n * U
 	var x0 := -SIDE
 	var w := BODY.size.x
-	var colour := Look.paint(rack(), Look.c.frame)
 	for x: float in [x0 + 59, x0 + w - 59]:
 		p.circle(Vector2(x, h + 65), 13, Look.c.castor)
 		p.circle(Vector2(x, h + 65), 4.5, Look.c.hub)
 	p.rect(&"enamel", Rect2(x0, -56, w, h + 112), colour, 12, 2, 20)
 	p.rect(&"hole", Rect2(x0 + 16, -14, w - 32, h + 28), Look.c.deep, 5, -2)
-	for i in range(0, units(), 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
+	for i in range(0, n, 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
 	for x: float in [-22.0, W + 2]:
 		p.rect(&"steel", Rect2(x, -10, 20, h + 20), Look.c.rail, 2, 0.7)
-		if p.px < 1.6: for i in units() * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
-	if seen == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
+		if p.px < 1.6: for i in n * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
+	if side == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
 	var ink := Look.ink_on(colour)
-	var logo: String = game.looks.data.logo
 	if logo: LogoArt.draw(p, logo, Rect2(x0 + 20, -50, 32, 32))
-	p.text(rack().name, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
-	p.text(seen, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
-	for i in range(0, units(), 1 if p.px < 1 else 2): p.text(str(units() - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
+	p.text(label, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
+	p.text(side, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
+	for i in range(0, n, 1 if p.px < 1 else 2): p.text(str(n - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
 
 func _draw_machine(p: Pen, d: Dictionary, at: Vector2, side := "") -> void:
 	var k := game.kind(d)
@@ -680,6 +694,7 @@ func _draw_trolley(p: Pen) -> void:
 
 func tools() -> Array:
 	var out := [{ id = "turn", label = "See rear" if face == "front" else "See front", icon = "turn", run = turn }]
+	if face == "front": out.append({ id = "door", label = "Shut the door" if door.is_open() else "Open the door", icon = "door", run = func() -> void: door.open(not door.is_open()) })
 	if face == "rear" and _cables():
 		var loose := _cables().any(func(c: Dictionary) -> bool: return not c.tidy)
 		out.append({ id = "tidy", label = "Tidy cables" if loose else "Let cables hang", icon = "tidy", run = func() -> void: App.did(game.gear.tidy(rack_id, loose)); App.view_changed.emit() })
