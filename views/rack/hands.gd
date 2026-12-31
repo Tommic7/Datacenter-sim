@@ -14,10 +14,11 @@ func on(d: Dictionary) -> Array:
 	var k := g.kind(d)
 	var out := []
 	if view.face == "front" and not g.gear.is_strip(d):
-		if g.power.inlets(d): out.append({ id = "power", box = Rect2(Catalog.W - 17, k.u * Catalog.U / 2 - 11, 18, 22), press = func() -> void: _power(d.id) })
+		var art: Script = load("res://drawing/machines/server.gd")
+		var lamp: Vector2 = art.light_at(k) if k.sort == "server" else Vector2(Catalog.W - 8, k.u * Catalog.U / 2)
+		if g.power.inlets(d): out.append({ id = "power", box = Rect2(lamp - Vector2(9, 9), Vector2(18, 18)), press = func() -> void: _power(d.id) })
 		if d.get("parts"):
-			var art: Script = load("res://drawing/machines/server.gd")
-			if k.sort == "server": for i: int in art.bays(k): out.append({ id = "disk%d" % (i + 1), box = art.bay(k, i), part = "disk%d" % (i + 1) })
+			if k.sort == "server": for i: int in art.places(k) - _cards(d) * 3: out.append({ id = "disk%d" % (i + 1), box = art.slot(k, i), part = "disk%d" % (i + 1) })
 	elif view.face == "rear" and g.power.tripped(d.id): out.append({ id = "breaker", box = Rect2(8, 48, 30, 30), press = func() -> void: App.did(g.power.reset(d.id), "The breaker is on again.") })
 	for more in _more: out.append_array(more.call(d, k, view.face))
 	var at := view.origin(d)
@@ -46,7 +47,9 @@ func _power(id: String) -> void:
 # ---------- disks ----------
 
 static func size_of(sort: String) -> Vector2: return Vector2(40, 33) if sort == "flash" else Vector2(91, 26)
-func latch(sort: String) -> Color: return Look.c.latch_storage if sort == "big" and Look.c.has("latch_storage") else Look.c.latch_compute
+func draw_disk(p: Pen, b: Rect2, sort: String) -> void: load("res://drawing/machines/server.gd").disk(p, b, Look.c.latch_storage if sort == "big" else Look.c.latch_compute)
+## A graphics card in front takes the room of three disks.
+func _cards(d: Dictionary) -> int: return d.parts.keys().reduce(func(n: int, at: String) -> int: return maxi(n, BenchPart.number(at)) if BenchPart.goes(at) == "card" else n, 0)
 ## Disks on the shelf lie on the trolley, where a hand can take them.
 func lying() -> Array: return view.game.bench.data.shelf.values().filter(func(p: Dictionary) -> bool: return view.game.bench.sort(p.sort).get("goes") == "disk").slice(0, 16)
 
