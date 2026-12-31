@@ -12,6 +12,7 @@ const JUST := 3.0 ## seconds that count as "just now"
 const LATELY := 120.0 ## seconds in which something added to a strip can be why its breaker opened
 const KEEP := 60 ## notes kept when an outage is over
 const TIP_FEEDS := "A cord to each feed keeps a machine running when one feed fails."
+const TIP_SWITCH := "%s has one power cord, so one feed takes it down. Join your servers to a second switch on the other feed as well."
 const TIP_LOAD := "Load each strip to less than half of its breaker. Then one strip can carry everything when the other goes."
 const TIP_START := "Start machines one by one. Each one draws the most while it starts."
 const TIP_CABLE := "Tidy and label cables, so nobody pulls the wrong one."
@@ -59,6 +60,11 @@ func tick(_hours: float, seconds: float) -> void:
 func on() -> bool: return not data.now.is_empty()
 ## Is there anything to tell?
 func any() -> bool: return on() or not data.last.is_empty()
+## Does the story going on, or one that ended a short while ago, have this machine in it?
+func tells_about(id: String) -> bool:
+	var o: Dictionary = data.now if data.now else data.last
+	if not o or (o.end >= 0.0 and data.t - o.end > LATELY): return false
+	return _family(o.downs + o.hurt).any(func(n: int) -> bool: return data.notes[n].at.get("id") == id)
 ## The player has read it.
 func forget() -> void: data.last = {}
 
@@ -151,7 +157,7 @@ func _tripped(info: Dictionary) -> void:
 	var limit: float = game.power.limit(s)
 	var because: Array = _ask("breaker", s.id)
 	if because or watts <= limit: _breaker(s, because); return
-	var more := ". It carried %s and is made for %s" % _amps(watts, limit)
+	var more := _amps(watts, limit)
 	var users := game.devices().filter(func(d: Dictionary) -> bool: return game.power.inlets(d).any(func(i: Dictionary) -> bool: return i.from != "" and game.gear.owner(i.from).id == s.id))
 	for d: Dictionary in users: for i: Dictionary in game.power.inlets(d):
 		if i.from and game.gear.owner(i.from).id != s.id: because.append_array(_strip_why(game.gear.owner(i.from)))
@@ -171,10 +177,11 @@ func _added(d: Dictionary, strip: String) -> Dictionary: ## when this machine la
 	var a: Dictionary = data.added.get(d.id, {})
 	return a if a and data.t - a.t < LATELY and a.strip in ["", strip] else {}
 
-static func _amps(a: float, b: float) -> Array:
-	a /= PowerPart.VOLTS
-	b /= PowerPart.VOLTS
-	return ["%.1f A" % a, "%.1f A" % b] if roundi(a) == roundi(b) else ["%d A" % roundi(a), "%d A" % roundi(b)]
+static func _amps(watts: float, limit: float) -> String:
+	var a := watts / PowerPart.VOLTS
+	var b := limit / PowerPart.VOLTS
+	if roundi(a) != roundi(b): return ". It carried %d A and is made for %d A" % [roundi(a), roundi(b)]
+	return ". It carried a little more than the %s A it is made for" % String.num(b, 1).trim_suffix(".0")
 
 func _inlets_why(d: Dictionary) -> Array:
 	var out := []
@@ -227,11 +234,17 @@ func _stopped(d: Dictionary) -> Dictionary:
 	match game.power.condition(d):
 		"off": return { sort = "off", one = "was switched off", many = "were switched off", because = [], own = true }
 		"broken": return { sort = "broken", one = "broke down", because = [] }
-		"dark": return { sort = "dark", one = "went dark", because = _inlets_why(d) }
+		"dark": return { sort = "dark", one = "went dark", because = _inlets_why(d), tip = _one_cord(d) }
 		"starting":
 			if data.added.has(d.id) and data.added[d.id].t >= data.t - JUST: return { sort = "off", one = "was restarted", many = "were restarted", because = [], own = true }
 			return { sort = "blip", one = "lost power for a moment", because = data.marks.values().filter(func(n: int) -> bool: return data.notes[n].sort in ["grid", "feed", "strip"] and data.t - data.notes[n].t < JUST) }
 	return { sort = "cut", one = "lost the network", because = _network_why(d) }
+
+func _one_cord(d: Dictionary) -> String: ## a tip for a switch that hung on one feed while the other was fine
+	if game.kind(d).passes != "network" or game.power.inlets(d).size() != 1: return ""
+	var room: String = game.rack(d.rack).room
+	var up := game.power.feeds().filter(func(f: String) -> bool: return f.begins_with(room + ":") and game.power.feed_up(f))
+	return TIP_SWITCH % d.name if up and not up.size() == game.room.get_room(room).feeds.size() else ""
 
 # ---------- watching ----------
 
@@ -358,10 +371,12 @@ func _chain(g: Dictionary, o: Dictionary) -> Dictionary:
 		lines.remove_at(i[0] if i else lines.size() - 2)
 	var steps := []
 	var tip := ""
+	var best := 0
 	for i in lines.size():
 		var x: Dictionary = lines[i][0]
 		steps.append({ text = _line(lines[i]), after = x.t - lines[i - 1][0].t if i else 0.0, at = x.at })
-		if x.tip and (not tip or x.sort == "strip"): tip = x.tip
+		var says: int = { strip = 3, dark = 2 }.get(x.sort, 1) if x.tip else 0 # the most precise tip wins
+		if says > best: best = says; tip = x.tip
 	var hurt := []
 	for n: int in g.hurt: if data.notes[n].who not in hurt: hurt.append(data.notes[n].who)
 	var over: bool = o.end >= 0.0
