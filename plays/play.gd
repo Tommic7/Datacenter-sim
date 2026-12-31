@@ -20,9 +20,12 @@ func resize(w: int, h: int) -> void:
 
 func shot(name: String) -> void:
 	await wait(0.05)
+	RenderingServer.render_loop_enabled = true
+	for i in 4: await tree.process_frame
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("res://shots")
 	tree.root.get_texture().get_image().save_png("res://shots/%s%s.png" % [prefix, name])
+	RenderingServer.render_loop_enabled = false
 
 func _send(e: InputEvent) -> void:
 	Input.parse_input_event(e)
@@ -73,6 +76,7 @@ func find_button(text: String) -> Button:
 		if b.is_visible_in_tree() and not b.is_queued_for_deletion() and (b.text == text or b.name == text.validate_node_name()): return b
 	return null
 func press(text: String) -> void:
+	await wait(0.05) # let a card that just changed be filled
 	var b := find_button(text)
 	ok(b, "there is a button '%s'" % text)
 	if b == null: return

@@ -99,6 +99,12 @@ func _zoom_at(screen: Vector2, by: float) -> void:
 	now.at = under - (screen - free.get_center()) / now.zoom
 	_moved_by_hand()
 
+func step_zoom(by: float) -> void: _zoom_at(free.get_center(), by)
+## A push with the arrow keys.
+func step(way: Vector2) -> void:
+	now.at += way * 60 / now.zoom
+	_moved_by_hand()
+
 func _moved_by_hand() -> void:
 	var b := now.bounds()
 	now.at = now.at.clamp(b.position, b.end)
@@ -108,7 +114,7 @@ func _moved_by_hand() -> void:
 
 func _process(dt: float) -> void:
 	if not now or not _gliding: return
-	var t := 1 - exp(-dt * 11)
+	var t := 1 - exp(-dt * Look.k.camera)
 	now.zoom = exp(lerpf(log(now.zoom), log(_goal_zoom), t))
 	now.at = now.at.lerp(_goal_at, t)
 	if absf(now.zoom / _goal_zoom - 1) < 0.002 and now.at.distance_to(_goal_at) * now.zoom < 0.4: now.zoom = _goal_zoom; now.at = _goal_at; _gliding = false

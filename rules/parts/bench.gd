@@ -313,6 +313,7 @@ func sell_part(id: String) -> Dictionary:
 func _in_the_way(d: Dictionary, place: String) -> String:
 	if not d.get("parts"): return "This has no parts you can change."
 	var p: Dictionary = d.parts.get(place, {})
+	if d.on and not game.rules.hot_swap: return "Switch it off first. You do not know yet how to do this while it runs."
 	if d.on and goes(place) not in ["disk", "fan", "psu"]: return "Switch it off first."
 	if d.on and goes(place) == "psu" and p and not d.parts.keys().any(func(o: String) -> bool: return o != place and goes(o) == "psu" and not d.parts[o].broken): return "Switch it off first, this is its only working power supply."
 	if goes(place) == "psu" and game.gear.cable_at("%s:%s" % [d.id, place]): return "Unplug its power cord first."
