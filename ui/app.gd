@@ -15,6 +15,8 @@ var view := "" ## name of the folder in views/
 var selected := ""
 var sheet := "" ## name of the file in ui/sheets/, or ""
 var stage: Stage
+var shell: Shell
+var _away := false # the window is behind another one, or the phone shows another app
 var _dirty := false
 var _since := 0.0
 
@@ -24,10 +26,16 @@ func _ready() -> void:
 	game.changed.connect(func(_w: String) -> void: _dirty = true)
 	game.restored.connect(func() -> void: if selected and not exists(selected): select(""))
 	game.happened.connect(_tell)
+	felt.connect(_buzz)
+
+## A short shake of the phone for what a hand does.
+func _buzz(what: String, _id: String, strength: float) -> void:
+	if not OS.has_feature("mobile") or not Player.get_set("buzz"): return
+	Input.vibrate_handheld({ grab = 8, press = 12, click = 18, thud = 14 }.get(what, 10) + int(14 * clampf(strength, 0, 1)))
 
 func _tell(what: String, info: Dictionary) -> void:
 	match what:
-		"tripped": say("%s switched itself off. It carried too much." % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
+		"tripped": say(("%s stands in water, so it switched itself off." if info.get("by") == "water" else "%s switched itself off. It carried too much.") % game.device(info.device).name, "Show it", func() -> void: show_thing(info.device))
 		"outage_over": say("Everything is back online.", "What went wrong?", func() -> void: open_sheet("story"))
 
 ## Open the player's save, or begin a new game.
@@ -45,15 +53,18 @@ func save() -> void:
 	_since = 0.0
 
 func _process(dt: float) -> void:
-	game.advance(dt)
+	if not (_away and Player.get_set("wait")): game.advance(dt)
 	_since += dt
 	if _since > (1.5 if _dirty else 15.0): save()
-func _notification(what: int) -> void: # closing the window, or leaving the app on a phone
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: _away = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN: _away = false
+	# closing the window, or leaving the app on a phone
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST] and game and game.state.next > 1: save()
 
 func exists(id: String) -> bool:
 	if ":" in id: return not game.gear.port(id).is_empty()
-	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or game.part("wireless").data.clients.has(id) or id in ["internet", "message"]
+	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id) or game.part("wireless").data.clients.has(id) or id in ["internet", "message"] or stage.views.values().any(func(v: View) -> bool: return v.place_of(id) != Rect2())
 
 func select(id: String) -> void:
 	if id: close_sheet()

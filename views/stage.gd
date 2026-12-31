@@ -4,6 +4,7 @@ class_name Stage extends Node2D
 var views: Dictionary = {}
 var now: View
 var free := Rect2(0, 0, 1280, 800) ## the part of the screen no panel covers
+var brush := Callable() ## while set, a tap or a stroke calls brush(id) for whatever it touches, and nothing is selected or moved
 var _fingers: Dictionary = {} # index -> screen position
 var _start := Vector2.ZERO
 var _moved := false
@@ -98,6 +99,12 @@ func _zoom_at(screen: Vector2, by: float) -> void:
 	now.at = under - (screen - free.get_center()) / now.zoom
 	_moved_by_hand()
 
+func step_zoom(by: float) -> void: _zoom_at(free.get_center(), by)
+## A push with the arrow keys.
+func step(way: Vector2) -> void:
+	now.at += way * 60 / now.zoom
+	_moved_by_hand()
+
 func _moved_by_hand() -> void:
 	var b := now.bounds()
 	now.at = now.at.clamp(b.position, b.end)
@@ -149,7 +156,7 @@ func _down(i: int, p: Vector2, _touch: bool) -> void:
 		_grabbed = false
 		_pressed = true
 	else: # a second finger: whatever was held is put back, and this is a pinch
-		if _grabbed: now.cancel()
+		if _grabbed and not brush.is_valid(): now.cancel()
 		_grabbed = false
 		_moved = true
 		_pinch = _spread()
@@ -171,8 +178,15 @@ func _move(i: int, p: Vector2, touch: bool) -> void:
 	if not _moved:
 		if p.distance_to(_start) < (9.0 if touch else 4.0): return
 		_moved = true
-		_grabbed = now.grab(to_mm(_start), _reach(touch))
+		if brush.is_valid():
+			_grabbed = _brush(_start, touch)
+			if _grabbed: _brush_to = _start
+		else: _grabbed = now.grab(to_mm(_start), _reach(touch))
 		was = _start
+	if _grabbed and brush.is_valid():
+		for n in 8: _brush(_brush_to.lerp(p, (n + 1) / 8.0), touch)
+		_brush_to = p
+		return
 	if _grabbed: now.drag(to_mm(p))
 	else:
 		now.at -= (p - was) / now.zoom
@@ -182,15 +196,23 @@ func _up(i: int, p: Vector2, touch: bool, cancelled: bool) -> void:
 	if not _fingers.has(i): return
 	_fingers.erase(i)
 	if not _fingers.is_empty(): return
-	if _grabbed:
+	if brush.is_valid():
+		if not _moved and _pressed and not cancelled: _brush(p, touch)
+		App.game.end_group()
+	elif _grabbed:
 		if cancelled: now.cancel()
 		else: now.drop(to_mm(p))
 	elif not _moved and _pressed and not cancelled: now.tap(to_mm(p), _reach(touch))
 	_grabbed = false
 	_pressed = false
 
+var _brush_to := Vector2.ZERO
+func _brush(p: Vector2, touch: bool) -> bool:
+	var id := now.pick(to_mm(p), _reach(touch))
+	return id != "" and brush.call(id)
+
 func _let_go() -> void:
-	if _grabbed: now.cancel()
+	if _grabbed and not brush.is_valid(): now.cancel()
 	_grabbed = false
 	_fingers.clear()
 
