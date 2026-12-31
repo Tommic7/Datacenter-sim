@@ -111,3 +111,33 @@ func test_nothing_wild_outside_the_sandbox() -> void:
 	var h := Game.new()
 	same(h.from_text(g.to_text()), "", "opens")
 	same(h.part("wild").data.puddles.keys(), ["c"], "junk left out")
+
+func test_racks_fall_like_dominoes() -> void:
+	open()
+	var a: Dictionary = g.racks()[0]
+	a.x = 0.2
+	a.y = 0.2
+	var size := g.room.size(a.room)
+	if size.x < 5: g.room.get_room(a.room).w = 6.0
+	var b: Dictionary = g.room.add_rack(Vector2(1.6, 0.2))
+	ok(not b.is_empty(), "a second rack")
+	var heavy: float = wild.weight(a.id).middle
+	ok(heavy > 0.4 and heavy < 1.2, "its middle is at %.2f m" % heavy)
+	same(wild.ways(a.id)[0], "right", "that way there is room")
+	var cables := g.cables().size()
+	ok(wild.push(a.id).ok, "pushed")
+	g.run_seconds(0.3)
+	ok(not wild.fallen(b.id), "not yet")
+	g.run_seconds(3)
+	ok(wild.fallen(b.id), "it took the next one along")
+	ok(g.cables().size() < cables, "cables came out")
+	ok(g.gear.strip(a.id, "A").is_empty() or g.power.tripped(g.gear.strip(a.id, "A").id), "its strip is off")
+	wild.lift(a.id)
+	ok(not wild.fallen(a.id), "up again")
+
+func test_a_magnet_ruins_real_disks() -> void:
+	open()
+	var r: Dictionary = g.racks()[0]
+	wild.drop_magnet(g.room.box(r).get_center(), 5.0, r.room)
+	g.run_seconds(20)
+	ok(g.devices().any(func(d: Dictionary) -> bool: return not g.hardware.wrong(d).is_empty()), "a disk is gone")

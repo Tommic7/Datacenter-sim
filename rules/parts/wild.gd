@@ -1,5 +1,6 @@
 class_name WildPart extends Part
-## Wild ways to break things, for the sandbox only: bent gravity, a shaken room, spilled water, a strong magnet, a loose robot.
+## Wild ways to break things, for the sandbox only: bent gravity, a shaken room, spilled water, a strong magnet, a loose robot,
+## racks that fall over.
 ##
 ## None of it is a scripted scene. Each only does what it would do to a cable, a strip or a disk that happens to be there,
 ## through the same actions as everything else. So what follows from it is up to the room.
@@ -11,14 +12,18 @@ const DRAINS := 0.25 ## share of the puddle an open floor tile takes in a second
 const THINGS := ["puddles", "magnets", "loose"]
 const DRIES := 6.0 ## game hours
 const ROBOT := 0.8 ## metres a second
+const FALLS := 0.7 ## seconds a rack takes to fall
+const EMPTY := 125.0 ## kg, a rack without machines
+const SIDES := { "left": Vector2.LEFT, "right": Vector2.RIGHT, "up": Vector2.UP, "down": Vector2.DOWN }
 
 var chance := RandomNumberGenerator.new()
 var _wait := 0.0
 
 func order() -> int: return 88
 func rules() -> Dictionary: return { gravity = 1.0 } ## 1 is the Earth's
+## fallen: rack -> { way, t }: which way it fell, and seconds since.
 ## puddles: { id, room, x, y, r, most, left }. magnets: { id, room, x, y, pull }. loose: { id, room, x, y, rack, left, say }.
-func fresh() -> Dictionary: return { puddles = {}, magnets = {}, loose = {}, rain = false }
+func fresh() -> Dictionary: return { puddles = {}, magnets = {}, loose = {}, rain = false, fallen = {} }
 
 func begin() -> void: game.part("sandbox").law("gravity", "Gravity", 0.0, 10.0, 0.5)
 
@@ -55,7 +60,81 @@ func magnet(at: Vector2, room: String) -> float:
 	for m: Dictionary in data.magnets.values(): if m.room == room: n += m.pull / pow(maxf(1.0, at.distance_to(Vector2(m.x, m.y)) / 0.3), 3.0)
 	return n
 
+## How tall a rack is, what it weighs, and where its middle is: { high, kg, middle } in metres and kg. Heavy machines at the
+## top make it easy to tip.
+func weight(rack: String) -> Dictionary:
+	var high: float = game.rack(rack).units * 0.04445 + 0.15
+	var kg := EMPTY
+	var at := EMPTY * high / 2
+	for d: Dictionary in game.gear.in_rack(rack):
+		kg += game.kind(d).kg
+		at += game.kind(d).kg * (high - 0.1 - (d.slot + game.kind(d).u / 2.0) * 0.04445)
+	return { high = high, kg = kg, middle = at / kg }
+## How hard it must be shaken sideways to go over, as a share of the Earth's gravity.
+func steady(rack: String) -> float: return RoomPart.RACK.x / 2 / weight(rack).middle * game.rules.gravity
+func fallen(rack: String) -> bool: return data.fallen.has(rack)
+## The floor a rack covers when it lies on this side, in metres.
+func lying(r: Dictionary, way: String) -> Rect2:
+	var b := game.room.box(r)
+	var high: float = weight(r.id).high
+	match way:
+		"left": return Rect2(b.position.x - high, b.position.y, high, b.size.y)
+		"right": return Rect2(b.end.x, b.position.y, high, b.size.y)
+		"up": return Rect2(b.position.x, b.position.y - high, b.size.x, high)
+	return Rect2(b.position.x, b.end.y, b.size.x, high)
+## The ways it has room to fall, the easiest first: a rack is narrower than it is deep.
+func ways(rack: String) -> Array:
+	var r := game.rack(rack)
+	if not r or fallen(rack): return []
+	var floor_ := Rect2(Vector2.ZERO, game.room.size(r.room)).grow(0.05)
+	return SIDES.keys().filter(func(w: String) -> bool: return floor_.encloses(lying(r, w)) and not game.room.racks_in(r.room).any(func(o: Dictionary) -> bool: return o.id != rack and game.room.box(o).grow(0.12).intersects(Rect2(game.room.box(r).get_center(), Vector2.ZERO).expand(game.room.box(r).get_center() + SIDES[w] * (0.62 if SIDES[w].x else 0.7)))))
+
 # ---------- what the player does ----------
+
+## Push a rack over. What it lands on may go over too.
+func push(rack: String, way := "") -> Dictionary:
+	if not on(): return Game.no("That works in the sandbox only.")
+	if fallen(rack): return Game.no("It lies down already.")
+	if game.rules.gravity <= 0: return Game.no("Without gravity nothing falls.")
+	var can := ways(rack)
+	if not can or (way and way not in can): return Game.no("It has no room to fall.")
+	game.mark()
+	_topple(rack, way if way else can[0])
+	return Game.yes()
+func _topple(rack: String, way: String) -> void:
+	data.fallen[rack] = { way = way, t = 0.0 }
+	game.touch("wild")
+	game.happened.emit("rack_falls", { rack = rack, way = way })
+func lift(rack: String) -> void:
+	if not fallen(rack): return
+	game.mark()
+	data.fallen.erase(rack)
+	game.touch("rack")
+
+func _lie(seconds: float) -> void:
+	for id: String in data.fallen.keys():
+		var r := game.rack(id)
+		if not r: data.fallen.erase(id); continue
+		var f: Dictionary = data.fallen[id]
+		var was: float = f.t
+		f.t = minf(f.t + seconds, 60.0)
+		if was < FALLS and f.t >= FALLS: _land(r, f)
+## The blow pulls out whatever cable leaves the rack, breaks some parts, and takes the next rack along.
+func _land(r: Dictionary, f: Dictionary) -> void:
+	var hurt := 0
+	game.act_as("fall", func() -> void:
+		for c: Dictionary in game.cables().duplicate():
+			var ends := [game.gear.owner(c.a), game.gear.owner(c.b)].map(func(d: Dictionary) -> String: return d.get("rack", ""))
+			if r.id in ends and (ends[0] != ends[1] or chance.randf() < 0.3): game.gear.unplug(c.id))
+	for d: Dictionary in game.gear.in_rack(r.id):
+		for place: String in game.hardware.places(d, "disk"):
+			if chance.randf() < 0.35: game.hardware.kill(d.id, place); hurt += 1
+	var under := lying(r, f.way)
+	for o: Dictionary in game.room.racks_in(r.room):
+		if o.id == r.id or fallen(o.id) or not game.room.box(o).intersects(under): continue
+		if f.way in ways(o.id): _topple(o.id, f.way)
+	_short()
+	game.happened.emit("rack_fell", { rack = r.id, way = f.way, parts = hurt })
 
 ## Everything shakes for a moment. 0 to 1. One undo puts it all back.
 func shake(strength: float) -> Dictionary:
@@ -68,6 +147,7 @@ func shake(strength: float) -> Dictionary:
 	for c: Dictionary in game.cables().duplicate():
 		if chance.randf() < strength * (0.12 if c.tidy else 0.6): game.gear.unplug(c.id); fell += 1
 	for r: Dictionary in game.racks():
+		if not fallen(r.id) and strength * 0.9 > steady(r.id) and ways(r.id): _topple(r.id, ways(r.id)[0]); continue # top-heavy ones go over
 		var to := Vector2(r.x, r.y) + Vector2(chance.randf_range(-0.3, 0.3), chance.randf_range(-0.3, 0.3)) * strength
 		if game.room.is_free(Rect2(to, RoomPart.RACK), r.id, r.room): r.x = to.x; r.y = to.y
 	game.who = was
@@ -110,12 +190,13 @@ func tick(hours: float, seconds: float) -> void:
 	if not on(): return
 	for p: Dictionary in data.puddles.values(): _flow(p, hours, seconds)
 	for r: Dictionary in data.loose.values(): _roam(r, seconds)
+	if data.fallen: _lie(seconds)
 	_wait -= seconds
 	if _wait > 0.0: return
 	_wait = 0.4 # one thing at a time, so you see them go one after another
 	if game.rules.gravity > 1.0: _fall()
 	if data.rain: _drip()
-	if data.puddles: _short()
+	if data.puddles or data.fallen: _short()
 	if data.magnets: _wipe()
 
 func _fall() -> void:
@@ -154,14 +235,22 @@ func _drip() -> void:
 
 func _short() -> void: # water at the foot of a rack throws the breaker of its strips, as long as it is there
 	for r: Dictionary in game.racks():
-		if not wet(game.room.box(r), r.room): continue
+		var by := "fall" if fallen(r.id) and data.fallen[r.id].t >= FALLS else "water" if wet(game.room.box(r), r.room) else ""
+		if not by: continue
 		for side: String in game.room.get_room(r.room).feeds:
 			var s := game.gear.strip(r.id, side)
 			if not s or game.power.tripped(s.id) or not game.power.feed_up(game.power.feed_of(s)): continue
-			game.act_as("water", func() -> void: game.power.data.tripped[s.id] = true; game.touch("power"))
-			game.happened.emit("tripped", { device = s.id, by = "water" })
+			game.act_as(by, func() -> void: game.power.data.tripped[s.id] = true; game.touch("power"))
+			game.happened.emit("tripped", { device = s.id, by = by })
 
-func _wipe() -> void: # turns over bits on the Lab's disks. Real disks can ask magnet() too
+func _wipe() -> void: # turns over bits on the Lab's disks, and ruins real ones
+	for r: Dictionary in game.racks():
+		if chance.randf() > magnet(game.room.box(r).get_center(), r.room) * 0.15: continue
+		var full := game.gear.in_rack(r.id).filter(func(d: Dictionary) -> bool: return game.hardware.places(d, "disk").any(func(q: String) -> bool: return not d.parts[q].broken))
+		if not full: continue
+		var d: Dictionary = full[chance.randi() % full.size()]
+		var good := game.hardware.places(d, "disk").filter(func(q: String) -> bool: return not d.parts[q].broken)
+		game.hardware.kill(d.id, good[chance.randi() % good.size()])
 	var lab: LabPart = game.part("lab")
 	for g: Dictionary in lab.data.things.values():
 		if g.kind != "array" or chance.randf() > magnet(Vector2(g.x, g.y), g.room): continue
@@ -204,6 +293,9 @@ func undone(was: Dictionary) -> void:
 		for id: String in data[what]: if was[what].has(id): data[what][id] = was[what][id]
 
 func loaded() -> void:
+	for id in data.fallen.keys():
+		var f: Variant = data.fallen[id]
+		if not id is String or not game.rack(id) or not f is Dictionary or not f.get("way") in SIDES.keys() or not f.get("t") is float or not is_finite(f.t): data.fallen.erase(id)
 	var blank := { puddles = { r = 0.1, most = 1.0, left = 1.0 }, magnets = { pull = 1.0 }, loose = { rack = "", left = 0.0, say = "" } }
 	for what: String in blank:
 		for id in data[what].keys():

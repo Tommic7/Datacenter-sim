@@ -21,7 +21,7 @@ func _ready() -> void:
 	game.changed.connect(func(_w: String) -> void: if visible: redraw())
 	App.selected_changed.connect(func() -> void: _things.queue_redraw())
 	add_things({
-		list = func(room: Dictionary) -> Array: return game.room.racks_in(room.id).map(func(r: Dictionary) -> Dictionary: return { id = r.id, box = game.room.box(r) }),
+		list = func(room: Dictionary) -> Array: return game.room.racks_in(room.id).map(func(r: Dictionary) -> Dictionary: return { id = r.id, box = Tumble.box(game, r) }),
 		free = func(id: String, b: Rect2) -> bool: return game.room.is_free(b, id, room_id),
 		move = func(id: String, at: Vector2) -> Dictionary: return game.room.move_rack(id, at),
 		draw = _draw_rack })
@@ -119,6 +119,7 @@ func _draw_things(p: Pen) -> void:
 
 func _draw_rack(p: Pen, id: String, b: Rect2) -> void:
 	var r := game.rack(id)
+	if Tumble.draw(p, game, r): return
 	var colour := Look.paint(r, Look.c.frame)
 	p.rect(&"enamel", b.grow(-15), colour, 30, 8, 40)
 	var all := game.gear.in_rack(id).filter(func(d: Dictionary) -> bool: return game.power.inlets(d).size() > 0)

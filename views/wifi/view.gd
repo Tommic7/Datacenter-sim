@@ -113,7 +113,7 @@ func drop(p: Vector2) -> void:
 func _process(dt: float) -> void:
 	time += dt
 	if not Player.get_set("calm"): _sheet.material.set_shader_parameter("beat", fposmod(time * 0.55, 1.0))
-	if _wifi().ether.list and int(time * 5) != int((time - dt) * 5): _tune()
+	if _wifi().ether_in(room_id).list and int(time * 5) != int((time - dt) * 5): _tune()
 
 # ---------- the waves ----------
 
@@ -124,7 +124,7 @@ func _senders() -> Array:
 		if _wifi().place(d.id).room != room_id or not game.power.running(d): continue
 		var s := _wifi().settings(d.id)
 		out.append({ at = Vector2(d.floor.x, d.floor.y), dbm = s.pw + Wifi.GAIN - Wifi.path_loss(Wifi.BAND[s.band].mhz, 1.0), mhz = Wifi.BAND[s.band].mhz, wifi = true, band = s.band })
-	if room_id == _wifi()._home(_wifi().ether_room): for e: Dictionary in _wifi().ether.list.values(): if e.on:
+	for e: Dictionary in _wifi().ether_in(room_id).list.values(): if e.on:
 		out.append({ at = Vector2(e.x, e.y), dbm = e.pw - Wifi.path_loss(e.mhz, 1.0), mhz = e.mhz, wifi = false, band = 0 })
 	return out.slice(0, MOST)
 static func colour_of(band: int) -> Color: return Look.c.copper if band == 5 else Look.c.carrier if band == 2 else Look.c.warn

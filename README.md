@@ -101,17 +101,19 @@ auto.sense("battery", { group = "Power", limit = [60.0, 10.0, 95.0, 5.0, "%"], a
 auto.switch_deeds("cooler", { group = "Cooling", all = …, there = …, called = name_of, is_on = …, turn = … })   # "switch on" and "switch off"
 auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are spare, and may be switched off
 ```
-`sense()` and `deed()` in that file list every field. How rules behave is one test each in `tests/test_auto.gd`.
+A rule may have up to three extra conditions (`also`) and five later steps (`then`, each with `after` seconds). `sense()` and `deed()` in that file list every field. How rules behave is one test each in `tests/test_auto.gd`.
 
 ### Robots and the sandbox
-`rules/parts/robots.gd`: a robot does what the player could do, through the same actions, only slower, and only jobs the player has done by hand. Teach it another with `game.part("robots").job("swap disk", { learn = "part_swapped", steps = …, step = …, hurts = … })`; `job()` lists the fields. `send(job, device)` returns `ask = true` when something that works would stop, so the screen can ask first.
+`rules/parts/robots.gd`: a robot does what the player could do, through the same actions, only slower, and only jobs the player has done by hand. Teach it another with `game.part("robots").job("swap disk", { learn = "part_swapped", steps = …, step = …, hurts = … })`; `job()` lists the fields. A patch robot rides behind the rack and a repair robot in front; `dress(id, { name, paint, eyes, top })` makes one the player's own, and `drawing/robot_art.gd` draws it. `send(job, device)` returns `ask = true` when something that works would stop, so the screen can ask first.
 
 `rules/parts/sandbox.gd`: `open_copy(slot)` plays on in a copy and only reads the real save, `rewind(seconds)` goes back about a minute at most, `bend(rule, value)` changes a law of nature, `to_code()` and `from_code(text)` share a layout. Any part can offer a law with `law(rule, label, least, most, step)`.
 
-`rules/parts/wild.gd`: heavy gravity pulls loose plugs out, `shake()`, `pour()` water, `drop_magnet()`, `let_loose()` a robot. Sandbox only. They act on whatever is there, through the usual actions. A part that knows more can ask `wet(box, room)` or `magnet(at, room)`.
+`rules/parts/wild.gd`: heavy gravity pulls loose plugs out, `shake()`, `pour()` water, `drop_magnet()`, `let_loose()` a robot, `push(rack)` it over (`weight()` says how top-heavy it is, and it takes along what it lands on). Sandbox only. They act on whatever is there, through the usual actions. A part that knows more can ask `wet(box, room)` or `magnet(at, room)`.
 
 ### The Lab
 `rules/parts/lab.gd`, with its gadgets in `rules/lab/gadgets.gd`. Gadgets lie on the floor, and wires carry messages of real bytes between them. A gadget only knows how to take a message and how to send one, so new ones work with all the others by themselves. Your part can add one in `begin()`: `game.part("lab").gadget("tuner", { name, group, about, takes, sends, settings, take, tick, act })`. A new thing to measure goes in `sensors`. `now(gadget)` holds what a screen shows (`say`, `show`, `lit`, `blink`, `last`), and `flying` the messages on their way. Gadgets that work the room do so in the sandbox only.
+
+Radio gadgets are in `rules/lab/radio.gd` and use the same air as Wi-Fi: `game.part("wireless").ether_in(room)` is an `Ether` that carries real bytes with real noise. An emitter and a listener may each have `{ aim, beam }`. Extra walls join in through `wireless.more_walls`. `rules/lab/post.gd` moves files between real machines. The screen is `views/lab/view.gd`, in the dock while playing in the sandbox, and `drawing/lab_art.gd` draws the gadgets. A setting with `when` or `unless` shows only beside a certain other setting.
 
 ### Machines, ports and cables are data
 - A server or switch is a case with parts in named places: `d.parts = { cpu1 = part, disk3 = part, bay2 = part }`. A part is `{ id, sort, wear, broken, ports }`. Shop machines are built from the same parts (`build` in their kind), so price, watts, ports and what it gives always add up. Never write those numbers beside a `build`.

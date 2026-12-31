@@ -4,8 +4,12 @@ class_name WirelessPart extends Part
 
 const SPOTS := [Vector2(0.48, 0.40), Vector2(0.8, 0.1), Vector2(0.46, 0.74), Vector2(0.82, 0.74), Vector2(0.15, 0.74), Vector2(0.18, 0.54), Vector2(0.91, 0.54), Vector2(0.12, 0.13)] ## shares of the storey
 
-var ether := Ether.new() ## transmitters the sandbox adds. After changing one, call refresh()
-var ether_room := "" ## the place those are in. "" is the first
+var more_walls: Array[Callable] = [] ## func(room) -> [[x1, y1, x2, y2, sort]]: walls that others put up. Touch the game after changing one
+var _ethers := {} # place -> Ether
+var ether: Ether: ## transmitters in the first place. After changing one, call refresh()
+	get: return ether_in("")
+## The air of a place, shared by everything that transmits there besides Wi-Fi.
+func ether_in(room: String) -> Ether: return _ethers.get_or_add(_home(room), Ether.new())
 
 func order() -> int: return 19
 
@@ -75,6 +79,7 @@ func walls(room := "") -> Array:
 			var b := game.room.box(r)
 			out.append([b.get_center().x, b.position.y, b.get_center().x, b.end.y, "rack"])
 			out.append([b.position.x, b.get_center().y, b.end.x, b.get_center().y, "rack"])
+		for more in more_walls: out.append_array(more.call(room))
 		return out)
 
 ## Which access point everybody on Wi-Fi joins: id -> { ap, rssi, snr, rate, share }, or {} when they hear none.
@@ -85,8 +90,9 @@ func _listen() -> Dictionary:
 	var out := {}
 	for c: Dictionary in data.clients.values():
 		var room := _home(c.room)
-		if room == _home(ether_room): ether.walls = walls(room)
-		out[c.id] = Wifi.join(c, on.get(room, []), walls(room), ether if room == _home(ether_room) and ether.list else null)
+		var others := ether_in(room)
+		others.walls = walls(room)
+		out[c.id] = Wifi.join(c, on.get(room, []), others.walls, others if others.list else null)
 	return out
 ## Call after something in `ether` changed. Tells the game only when somebody on Wi-Fi notices.
 func refresh() -> void:
