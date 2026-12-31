@@ -1,7 +1,8 @@
 class_name Pen extends RefCounted
 ## Draws on a node, in millimetres. Everything goes through here, so edges stay smooth at any zoom, and
 ## textures and shading can be added or switched off in one place.
-## `stuff` says what a part is made of: enamel, steel, plastic, rubber, glass, wall, floor, hole.
+## `stuff` says what a part is made of: enamel, steel, plastic, rubber, glass, wall, floor, hole, and face
+## for the plate of a machine.
 
 static var font: FontFile
 static var fonts: Dictionary = {}
@@ -12,6 +13,8 @@ static var _rings: Dictionary = {} # size and radius -> points, triangles, edge
 var to: CanvasItem
 var px := 1.0 ## millimetres in one screen pixel
 var shading := true
+var grain := true ## the switch called Textures, see stuff.gd
+var sheen := true ## the switch called Roughness
 var _at := Transform2D.IDENTITY
 var _stack: Array[Transform2D] = []
 
@@ -19,6 +22,8 @@ func _init(node: CanvasItem, mm_per_pixel := 1.0) -> void:
 	to = node
 	px = mm_per_pixel
 	shading = Player.get_set("shading")
+	grain = Player.get_set("textures")
+	sheen = Player.get_set("roughness")
 
 # ---------- where ----------
 
@@ -42,6 +47,7 @@ func rect(stuff: StringName, r: Rect2, colour: Color, radius := 0.0, raise := 0.
 	var small := minf(r.size.x, r.size.y) / px < 5 # too small to see how it is shaded
 	if raise != 0 and shading and Look.k.shade > 0 and not small and colour.a > 0: _solid(r, colour, radius, clampf(raise, -1, 1) * Look.k.shade)
 	else: _box(r, colour, radius)
+	Stuff.over(self, stuff, r, colour, radius)
 	if raise != 0 and Look.k.outline > 0 and not small: outline(r, Look.c.outline, maxf(Look.k.outline, px), radius)
 
 ## One soft light from above: a little lighter at the top, a little darker below, and a thin lit edge.

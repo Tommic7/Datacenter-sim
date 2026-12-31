@@ -219,6 +219,7 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **A look:** one entry in `Look.LOOKS`, with only what differs from the first. `Look.c` holds the colours, `Look.k` corners, strengths and movement. `tests/test_look.gd` checks that text stays readable, and `tools/play.sh looks` takes pictures of all of them.
 - **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
+- **What a part is made of:** the first word of `Pen.rect` (`steel`, `plastic`, `face`…) gives it a grain and a sheen, from the list in `drawing/stuff.gd`. There is nothing else to call. The player switches them off with Textures and Roughness, and shading apart from them, so it must read well flat. A look sets their strength with `grain` and `sheen`, and `made = { floor = "wood" }` changes what a thing is made of. `tools/play.sh materials` takes pictures of every look.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
 
 ### Sound
