@@ -222,11 +222,6 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
 
-### The network views
-- `views/network`: the map. `map.gd` (`NetMap`) decides where the boxes and cables go and draws nothing; `view.gd` draws. Drag from box to box to hang a cable. `follow(from, to)` sends one message and `step(1)` or `step(-1)` moves it; while it runs `App.selected` is `"message"`. The outside world is `"internet"`.
-- `views/wifi`: the floor plan, reached from the map. `field.gdshader` works out the signal behind walls once per change, for up to 8 access points and 96 walls; `waves.gdshader` draws the waves and the coverage.
-- `NetChain` in `ui/net_chain.gd` is the small drawing of access point, PoE switch and servers.
-
 ### Sound
 `rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.
 ```gdscript
@@ -239,6 +234,11 @@ noise.source("generators", func() -> Array: return [{ sort = "generator", id = "
 - Every steady sound comes from something on the screen, and trouble is always shown as well. No music and no beeps from the interface.
 - A look can say how it sounds: `sound = "soft"`, `"dry"` or `"toy"` in its entry in `LOOKS`.
 - `tools/play.sh sound` plays it all and leaves a recording in `shots/sound.wav`.
+
+### The network views
+- `views/network`: the map. `map.gd` (`NetMap`) decides where the boxes and cables go and draws nothing; `view.gd` draws. Drag from box to box to hang a cable. `follow(from, to)` sends one message and `step(1)` or `step(-1)` moves it; while it runs `App.selected` is `"message"`. The outside world is `"internet"`.
+- `views/wifi`: the floor plan, reached from the map. `field.gdshader` works out the signal behind walls once per change, for up to 8 access points and 96 walls; `waves.gdshader` draws the waves and the coverage.
+- `NetChain` in `ui/net_chain.gd` is the small drawing of access point, PoE switch and servers.
 
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.
