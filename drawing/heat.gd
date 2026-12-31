@@ -13,7 +13,7 @@ static func tag(p: Pen, at: Vector2, degrees: float, size: float) -> void: ## a 
 	var text := "%d°" % roundi(degrees)
 	var w := Pen.width(text, size, 650) + size
 	p.rect(&"plastic", Rect2(at - Vector2(w / 2, size * 0.8), Vector2(w, size * 1.6)), Look.heat(degrees), size * 0.6)
-	p.text(text, at, size, Color("#20242d"), 0, 650)
+	p.text(text, at, size, Look.ink_on(Look.heat(degrees)), 0, 650)
 
 ## Soft strokes that move along a line, like smoke in a wind tunnel. `seed` keeps lines from marching in step.
 static func stream(p: Pen, pts: PackedVector2Array, from: Color, to: Color, width: float, t: float, seed: float, strength := 0.85, trail := 0.24) -> void:

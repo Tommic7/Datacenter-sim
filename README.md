@@ -149,6 +149,8 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 `game.happened` tells what took place: `part_in part_out refit delivered mounted connected unplugged started tripped fault fault_over paid`, and `online { device, first }` / `offline { device }`, `too_hot { device, stopped }`, `part_worn part_dead part_swapped data_lost backup_back rebuilt`, `battery_empty { feed }`, `generator_on generator_stuck generator_empty { generator }`, `repaired`, `hackers_warn` / `hackers_in { attack, line, text, fix, gap, targets }`, `hackers_gone`, `firewall_worn` / `firewall_half` / `firewall_dead { device }`.
 
 ### What went wrong
+The card is `ui/sheets/story.gd`. `App` offers it when an outage is over, and `App.open_sheet("story")` opens it.
+
 `game.part("story")` follows an outage back to its first cause. `chains()` gives the lines for the card, worst first: `{ steps = [{ text, after, at }], hurt, left, seconds, over, tip }`. `happened` tells `outage` and `outage_over`. It works from the wiring, so most new things need nothing extra. A part that knows more teaches it, in its own `begin()`:
 
 ```gdscript
@@ -172,7 +174,7 @@ Text without anything that can run. Everything is checked on opening: what does 
 
 `App` is the running program: `App.game`, `App.selected`, `App.select(id)`, `App.go("room")`, `App.open_sheet("shop")`, `App.say("text", "Button", work)`, `App.did(result)` (tells the player why something failed) and **`App.show_thing(id)`**, which takes the player to anything and selects it. Everything on screen has an id: machine `d3`, port ref, cable `c7`, rack `r2`, air handler `a1`.
 
-`Player` holds what belongs to the person and not to one game, in its own file: look, day or night, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
+`Player` holds what belongs to the person and not to one game, in its own file: look, calm, sizes, volume. `Player.get_set("calm")`, `Player.change("calm", true)`, signal `setting_changed`. A new one is a line in `DEFAULTS` and a line in `ui/sheets/settings.gd`.
 
 ### Add something to a card
 ```gdscript
@@ -206,12 +208,27 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Heat view:** `HeatLayer` in `drawing/heat.gd`, one switch for rack and room. `Look.heat(degrees)` gives the colour.
 - **Power room:** `views/power/`. Its ids are `p1`, `p1:A` (feed), `p1:0` (generator) and `p1:new`. An air outlet is `p1:vent5,6`. `App.show_thing` works with all of them.
 - **Warnings:** what a part tells in `alerts()` shows up beside the money by itself.
+- **Something to press or pull on a machine:** `rack.hands.add(func(d, k, face): return [{ id = "bell", box = Rect2(400, 10, 20, 20), press = ring }])`, in mm from the machine's corner. See `views/rack/hands.gd`; `plays/hands.gd` tries the built-in ones.
 - **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
 - **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.
 - **How a machine looks:** `drawing/machines/<kind or sort>.gd`, worked out from the numbers in `k`.
-- **A look:** one entry in `Look.LOOKS`.
+- **A look:** one entry in `Look.LOOKS`, with only what differs from the first. `Look.c` holds the colours, `Look.k` corners, strengths and movement. `tests/test_look.gd` checks that text stays readable, and `tools/play.sh looks` takes pictures of all of them.
+- **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Sound
+`rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.
+```gdscript
+App.felt.emit("lid", "d3", 1.0)           # any one-shot by name: sound/files/lid_1.ogg to lid_4.ogg is enough
+var noise: NoisePart = game.part("noise")  # a steady sound, in your part's begin()
+noise.source("generators", func() -> Array: return [{ sort = "generator", id = "g1", level = 0.5, room = "p1" }])
+```
+- Ready and waiting for a source: `battery`, `battery_low`, `generator` (its starter comes by itself) and `filter_clogged`. `source("rooms", …)` replaces the simple air handlers. A new sort: `noise.sort(…)`.
+- Fans follow the watts and the air. `wear` from 0.7 on a fan, disk or power supply is heard, marked in the view and said on the card.
+- Every steady sound comes from something on the screen, and trouble is always shown as well. No music and no beeps from the interface.
+- A look can say how it sounds: `sound = "soft"`, `"dry"` or `"toy"` in its entry in `LOOKS`.
+- `tools/play.sh sound` plays it all and leaves a recording in `shots/sound.wav`.
 
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.

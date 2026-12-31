@@ -96,6 +96,7 @@ func _draw_plan(p: Pen) -> void:
 	var r := room()
 	if not r: return
 	var size := Vector2(r.w, r.h) * M
+	p.rect(&"wall", Rect2(-30000, -30000, 90000, 90000), Look.c.wall) # everything outside this room
 	var wall := Color.from_string(r.paint.get("wall", ""), Look.c.room_wall)
 	p.rect(&"enamel", Rect2(-120, -120, size.x + 240, size.y + 240), wall, 30, 0, 60)
 	p.rect(&"floor", Rect2(Vector2.ZERO, size), Color.from_string(r.paint.get("floor", ""), Look.c.room_floor))
