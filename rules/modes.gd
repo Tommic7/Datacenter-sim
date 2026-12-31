@@ -3,7 +3,7 @@ class_name Modes
 ## and the player's own changes win over these.
 
 const LIST := {
-	realistic = { name = "Realistic", about = "Real numbers and real consequences.", rules = {} },
+	realistic = { name = "Realistic", about = "Real numbers and real consequences.", rules = { firewall_updates = "hand" } },
 	easy = { name = "Easy", about = "More money, and mistakes cost less.", rules = { start_cash = 60000.0, breakers = false, hackers = "warn" } },
 	sandbox = { name = "Sandbox", about = "Everything is free and nothing is locked.", rules = { money = false, locks = false, hackers = "off" } },
 }

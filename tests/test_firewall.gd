@@ -251,3 +251,92 @@ func test_a_rule_can_throw_them_out() -> void:
 	ok(g.part("auto").senses.hacked.bad.call("", 0.0, {}), "sees it")
 	ok(g.part("auto").deeds.clean.run.call({}, {}) != "", "does it")
 	ok(not g.part("hackers").trouble(), "gone")
+
+func test_it_lists_what_it_stopped() -> void:
+	var f := walled()
+	var box: FirewallPart = f.g.part("firewall")
+	f.g.run_hours(60)
+	var l := box.stopped(f.fw.id)
+	ok(l.size() > 10 and l.size() < 40, "some visitors a day: %d" % l.size())
+	ok(l.all(func(x: Dictionary) -> bool: return ["192.0.2.", "198.51.1", "203.0.11"].any(func(s: String) -> bool: return x.from.begins_with(s))), "nobody's real address")
+	same(box.report(f.fw.id).count, l.size(), "the report counts them")
+	ok(box.report(f.fw.id).from < l.size(), "one stranger tries several doors")
+	f.g.run_hours(400)
+	same(box.stopped(f.fw.id).size(), FirewallPart.KEEP, "the list stays short")
+	ok(box.data.count[f.fw.id] > FirewallPart.KEEP, "but it counts them all")
+	f.h.stir(["breakin"])
+	same(box.stopped(f.fw.id)[-1].text, "a real break-in", "and it says so when it was a real one")
+	var again := Game.new()
+	same(again.from_text(f.g.to_text()), "", "saved")
+	same(again.part("firewall").stopped(f.fw.id).size(), FirewallPart.KEEP, "with the list")
+
+func test_old_software_misses_more() -> void:
+	var f := walled({ firewall_updates = "hand" })
+	var box: FirewallPart = f.g.part("firewall")
+	var best: Dictionary = f.g.gear.add("firewall-3")
+	f.g.run_seconds(1)
+	same(box.missed(best), [], "new")
+	box.data.soft[best.id] = f.g.state.hours - 100 * 24
+	same(box.missed(best), ["clever"], "after three months")
+	box.data.soft[best.id] = f.g.state.hours - 200 * 24
+	same(box.missed(best), ["flood", "clever"], "after six")
+	box.data.soft[f.fw.id] = f.g.state.hours - 366 * 24
+	f.g.touch("network")
+	same(open(f), [f.a.id], "a year old: the door is open")
+	ok("too old" in f.net.exposure()[0].gap.breakin.text, f.net.exposure()[0].gap.breakin.text)
+	yes(box.update(f.fw.id))
+	f.g.run_seconds(6)
+	same(open(f), [], "shut again")
+	ok(f.net.online(f.a), "and online")
+	ok(not box.update(f.fw.id).ok, "nothing newer")
+	f.g.set_rule("firewall_updates", "self") if f.g.has_method("set_rule") else null
+	var easy := walled({ firewall_updates = "self" })
+	easy.g.part("firewall").data.soft[easy.fw.id] = -9999.0 * 24
+	same(easy.g.part("firewall").missed(easy.fw), [], "by itself in other ways to play")
+
+func test_own_rules() -> void:
+	var f := walled()
+	var box: FirewallPart = f.g.part("firewall")
+	ok(f.net.visitors(f.a.id), "open to customers")
+	yes(box.add_rule(f.fw.id, f.a.id, "in", false))
+	ok(not f.net.visitors(f.a.id), "no visitors")
+	ok(f.net.online(f.a), "but it still fetches things from outside")
+	same(open(f, "flood"), [], "and no attack finds it, not even one this box does not know")
+	yes(box.set_own(f.fw.id, false))
+	ok(f.net.visitors(f.a.id), "own rules switched off")
+	yes(box.set_own(f.fw.id, true))
+	yes(box.add_rule(f.fw.id, "", "out", false))
+	same(why(f.g, f.a.id), "ownrule", "nothing goes out")
+	same(f.net.tell(f.a.id)[-1].node, f.fw.id, "and the message stops at the box")
+	yes(box.add_rule(f.fw.id, f.a.id, "out", true))
+	ok(f.net.online(f.a), "one exception counts before everybody")
+	same(box.own(f.fw.id).list.map(box.say), ["No visitors for Compute server 1", "Compute server 1 may go outside", "Everybody may not go outside"], "in words")
+	ok(not box.add_rule(f.fw.id, f.a.id, "out", true).ok, "not twice")
+	yes(box.drop_rule(f.fw.id, 0))
+	ok(f.net.visitors(f.a.id), "gone")
+	f.g.undo()
+	ok(not f.net.visitors(f.a.id), "undo")
+
+func test_two_for_backup() -> void:
+	var f := walled()
+	var hang: PatchingPart = f.g.part("patching")
+	ok(not hang.add_stand_in(f.fw.id).ok, "there is no second one")
+	var two: Dictionary = f.g.gear.add("firewall-1")
+	yes(f.g.gear.mount(two.id, f.g.racks()[0].id))
+	yes(hang.add_stand_in(f.fw.id))
+	f.g.power.switch_on(two.id, true)
+	f.g.run_seconds(6)
+	ok(f.net.online(f.a) and f.net.online(two), "both work")
+	ok(f.net.guarded(f.a.id).all, "and nothing is open")
+	f.fw.broken = true
+	f.g.touch("broken")
+	ok(f.net.online(f.a), "one may die: " + f.net.needs(f.a))
+	ok(f.net.guarded(f.a.id).all, "still safe")
+
+func test_the_other_makers() -> void:
+	for kind: String in ["firewall-quad", "firewall-solo"]:
+		var b := base()
+		add(b[0], "router")
+		var fw := add(b[0], kind)
+		ok(b[0].network.online(b[2]), "%s works: %s" % [kind, b[0].network.needs(fw)])
+		ok(b[0].network.guarded(b[2].id).all, kind + " checks")

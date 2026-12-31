@@ -75,6 +75,7 @@ var ifaces := {} ## id -> iface
 var addr := {} ## iface -> { ip, prefix, gw, from: static|dhcp|self|none, why, net }
 var leases := {}
 var rings: Array = [] ## cables that close a ring
+var _ends := {} ## cable -> its two ports
 var storm := { on = false, links = {}, nodes = {}, ring = {} }
 
 var _w: Dictionary
@@ -117,6 +118,7 @@ func _find_router() -> Dictionary:
 func _join_links() -> void:
 	var by := {}
 	for l: Dictionary in _w.links:
+		_ends[l.id] = [l.a, l.b]
 		by[l.a] = l
 		by[l.b] = l
 	var wall := func(ref: String) -> bool: return node[node_id(ref)].kind == "firewall"
@@ -598,6 +600,9 @@ func ping(from_id: String, to_id: String) -> Dictionary:
 					y.text = "The message reached %s, but the answer never came back. %s" % [target.name, y.text]
 					return { ok = false, reply = true, why = y, path = _open(out.path), ms = 0.0, loss = 1.0 }
 	var path := _open(out.path)
+	if out.ok:
+		var no := _refused(path, from_id, to_id)
+		if no: return no
 	if not out.ok: return { ok = false, reply = false, why = out.why, path = path, ms = 0.0, loss = 1.0 }
 	if storm.on:
 		var d := _drowned(path)
@@ -611,6 +616,25 @@ func ping(from_id: String, to_id: String) -> Dictionary:
 		keep *= h.keep
 	return { ok = true, why = {}, reply = false, path = path, ms = ms, loss = 1.0 - keep }
 func _gone() -> Dictionary: return { ok = false, reply = false, why = because("gone", "That device is no longer there.", ""), path = [], ms = 0.0, loss = 1.0 }
+
+## Does an own rule of this firewall stop visitors to (way "in") or messages from (way "out") this machine? The first that fits counts.
+func refuses(wall: String, way: String, id: String) -> bool:
+	for r: Dictionary in node.get(wall, {}).get("rules", []):
+		if r.way == way and (r.who == "" or r.who == id or r.who == "net:%d" % vlan_of(iface(id))): return not r.let
+	return false
+func _refused(path: Array, from_id: String, to_id: String) -> Dictionary: # what comes in at IN is a visitor, the other way goes out
+	for i in range(1, path.size()):
+		var n: Dictionary = node.get(path[i].node, {})
+		if n.get("kind", "") != "firewall" or not n.get("rules"): continue
+		var l := hop_cable(path[i].link)
+		var in_: bool = n.pairs.any(func(p: Array) -> bool: return p[0] in l)
+		if refuses(n.id, "in" if in_ else "out", to_id if in_ else from_id):
+			var who: String = iface(to_id if in_ else from_id).get("name", "it")
+			return { ok = false, reply = false, path = path.slice(0, i + 1), ms = 0.0, loss = 1.0,
+				why = because("ownrule", "%s stops it. Your own rule there lets no visitors in to %s." % [n.name, who] if in_ else "%s stops it. Your own rule there keeps %s inside." % [n.name, who], "Change that rule if you did not mean this.", { node = n.id }) }
+	return {}
+## The two ports of a cable, also of one between a firewall and something else.
+func hop_cable(id: String) -> Array: return _ends.get(id, [])
 
 ## Put the firewalls back into a path: one step for each box and cable.
 func _open(path: Array) -> Array:

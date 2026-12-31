@@ -62,6 +62,7 @@ func stir(kinds := []) -> String:
 	if game.rules.hackers not in ["warn", "on"] or trouble(): return ""
 	for a: String in NetworkPart.ATTACKS:
 		if not data.known.has(a): continue
+		for l: Dictionary in game.network.exposure(): if a in l.stops: game.part("firewall").held(a, l.line)
 		for l: Dictionary in game.network.exposure():
 			if a in l.stops: continue
 			if not data.warned.has(a):
@@ -78,7 +79,7 @@ func _box(attack: String) -> Dictionary: ## the cheapest box that stops it, if t
 	var list := game.catalog.for_sale().filter(func(k: Dictionary) -> bool: return k.passes == "pairs" and attack in k.get("stops", []) and (k.lock == "" or game.unlocked(k.lock)))
 	return list.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return b if not a or b.price < a.price else a, {})
 func _could_have(attack: String) -> bool:
-	if game.devices().any(func(d: Dictionary) -> bool: return attack in game.kind(d).get("stops", [])): return true
+	if game.devices().any(func(d: Dictionary) -> bool: return game.network.is_wall(d) and attack in game.kind(d).get("stops", [])): return true
 	var box := _box(attack)
 	return not box.is_empty() and (not game.rules.money or data.warned[attack] >= box.price)
 

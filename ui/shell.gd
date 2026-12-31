@@ -21,6 +21,7 @@ var _undo: Button
 var _mode := ""
 var _stale := true
 var _scroll := 0
+var _shown := "" ## what the panel is about: something else starts at the top
 var _settle := 0 # frames in which wrapped text may still change height
 
 func _ready() -> void:
@@ -202,6 +203,8 @@ func _fill_panel() -> void:
 		for s in _panel.find_children("*", "ScrollContainer", true, false): _scroll = s.scroll_vertical
 		_panel.queue_free()
 		_panel = null
+	if _shown != "%s/%s" % [App.sheet, App.selected]: _scroll = 0
+	_shown = "%s/%s" % [App.sheet, App.selected]
 	var into := Kit.column([], 12)
 	var name := ""
 	if App.sheet and sheets.has(App.sheet):

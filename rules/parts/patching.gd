@@ -187,3 +187,36 @@ func second(id: String) -> Dictionary:
 func add_second(id: String) -> Dictionary:
 	var s := second(id)
 	return game.gear.connect_ports(s.from, s.to) if s else Game.no("It needs a free network port, and a second switch with a free port.")
+
+## A firewall in the rack that does nothing yet and could stand beside this one, or {}. It takes a way out of its own:
+## a second cable from the same line, through it, to the second outside port of the router.
+func stand_in(id: String) -> Dictionary:
+	var net := game.network
+	var d := game.device(id)
+	if not d or not net.is_wall(d) or not net.online(d): return {}
+	for x: Dictionary in _near(net.racked(net.is_wall), d):
+		if x.id == id or not net.pairs(x).any(_empty) or net.linked(x).any(net.is_line): continue
+		if _ways(d): return x
+	return {}
+func _empty(p: Array) -> bool: return not game.gear.cable_at(p[0]) and not game.gear.cable_at(p[1])
+func _ways(d: Dictionary) -> Array: ## [free port of its line, free outside port of its router], or []
+	var net := game.network
+	for p: Array in net.pairs(d):
+		var line := game.gear.owner(net.beyond(p[0]))
+		var r := game.gear.owner(net.beyond(p[1]))
+		if not line or not r or not net.is_line(line) or not net.routes(r): continue
+		var a := _open(line, _lc)
+		var b := _open(r, func(_p: Dictionary, x: String) -> bool: return net.is_wan(x))
+		if a and b: return [a, b]
+	return []
+func add_stand_in(id: String) -> Dictionary:
+	var x := stand_in(id)
+	if not x: return Game.no("Put a second firewall in the rack first. The line and your router each need one more free port.")
+	if not _can_pay(2): return Game.no("There is not enough money for the two cables.")
+	var ways := _ways(game.device(id))
+	var p: Array = game.network.pairs(x).filter(_empty)[0]
+	game.mark("stand in")
+	var done := _run(ways[0], p[0]) and _run(p[1], ways[1])
+	game.gear.cable_up(x.id)
+	game.end_group()
+	return Game.yes() if done else Game.no("The cables did not fit.")

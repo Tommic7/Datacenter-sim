@@ -52,6 +52,7 @@ func _host(into: VBoxContainer, d: Dictionary) -> void:
 	into.add_child(Kit.fact("Address", a.ip if a.get("ip", "") else "None"))
 	_reach(into, d.id)
 	if net.exposure() and net.ping(d.id).ok: into.add_child(Kit.fact("Behind a firewall", "Yes" if net.guarded(d.id).all else "No", Look.c.good_ink if net.guarded(d.id).all else Look.c.warn_ink))
+	if net.ping(d.id).ok and not net.visitors(d.id): into.add_child(Kit.fact("Visitors", "Kept out by your own rule"))
 	var acts := [Kit.button("Change address", _unfold.bind("address " + d.id), "Main" if _open == "address " + d.id else "")]
 	if not net.managed(): acts.append(Kit.button("Change network", _unfold.bind("lan " + d.id), "Main" if _open == "lan " + d.id else ""))
 	if game.part("patching").second(d.id): acts.append(Kit.button("Add a second cable", func() -> void: App.did(game.part("patching").add_second(d.id), "Now one switch may fail.")))
@@ -121,7 +122,10 @@ const WORDS := { breakin = "break-ins", flood = "floods", clever = "clever attac
 func _wall(into: VBoxContainer, d: Dictionary) -> void:
 	var net := game.network
 	var k := game.kind(d)
-	into.add_child(Kit.fact("Stops", ", ".join(k.get("stops", []).map(func(a: String) -> String: return WORDS[a]))))
+	var box: FirewallPart = game.part("firewall")
+	var knows := box.knows(d)
+	into.add_child(Kit.fact("Stops", ", ".join(knows.map(func(a: String) -> String: return WORDS[a])) if knows else "Nothing now", Look.c.ink if knows else Look.c.warn_ink))
+	if box.missed(d): into.add_child(Kit.words("Its software is too old to know %s." % " and ".join(box.missed(d).map(func(a: String) -> String: return WORDS[a])), false))
 	into.add_child(Kit.fact("Checks", "%d Gb/s" % k.get("checks", 1.0)))
 	for i in net.pairs(d).size():
 		var s := net.pair_state(d, i)
@@ -129,10 +133,44 @@ func _wall(into: VBoxContainer, d: Dictionary) -> void:
 		into.add_child(Kit.fact("Line %d" % (i + 1), word, Look.c.good_ink if s.light == "green" else Look.c.warn_ink if s.light != "off" or s.half else Look.c.soft))
 		if s.light != "green" and (s.half or s.light == "amber"): into.add_child(Kit.words(s.text, false))
 		if s.light == "amber": into.add_child(Kit.button("Swap the two cables", func() -> void: App.did(net.swap_pair(d.id, i)), "Main"))
-	var box: FirewallPart = game.part("firewall")
+	_wall_more(into, d, box)
 	if box.wear(d.id) > 0.05 or box.on_last_half(d.id) or d.broken:
 		into.add_child(Kit.fact("Worn", "Runs on its last half" if box.on_last_half(d.id) else "%d%%, by warm air" % roundi(box.wear(d.id) * 100), Look.c.warn_ink if box.wear(d.id) > 0.7 or box.on_last_half(d.id) else Look.c.ink))
 		into.add_child(Kit.button("Put new parts in for %s" % MoneyPart.euro(box.service_price(d.id)) if game.rules.money else "Put new parts in", func() -> void: App.did(box.service(d.id), "As good as new."), "Main" if d.broken else ""))
+
+func _wall_more(into: VBoxContainer, d: Dictionary, box: FirewallPart) -> void:
+	var n: int = box.data.count.get(d.id, 0)
+	into.add_child(Kit.button("What it stopped: %s" % (str(n) if n else "nothing yet"), func() -> void: App.open_sheet("firewall"), "Tint"))
+	var mine: int = box.own(d.id).list.size()
+	into.add_child(Kit.button("Your own rules: %s" % ("none" if not mine else "off" if not box.own(d.id).on else str(mine)), _unfold.bind("rules " + d.id), "Main" if _open == "rules " + d.id else ""))
+	if _open == "rules " + d.id: _rules(into, d.id, box)
+	if game.rules.firewall_updates == "hand":
+		var days := floori(box.age(d))
+		into.add_child(Kit.fact("Software", "New" if days < 1 else "%d %s old" % [days, "day" if days == 1 else "days"], Look.c.warn_ink if box.missed(d) or box.days_left(d) < 14 else Look.c.ink))
+		if days >= 1 and game.power.running(d): into.add_child(Kit.button("Update it", func() -> void: App.did(box.update(d.id), "It starts again with new software."), "Main" if box.missed(d) else ""))
+		into.add_child(Kit.toggle("Update every month by itself", box.data.auto.has(d.id), func(on: bool) -> void: box.set_auto(d.id, on)))
+	var second: Dictionary = game.part("patching").stand_in(d.id)
+	if second: into.add_child(Kit.button("Let %s stand in when this one stops" % second.name, func() -> void: App.did(game.part("patching").add_stand_in(d.id), "Two ways out now. Each firewall checks one.")))
+
+## Each rule in words with a cross, and one line to make a new one.
+func _rules(into: VBoxContainer, id: String, box: FirewallPart) -> void:
+	var o := box.own(id)
+	into.add_child(Kit.words("Without rules it lets everything good through. The first rule that fits counts."))
+	if o.list: into.add_child(Kit.toggle("Use these rules", o.on, func(on: bool) -> void: App.did(box.set_own(id, on))))
+	for i: int in o.list.size():
+		var l := Kit.stretch(Kit.words(box.say(o.list[i]), false))
+		into.add_child(Kit.row([l, Kit.button("Remove", func() -> void: App.did(box.drop_rule(id, i)))]))
+	_heading(into, "New rule")
+	var what: String = _draft.get("what", "in no")
+	into.add_child(Kit.choice([["in no", "No visitors"], ["in yes", "Visitors welcome"], ["out no", "Stay inside"], ["out yes", "May go outside"]], what, func(v: String) -> void: _draft.what = v; App.selected_changed.emit()))
+	var who: String = _draft.get("who", "")
+	var options := [["", "Everybody"]]
+	if not game.network.managed(): options += game.network.nets().map(func(v: Dictionary) -> Array: return ["net:%d" % v.id, v.name])
+	for d: Dictionary in game.devices(): if not game.gear.is_strip(d) and d.rack and not game.kind(d).passes and game.network.net().iface(d.id): options.append([d.id, d.name])
+	into.add_child(Kit.choice(options, who, func(v: String) -> void: _draft.who = v; App.selected_changed.emit()))
+	into.add_child(Kit.button("Add this rule", func() -> void:
+		if App.did(box.add_rule(id, who, what.get_slice(" ", 0), what.ends_with("yes"))): _draft = {}
+		App.selected_changed.emit(), "Main"))
 
 # ---------- Wi-Fi ----------
 

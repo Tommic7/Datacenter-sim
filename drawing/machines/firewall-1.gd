@@ -20,8 +20,9 @@ func front(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	var tier: int = k.get("tier", 1)
 	plate(p, h, face_of(d, Look.c.dark_face))
 	var brick: Color = [Color("#b8674f"), Color("#b05a68"), Color("#8b5a9c")][clampi(tier - 1, 0, 2)]
-	_wall(p, Rect2(118, 8, 118 + tier * 34, h - 16), brick)
+	_shield(p, Rect2(118, 8, 118 + tier * 34, h - 16), brick)
 	p.vents(Rect2(252 + tier * 34, 12, 198 - tier * 34, h - 24), 8)
+func _shield(p: Pen, r: Rect2, colour: Color) -> void: _wall(p, r, colour) ## what each maker puts on the front
 
 func rear(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	var h: float = k.u * U
@@ -52,3 +53,5 @@ func lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, face: String, t: floa
 		var colour: Color = { green = Look.c.live, amber = Look.c.warn, red = Color("#e5484d"), off = Look.c.off }[light]
 		if face == "front": p.lamp(Vector2(108, h / 2 + (i - (k.pairs.size() - 1) / 2.0) * 7), 1.9, colour, beat(i + 5, t, 0.5) if light == "green" else 1.0)
 		else: for q: Dictionary in k.ports: if q.id == k.pairs[i][1]: p.lamp(Vector2(q.x + 7, q.y + 13), 1.0, colour)
+		# a short amber blink for every visitor it turns away
+		if face == "front" and i == 0 and light == "green" and g.part("firewall").just_now(d.id): p.lamp(Vector2(108, h / 2 - (k.pairs.size() - 1) / 2.0 * 7), 1.9, Look.c.warn)

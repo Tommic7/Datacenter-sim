@@ -193,7 +193,7 @@ func _world() -> Dictionary:
 		if is_line(d):
 			var routing: bool = d.id == boss.get("id", "")
 			n.merge({ kind = "router" if routing else "patch", up = true, wan = routing, vlan = 10, cut = data.cut.has(d.id), flood = _flooded(d.id) }, true)
-		elif is_wall(d): n.merge({ kind = "firewall", pairs = pairs(d), wrong = wrong, checks = k.get("checks", 1.0) * 1000.0 }, true)
+		elif is_wall(d): n.merge({ kind = "firewall", pairs = pairs(d), wrong = wrong, checks = k.get("checks", 1.0) * 1000.0, rules = game.part("firewall").rules_of(d.id) }, true)
 		elif k.passes == "network":
 			n.kind = "router" if routes(d) else "switch"
 			n.vlan = 10 if one else k.get("starts_in", 10)
@@ -255,6 +255,10 @@ func dark(c: Dictionary) -> String:
 ## From a machine, "d3.m" for its management port, or somebody with a phone. To another one, Net.ROUTER or Net.INTERNET.
 func ping(from: String, to := Net.INTERNET) -> Dictionary:
 	return game.remember("ping %s>%s" % [from, to], func() -> Dictionary: return net().ping(from, to))
+## Can somebody outside reach this machine, or does an own rule keep visitors away? For customers and websites.
+func visitors(id: String) -> bool:
+	var r := ping(id)
+	return r.ok and not r.path.any(func(p: Dictionary) -> bool: return net().node.get(p.node, {}).get("kind", "") == "firewall" and net().refuses(p.node, "in", id))
 ## The journey in words, one line for each stop: [{ node, link, text, why }]
 func tell(from: String, to := Net.INTERNET) -> Array: return net().tell(from, to, ping(from, to))
 func address(id: String) -> Dictionary: return net().addr.get(id, {})
@@ -584,11 +588,12 @@ func swap_pair(id: String, i: int) -> Dictionary:
 
 ## What a firewall keeps out, now. Nothing gets past one that is off, broken or backwards either: it lets nothing through.
 func _stops(d: Dictionary, ref: String, attack: String) -> bool:
-	return attack in game.kind(d).get("stops", []) or not game.power.running(d) or _swapped_at(d, ref)
+	return attack in game.part("firewall").knows(d) or not game.power.running(d) or _swapped_at(d, ref)
 
 ## Follow every working cable from an outside line, through switches and routers, and stop at each firewall that
 ## knows this attack. Whatever is reached is open to it. { machine: true }
-func _open_to(line: String, attack: String) -> Dictionary:
+## With `only`, just the way to that machine: a firewall with an own rule against its visitors is shut too.
+func _open_to(line: String, attack: String, only := "") -> Dictionary:
 	var out := {}
 	if data.cut.has(line): return out
 	var seen := { line: true }
@@ -600,7 +605,7 @@ func _open_to(line: String, attack: String) -> Dictionary:
 		var to := game.gear.other(c, from)
 		var d := game.gear.owner(to)
 		if is_wall(d):
-			if not _stops(d, to, attack) and not seen.has(to):
+			if not _stops(d, to, attack) and not seen.has(to) and not (only and net().refuses(d.id, "in", only)):
 				seen[to] = true
 				todo.append(_partner(d, to))
 			continue
@@ -609,6 +614,8 @@ func _open_to(line: String, attack: String) -> Dictionary:
 		if game.kind(d).passes == "network":
 			if game.power.running(d): for r: String in ports(d): todo.append(r)
 		elif not is_line(d): out[d.id] = true
+	if not only and game.devices().any(func(d: Dictionary) -> bool: return is_wall(d) and game.part("firewall").rules_of(d.id) != []):
+		for id: String in out.keys(): if not _open_to(line, attack, id).has(id): out.erase(id)
 	return out
 
 ## For each outside line: { line, name, stops: [attacks that reach nothing], open: { attack: [machines] },
@@ -641,6 +648,7 @@ func _gap(line: Dictionary, attack: String) -> Dictionary:
 	var text := "%s goes into your network unchecked." % line.name
 	var fix := "Put a %s in that cable." % box
 	if weak: text = "%s goes through %s, which doesn’t know %s." % [line.name, weak.name, what]; fix = "Use a %s there." % box
+	if weak and attack in game.kind(weak).get("stops", []): text = "%s goes through %s, whose software is too old to know %s." % [line.name, weak.name, what]; fix = "Update it."
 	elif beside: text = "A cable goes around the firewall on %s." % line.name; fix = "Take that cable out, or lead it through a firewall too."
 	return { cable = open.id, text = text, fix = fix, at = { link = open.id } }
 

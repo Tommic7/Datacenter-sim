@@ -139,6 +139,7 @@ auto.add_user(func(d): return somebody_runs_on(d))   # machines nobody needs are
 - `game.part("practice").start()` breaks something that matters and `mend()` puts it back. `mended` is told when the player has solved it.
 
 **Firewalls** are kinds with `passes = "pairs"`, `pairs = [[in, out]]`, `stops = ["breakin", "flood", "clever"]` and `checks` in Gb/s. Cable from outside into IN, and from OUT to the router. `exposure()` gives, for each outside line, `{ line, name, stops, open = { attack: [machines] }, gap = { attack: { cable, text, fix, at } } }`. `guarded(id)` gives `{ all, stops }` for one machine. `pair_state(d, i)` and `swap_pair(id, i)` are for its lights and for cables the wrong way round.
+`game.part("firewall")` has what the player does with one: `stopped(id)` and `report(id)` list what it turned away, `add_rule(id, who, "in" or "out", let)` is an own rule, `knows(d)` and `missed(d)` say what its software still stops, `update(id)` renews it. Rule `firewall_updates`: `self`, or `hand` in realistic mode. `game.network.visitors(id)` says whether somebody outside can reach a machine: an own rule can keep them away while the machine itself is online. `patching.add_stand_in(id)` hangs a second firewall beside the first.
 
 **Hackers** (`rules/parts/hackers.gd`) only come when `stir(kinds)` is called, because something new went online. The first visit warns, and a line behind the right firewall is always safe. Rule `hackers`: `off`, `warn` or `on`. `speed_left(id)`, `clean(id)`, `restart_line(line)`, `test(attack)`.
 
