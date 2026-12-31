@@ -256,7 +256,7 @@ func look() -> void:
 		if game.device(gone): continue
 		if not data.downs.has(gone): note("gone " + gone, "gone", data.up[gone], "was removed", { many = "were removed", own = true })
 		for list: Dictionary in [data.up, data.downs, data.half, data.added]: list.erase(gone)
-	for s: Dictionary in game.devices(): if s.kind == "strip" and not game.power.tripped(s.id): clear("strip " + s.id)
+	for s: Dictionary in game.devices(): if game.gear.is_strip(s) and not game.power.tripped(s.id): clear("strip " + s.id)
 	for key: String in data.marks.keys(): if key.begins_with("dark ") and (not game.cable(key.substr(5)) or game.network.dark(game.cable(key.substr(5))) == ""): clear(key)
 	if data.t - data.undone >= JUST: clear("undo")
 	_judge(bad.filter(func(n: int) -> bool: return not _on_purpose(n))) # switching something off yourself is no outage, unless a customer notices
@@ -293,7 +293,7 @@ func _on(what: String, info: Dictionary) -> void:
 		"fault_over": if info.name == "grid": clear("grid")
 		"unplugged":
 			var ends := [game.gear.owner(info.a), game.gear.owner(info.b)]
-			var m: Dictionary = ends[1] if ends[0].kind == "strip" else ends[0]
+			var m: Dictionary = ends[1] if game.gear.is_strip(ends[0]) else ends[0]
 			var who: String = "A power cord of " + m.name if info.type == "power" else "The cable between %s and %s" % [ends[0].name, ends[1].name]
 			data.pulled.append({ id = info.cable, type = info.type, a = info.a, b = info.b, t = data.t, at = m.id, who = who, n = 0 })
 			if data.pulled.size() > 16: data.pulled.pop_front()
@@ -301,7 +301,7 @@ func _on(what: String, info: Dictionary) -> void:
 			var c := game.cable(info.cable)
 			if c.type != "power": return
 			var ends := [game.gear.owner(c.a), game.gear.owner(c.b)]
-			var s: Dictionary = ends[0] if ends[0].kind == "strip" else ends[1]
+			var s: Dictionary = ends[0] if game.gear.is_strip(ends[0]) else ends[1]
 			var d: Dictionary = ends[1] if s == ends[0] else ends[0]
 			data.added[d.id] = { t = data.t, strip = s.id, verb = "was plugged into " + s.name }
 		"customer_off": _customer_off(info)

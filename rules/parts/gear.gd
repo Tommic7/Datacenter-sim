@@ -255,7 +255,6 @@ func best_port(ref: String) -> String:
 	var d := owner(ref)
 	var p := port(ref)
 	if not d or not d.rack: return ""
-	var k := game.kind(d)
 	var here := game.devices().filter(func(x: Dictionary) -> bool: return x.rack != "" and x.id != d.id)
 	var far := func(x: Dictionary) -> int: return absi(x.slot - d.slot) if x.rack == d.rack else 1000
 	here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
@@ -272,12 +271,9 @@ func best_port(ref: String) -> String:
 			free.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.y - y) < absf(b.y - y))
 			if free: return ref_of(s, free[0])
 		return ""
-	var good: Array
-	if p.type == "c13": good = here.filter(func(x: Dictionary) -> bool: return game.power.inlets(x).size() > 0)
-	elif k.passes == "network" and p.type == "rj45": good = here.filter(func(x: Dictionary) -> bool: return game.kind(x).passes == "")
-	else: good = here.filter(func(x: Dictionary) -> bool: return game.kind(x).source != "") + here.filter(func(x: Dictionary) -> bool: return game.kind(x).passes != "")
-	for x: Dictionary in good:
-		if p.type != "rj45" and cables_of(d.id).any(func(c: Dictionary) -> bool: return owner(c.a).id == x.id or owner(c.b).id == x.id): continue
+	if p.type != "c13": return game.part("patching").best_port(ref)
+	for x: Dictionary in here:
+		if not game.power.inlets(x) or cables_of(d.id).any(func(c: Dictionary) -> bool: return owner(c.a).id == x.id or owner(c.b).id == x.id): continue
 		var free: Array = open.call(x)
 		if free: return ref_of(x, free[0])
 	return ""
@@ -285,16 +281,13 @@ func best_port(ref: String) -> String:
 ## Ports this machine still needs a cable in: every power inlet and one way onto the network.
 func wants(d: Dictionary) -> Array:
 	var out := game.power.inlets(d).filter(func(i: Dictionary) -> bool: return i.from == "").map(func(i: Dictionary) -> String: return i.ref)
-	var k := game.kind(d)
-	var net: Array = k.ports.filter(func(p: Dictionary) -> bool: return p.type == "sfp" if k.passes else p.get("role") == "net" or p.id.begins_with("eth"))
-	if net and not net.any(func(p: Dictionary) -> bool: return not cable_at(ref_of(d, p)).is_empty()): out.append(ref_of(d, net[0]))
-	return out
+	return out + game.part("patching").wants(d)
 
 ## Hang everything one machine needs. One undo takes it all back.
 func cable_up(id: String) -> Dictionary:
-	var n := 0
 	var why := "Everything is already connected."
 	game.mark("cable up")
+	var n: int = game.part("patching").special(id)
 	for ref: String in wants(game.device(id)):
 		var to := best_port(ref)
 		if not to:

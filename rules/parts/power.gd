@@ -39,12 +39,12 @@ func inlets(d: Dictionary) -> Array:
 			return { ref = ref, from = game.gear.far_end(ref) }))
 
 func live_inlets(d: Dictionary) -> Array: return inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "" and live(i.from))
-func powered(d: Dictionary) -> bool: return inlets(d).is_empty() or not live_inlets(d).is_empty()
+func powered(d: Dictionary) -> bool: return game.network.fed(d) if game.kind(d).get("by_cable", false) else inlets(d).is_empty() or not live_inlets(d).is_empty()
 
 ## "off", "starting", "running", "dark" (switched on, no power) or "broken".
 func condition(d: Dictionary) -> String:
 	if d.broken: return "broken"
-	if not d.on or not d.rack or game.kind(d).lacks: return "off"
+	if not d.on or not game.network.placed(d) or game.kind(d).lacks: return "off"
 	if not powered(d): return "dark"
 	return "starting" if data.starting.has(d.id) else "running"
 func running(d: Dictionary) -> bool: return condition(d) == "running"
@@ -58,12 +58,14 @@ func feeds_of(d: Dictionary) -> Array:
 	return out
 func on_both_feeds(d: Dictionary) -> bool: return feeds_of(d).size() > 1
 
-func busy(d: Dictionary) -> float: # a server works as hard as its customers do
+func busy(d: Dictionary) -> float: # a server works as hard as its customers do, or harder when somebody else uses it
+	if game.part("hackers").borrowed(d.id): return 1.0
 	return game.part("customers").load_of(d) if game.rules.customers and game.kind(d).gives else game.rules.busy
 func watts(d: Dictionary) -> float:
 	var k := game.kind(d)
+	if k.get("by_cable", false): return 0.0 # the switch at the other end pays for it
 	match condition(d):
-		"running": return lerpf(k.idle, k.max, busy(d))
+		"running": return lerpf(k.idle, k.max, busy(d)) + game.network.given(d)
 		"starting": return k.max
 	return 0.0
 func total() -> float: return game.devices().reduce(func(n: float, d: Dictionary) -> float: return n + watts(d), 0.0)

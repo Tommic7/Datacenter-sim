@@ -17,8 +17,9 @@ const TREE := {
 	],
 	power = [
 		["kind:switch-2", "Switch with two cords", "Keeps working when one feed fails."],
-		["kind:battery-2", "Bigger batteries", "More time without the grid."],
-		["kind:generator", "Generators", "Hours without the grid."],
+		["battery:2", "Bigger battery", "More time without the grid."],
+		["battery:3", "Biggest battery", "A whole evening without the grid."],
+		["generator", "Generators", "Hours without the grid."],
 		["kind:solar", "Solar panels", "Free power while the sun shines."],
 		["kind:wind", "Wind turbine", "Free power when it blows."],
 	],
