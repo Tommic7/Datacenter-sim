@@ -101,3 +101,22 @@ func test_a_few_machines_survive_a_power_cut() -> void:
 	g.run_seconds(200)
 	ok(g.power.running(first(g, "compute")), "a large room takes a while to warm up")
 	ok(g.air.inlet(first(g, "compute")) < 32.0, "%.1f" % g.air.inlet(first(g, "compute")))
+
+func test_air_outlets_can_be_hung_and_moved() -> void:
+	var g := Game.new()
+	g.start()
+	g.rules.money = false
+	var rack: String = g.racks()[0].id
+	var place: String = g.rack(rack).room
+	g.room.get_room(place).vents.clear()
+	g.touch("floor")
+	same(g.air.tiles(rack), 0.0, "none")
+	ok(g.air.add_outlet(rack).ok, "it works")
+	ok(g.air.tiles(rack) > 0.5, "it serves the rack")
+	var at: String = g.room.get_room(place).vents.keys()[0]
+	var cell := Vector2i(at.get_slice(",", 0).to_int(), at.get_slice(",", 1).to_int())
+	ok(g.air.move_outlet(place, cell, Vector2i(0, 8)).ok, "it works")
+	same(g.air.tiles(rack), 0.0, "moved away")
+	ok(not g.air.move_outlet(place, Vector2i(0, 8), Vector2i(-1, 0)).ok, "outside the room")
+	g.undo()
+	ok(g.air.tiles(rack) > 0.5, "undo brings it back")

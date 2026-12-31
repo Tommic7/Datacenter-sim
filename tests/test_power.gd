@@ -241,3 +241,15 @@ func test_power_cuts_when_the_player_wants_them() -> void:
 	g.run_hours(2000)
 	ok(n[0] > 10 and n[0] < 90, "%d cuts" % n[0])
 	ok(n[0] - n[1] <= 1, "and they end")
+
+func test_the_main_switch_and_ids_of_the_power_room() -> void:
+	var g := Game.new()
+	g.start()
+	var p: String = g.room.rooms()[0].id
+	ok(g.power.switch_feed(p + ":A", false).ok, "it works")
+	ok(not g.power.feed_up(p + ":A"), "off")
+	ok(g.power.switch_feed(p + ":A", true).ok, "it works")
+	ok(g.power.feed_up(p + ":A"), "on")
+	ok(not g.power.switch_feed("p99:A", true).ok, "no such feed")
+	for id: String in [p, p + ":A", p + ":new"]: ok(g.supply.knows(id), id)
+	for id: String in ["", "p99", p + ":0", p + ":x", "d1:psu1"]: ok(not g.supply.knows(id), "not " + id)

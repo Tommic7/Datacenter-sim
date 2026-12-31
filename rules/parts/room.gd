@@ -45,7 +45,7 @@ func _blank(id: String, sort: String) -> Dictionary:
 		amps = p.amps, ## what one power strip may carry
 		door = { wall = "bottom", x = p.w - 1.8, w = 1.2 },
 		coolers = {}, ## id -> { id, name, x, y, w, h, paint }
-		vents = {}, ## "column,row" of an open floor tile -> true
+		vents = {}, ## "column,row" of an air outlet on the duct of the air handlers -> true
 		paint = {}, ## wall, floor -> colour text
 	}
 
@@ -96,6 +96,7 @@ func is_free(b: Rect2, ignore := "", room := "") -> bool:
 	var mine := b.grow(-0.01)
 	for r: Dictionary in racks_in(place.id): if r.id != ignore and mine.intersects(box(r)): return false
 	for c: Dictionary in place.coolers.values(): if c.id != ignore and mine.intersects(cooler_box(c)): return false
+	for u: Dictionary in game.water.units_in(place.id): if u.id != ignore and mine.intersects(WaterPart.box(u)): return false
 	return true
 
 ## The nearest half tile, kept inside the walls.
@@ -161,7 +162,7 @@ func sell_rack(id: String) -> Dictionary:
 	game.mark()
 	for d: Dictionary in game.devices(): if d.rack == id: game.gear.remove(d.id)
 	game.state.racks.erase(id)
-	game.money.refund(rack_price(units) / 2)
+	game.money.refund((rack_price(units) + game.water.worth(id)) / 2)
 	game.touch("rack")
 	return Game.yes()
 

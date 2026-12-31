@@ -1,6 +1,6 @@
 extends CardPart
 func order() -> int: return 10
-func title(id: String) -> String: return game.gear.port_name(id) if ":" in id else ""
+func title(id: String) -> String: return game.gear.port_name(id) if ":" in id and game.gear.port(id) else ""
 
 func fill(into: VBoxContainer, id: String) -> void:
 	if not ":" in id or not game.gear.port(id): return

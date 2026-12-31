@@ -66,12 +66,13 @@ func fans(d: Dictionary) -> float:
 	match game.power.condition(d):
 		"starting": return 1.0
 		"running":
+			if game.water.in_bath(d): return 0.0 # nothing blows under liquid
 			var k := game.kind(d)
 			var work: float = clampf((game.power.watts(d) - k.idle) / maxf(1.0, k.max - k.idle), 0.0, 1.0)
 			var all := _parts(d).fan as Array
 			var dead := 0
 			for p: Dictionary in all: if p.broken: dead += 1
-			return clampf(0.2 + 0.4 * work + 0.4 * clampf((game.air.inlet(d) - 22.0) / 14.0, 0.0, 1.0) + (0.5 * dead / all.size() if dead else 0.0), 0.0, 1.0)
+			return game.air.against_factory(d) * clampf(0.2 + 0.4 * work + 0.4 * clampf((game.air.inlet(d) - 22.0) / 14.0, 0.0, 1.0) + (0.5 * dead / all.size() if dead else 0.0), 0.0, 1.0)
 	return 0.0
 
 ## The parts of a machine that can be heard: { fan = [part, …], disk, psu }. Looked up once after each change, the wear is read live.
@@ -106,7 +107,7 @@ func _strips() -> Array:
 	var loads := game.power.loads()
 	for id: String in loads:
 		var share: float = loads[id] / maxf(1.0, game.power.limit(game.device(id)))
-		if share > 0.9 and share <= 1.0: out.append({ sort = "breaker_hot", id = id, level = (share - 0.9) * 10.0 })
+		if share > 0.9: out.append({ sort = "breaker_hot", id = id, level = clampf((share - 0.9) * 10.0, 0.0, 1.0) })
 	return out
 
 func _rooms() -> Array:

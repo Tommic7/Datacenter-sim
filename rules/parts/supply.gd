@@ -38,6 +38,15 @@ func choices() -> Dictionary:
 
 func fresh() -> Dictionary: return { places = {}, cut = 0.0 } ## cut: seconds until the grid is back, for a cut that came by itself
 
+## Batteries that carry a feed beep, faster when they are nearly empty. A generator rumbles.
+func _sounds() -> Array:
+	var out := []
+	for r: Dictionary in game.room.rooms():
+		for f: String in r.feeds.map(func(s: String) -> String: return "%s:%s" % [r.id, s]):
+			if (not bus(r.id) or short(r.id) > 0.0) and feed(f).kw > 0.0 and feed(f).batt > 0.0 and game.power.feed_watts(f) > 0.0: out.append({ sort = "battery_low" if feed(f).batt < 0.25 else "battery", id = f, level = 1.0, room = r.id })
+		for i in generators(r.id).size(): if generators(r.id)[i].state == "on": out.append({ sort = "generator", id = "%s:%d" % [r.id, i], level = 1.0, room = r.id })
+	return out
+
 func _new_feed(kw: float) -> Dictionary: return { kw = kw, batt = 1.0, health = 1.0, bad = false }
 func _new_generator(kw: float) -> Dictionary: return { kw = kw, state = "idle", t = 0.0, fuel = 1.0, bad = false, hand = false } ## idle crank on stuck
 
@@ -51,6 +60,8 @@ func begin() -> void:
 		var out := []
 		for r: Dictionary in game.room.rooms(): for i in generators(r.id).size(): out.append("%s:%d" % [r.id, i])
 		return out })
+	var noise := game.part("noise")
+	if noise: noise.source("batteries", _sounds)
 	var story := game.part("story")
 	if story and story.has_method("explain"): story.explain("feed", _story)
 
@@ -104,9 +115,16 @@ func feed(f: String) -> Dictionary:
 func generators(p: String) -> Array: return place(p).gens
 func _generator(t: String) -> Dictionary: ## "p1:0"
 	var i := t.get_slice(":", 1).to_int()
-	return generators(t.get_slice(":", 0))[i] if game.room.data.rooms.has(t.get_slice(":", 0)) and i >= 0 and i < generators(t.get_slice(":", 0)).size() else {}
+	return generators(t.get_slice(":", 0))[i] if game.room.data.rooms.has(t.get_slice(":", 0)) and t.get_slice(":", 1).is_valid_int() and i >= 0 and i < generators(t.get_slice(":", 0)).size() else {}
 ## How many generators fit in this place.
 func most(p: String) -> int: return maxi(game.room.get_room(p).get("generators", PLACES.get(game.room.get_room(p).get("sort", ""), PLACES.room).most), generators(p).size())
+
+## Is this an id of something in a power room? "p1" the place, "p1:A" a feed, "p1:0" a generator, "p1:new" the space for one.
+func knows(t: String) -> bool:
+	var r: Dictionary = game.room.data.rooms.get(t.get_slice(":", 0), {})
+	if not r: return false
+	var what := t.get_slice(":", 1) if ":" in t else ""
+	return what == "" or what in r.feeds or not _generator(t).is_empty() or (what == "new" and generators(r.id).size() < most(r.id))
 
 func grid_up(p: String) -> bool: return not game.faults.on("grid") and not game.faults.on("grid", p)
 ## Is there power before the batteries: from the grid or from a generator?
@@ -119,7 +137,13 @@ func feed_on(f: String) -> bool:
 	var p := f.get_slice(":", 0)
 	return (bus(p) and short(p) <= 0.0) or (feed(f).kw > 0.0 and feed(f).batt > 0.0)
 ## Kilowatts this place asks for: everything that is switched on, and the cooling that goes with it.
-func ask(p: String) -> float: return game.power.wanted(p) / 1000.0 * (1.0 + game.rules.cooling_power) + 0.2
+func ask(p: String) -> float: return game.power.wanted(p) / 1000.0 * (1.0 + cooling(p)) + 0.2
+## What cooling adds here for every watt of the machines. Without an air handler that is switched on it is nothing.
+## Heat that goes into water costs far less to get rid of.
+func cooling(p: String) -> float:
+	var air: float = game.rules.cooling_power if game.room.get_room(p).coolers.keys().any(func(c: String) -> bool: return not game.air.cooler(c).off) else 0.0
+	var wet := game.water.share(p)
+	return lerpf(air, game.water.effort(p), wet) if wet > 0.0 else air
 
 ## Seconds these batteries last with the load of now. INF without a load on them.
 func seconds_left(f: String) -> float:

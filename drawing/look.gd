@@ -19,6 +19,9 @@ const LOOKS := {
 			hole = "#14171d", socket = "#20232b", outlet = "#626877", pin = "#e8e9ec", jack = "#bdbfc6", brass = "#d8b45a", rubber = "#292d36", clear = "#e0e2e6",
 			# what it means. These keep their hue in every look
 			feed_a = "#1b87a0", feed_b = "#d2650f", copper = "#4577c9", carrier = "#e0a928", fibre = "#a8327e", live = "#3ccf8a", warn = "#ff9b2f", off = "#5e6573",
+			cold = "#4a9fdc", mild_air = "#d5e6ea", mild = "#f2bd45", hot = "#e0523c", ## air
+			engine = "#4d6b5a", ## a generator
+			sky = "#bcd9ee", sky_low = "#eef3f3", dusk = "#f0a878", night_sky = "#1c2740", hill = "#a9c3ae", grass = "#8fb08f", stream = "#7fb4cf", brick = "#d9d3c8", roof = "#5b6270", panel_glass = "#26406b", sun = "#ffd873", moon = "#e8edf6", window = "#ffd58a", ## outside
 			shadow = "#121620", outline = "#000000", lamp = "#8ca8f2", ## lamp: the light of the pool
 		},
 		k = {
@@ -68,6 +71,7 @@ const LOOKS := {
 			face = "#2a5ba4", dark_face = "#214d8f", bay = "#1c4580", metal = "#2d60ab", vent = "#bcd4f4", strip = "#214d8f", screen = "#143362", screen_ink = "#ffffff", tape = "#f2f7ff", tape_ink = "#17386a",
 			latch_compute = "#9cc4ff", latch_storage = "#ffd166", latch_gpu = "#8ff0c0",
 			hole = "#12305c", socket = "#173a6d", outlet = "#2d60ab", pin = "#d5e5fb", jack = "#4a7cc4", brass = "#d5e5fb", rubber = "#173a6d", clear = "#9cc4ff",
+			sky = "#1f4a86", sky_low = "#2b5ca6", dusk = "#34557f", night_sky = "#12305c", hill = "#24539a", grass = "#1b4279", stream = "#5fd9f0", brick = "#2a5ba4", roof = "#214d8f", panel_glass = "#12305c", engine = "#2a5ba4", mild_air = "#4a7cc4",
 			feed_a = "#5fd9f0", feed_b = "#ffa45c", copper = "#9cc4ff", carrier = "#ffd166", fibre = "#ff9bd6", live = "#8ff0c0", warn = "#ffb25c", off = "#6f95c9", outline = "#d5e5fb",
 		},
 		k = { corner = 0.35, outline = 1.1, shade = 0.0, shadow = 0.0, grain = 0.0, sheen = 0.0, glow = 0.0, vent = "line", cable = 0.7, hz = 3.4, camera = 15.0, bounce = 0.0 } },
@@ -88,6 +92,7 @@ const LOOKS := {
 			frame = "#1c1c1c", deep = "#000000", rail = "#4a4a4a", castor = "#000000", hub = "#ffffff", trolley = "#1c1c1c", deck = "#1c1c1c",
 			face = "#2b2b2b", dark_face = "#141414", bay = "#000000", metal = "#3a3a3a", vent = "#cfcfcf", strip = "#1c1c1c", screen = "#000000", screen_ink = "#ffffff", tape = "#ffffff", tape_ink = "#000000",
 			latch_compute = "#6fb1ff", latch_storage = "#ffe100", latch_gpu = "#5dffa8", hole = "#000000", socket = "#000000", outlet = "#3a3a3a", pin = "#ffffff", jack = "#8a8a8a", brass = "#ffe100", rubber = "#000000", clear = "#ffffff",
+			sky = "#000000", sky_low = "#0d0d0d", dusk = "#262626", night_sky = "#000000", hill = "#1c1c1c", grass = "#0d0d0d", stream = "#3fe0ff", brick = "#2b2b2b", roof = "#141414", panel_glass = "#000000", engine = "#2b2b2b", mild_air = "#5a5a5a",
 			feed_a = "#3fe0ff", feed_b = "#ff8c1a", copper = "#6fb1ff", carrier = "#ffe100", fibre = "#ff7ad1", live = "#5dffa8", warn = "#ff8c1a", off = "#808080", outline = "#ffffff",
 		},
 		k = { corner = 0.6, outline = 1.3, shade = 0.0, shadow = 0.0, grain = 0.0, sheen = 0.0, glow = 0.0, vent = "line", cable = 1.0, hz = 3.0, camera = 14.0, bounce = 0.0 } },
@@ -121,6 +126,12 @@ static func use(look: String) -> void:
 
 ## The player's paint on a thing, or the colour it has by itself.
 static func paint(thing: Dictionary, own: Color) -> Color: return Color.from_string(thing.get("paint", ""), own) if thing.get("paint") else own
+## Air of this many degrees: blue is cold, pale is comfortable, yellow is warm, red is too hot.
+static func heat(degrees: float) -> Color:
+	var stops := [[17.0, c.cold], [24.0, c.mild_air], [31.0, c.mild], [41.0, c.hot]]
+	for i in range(1, stops.size()):
+		if degrees < stops[i][0]: return (stops[i - 1][1] as Color).lerp(stops[i][1], clampf(inverse_lerp(stops[i - 1][0], stops[i][0], degrees), 0, 1))
+	return c.hot
 static func net(id: int) -> Color: return Color.from_ok_hsl(fposmod(0.62 + id * 0.0619, 1.0), 0.62, 0.68 if night else 0.52) ## the dot of a network
 static func bright(x: Color) -> bool: return x.srgb_to_linear().get_luminance() > 0.19
 ## Dark text on a light part, light text on a dark one.

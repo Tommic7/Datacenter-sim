@@ -42,6 +42,9 @@ func _ready() -> void:
 	_wires = add_layer(_draw_wires, 2, false, _turning)
 	_hints = add_layer(_draw_hints, 5, true, _turning)
 	_loose = add_layer(_draw_loose, 4)
+	add_layer(func(p: Pen) -> void: HeatLayer.over_rack(p, self), 3, true, _turning)
+	add_layer(func(p: Pen) -> void: if rack(): WaterArt.pipes(p, self), 1, true, _turning)
+	add_layer(func(p: Pen) -> void: if rack(): WaterArt.liquid(p, self), 3, true, _turning)
 	_pile.thud.connect(func(id: String, speed: float) -> void: App.felt.emit("thud", id, speed / 2500.0))
 	game.changed.connect(_on_changed)
 	game.restored.connect(_reset)
@@ -487,7 +490,7 @@ func _draw_frame(p: Pen) -> void:
 	var h := height()
 	var x0 := -SIDE
 	var w := BODY.size.x
-	var colour := Look.paint(rack(), Look.c.frame)
+	var colour := Look.paint(rack(), Look.c.metal if game.water.is_bath(rack_id) else Look.c.frame)
 	for x: float in [x0 + 59, x0 + w - 59]:
 		p.circle(Vector2(x, h + 65), 13, Look.c.castor)
 		p.circle(Vector2(x, h + 65), 4.5, Look.c.hub)
@@ -515,6 +518,7 @@ func _draw_machine(p: Pen, d: Dictionary, at: Vector2, side := "") -> void:
 
 func _draw_still(p: Pen) -> void:
 	if not rack(): return
+	WaterArt.open_door(p, self)
 	_draw_frame(p)
 	for d: Dictionary in here() + (strips() if seen == "rear" else []):
 		if _held.get("machine") == d.id: continue
@@ -683,4 +687,5 @@ func tools() -> Array:
 	if face == "rear" and _cables():
 		var loose := _cables().any(func(c: Dictionary) -> bool: return not c.tidy)
 		out.append({ id = "tidy", label = "Tidy cables" if loose else "Let cables hang", icon = "tidy", run = func() -> void: App.did(game.gear.tidy(rack_id, loose)); App.view_changed.emit() })
+	out.append(HeatLayer.tool())
 	return out

@@ -86,8 +86,11 @@ Time: `game.state.speed` may be anything from 0.1 up, 0 stops it, and `game.tick
 The same small steps run it all, so what happens follows from how the place is built. Nothing breaks by itself: the rules `breakdowns` and `grid_cuts` are 0 until the player changes them.
 
 - **Supply** (`supply.gd`): each place has a grid, generators, and batteries behind every feed. `game.supply.grid_up(place)`, `bus(place)` (power before the batteries), `feed(f)` (`kw batt health bad`), `seconds_left(f)`, `generators(place)`, `buy_battery(f)`, `buy_generator(place)`. `full(place)` gives a power room that carries anything, for a rescue or a test. A closet has no batteries, a room starts with small ones. Tune with the rules `start_battery_kw` and `start_generators`.
+- **Green power and the bill** (`green.gd`): `price(hour)` (dear at 8 and 19, cheap at night, on average the rule `energy_price`), `flow(place)` (`used made store buy sell` in kW), `hours()` (the last day, hour by hour), `buy("p1:sun")`. Sorts: `sun wind water store homes`. The money part asks `settle(hours)` what to pay. None of it can cause an outage. `lock_reason("green:sun")` asks whether it is unlocked.
 - **Strips and machines** (`power.gd`): a breaker warms up and then opens: `trips_in(strip)` gives the seconds. When power returns every cord draws a surge, so `together(strip)` machines may start at once, and `one_by_one(rack, true)` lets them take turns. `forecast(rack)` says what happens when a feed goes. `condition(d)` is `broken` for anything that has power and does not work, and `trouble(d)` and `trouble_text(d)` say why. `work(d)` is how much of its speed it gives.
-- **Air** (`air.gd`): air handlers push cold air under the floor, open tiles let it up, and a rack with too little of it or with gaps breathes its own warm air. `inlet(d)`, `rack(id)` (`bottom`, `top`), `temp(d)`, `tiles(rack)`, `leak(rack)`, `cooler(id)`, `cooler_kw(id)`. A place without air handlers only loses heat through its walls. `room.aisle_doors = true` keeps warm and cold air apart.
+- **Air** (`air.gd`): air handlers push cold air through a duct to outlets above the front of the racks (`room.vents`, `air.add_outlet(rack)`), and a rack with too little of it or with gaps breathes its own warm air. `inlet(d)`, `rack(id)` (`bottom`, `top`), `temp(d)`, `tiles(rack)`, `leak(rack)`, `cooler(id)`, `cooler_kw(id)`. A place without air handlers only loses heat through its walls. `room.aisle_doors = true` keeps warm and cold air apart.
+- **Fans**: every machine has a curve, how fast its fans turn at 20, 27, 34 and 41 degrees. `air.set_curve([ids], [0.25, 0.32, 0.7, 1.0])`, `[]` for the factory's. `air.airflow(d)` is the air that goes through a machine now, 0 to 1. Slower than the factory's is quieter and warmer.
+- **Water** (`water.gd`): a cooling unit pumps water round a place: `buy_unit(place)`, `set_target(place, degrees)`, `degrees(place)`, `flows(place)`. A rack gets `add_hoses(rack)` and `add_door(rack)` (cools the air it blows out), or is a liquid bath from the start: `buy_bath(at, place)`, `is_bath(rack)`, `fluid(rack)`. `supply(d)` is `{ degrees, on }` of the water a machine can use, and a part `inside` with `to_water(d)` says how many watts it gives to it. `share(place)` of the heat goes into water, which costs far less to cool. Locks: `water:unit water:hoses water:doors water:bath`.
 - **Parts** (`hardware.gd`): `wrong(d)` lists what is dead, worn or missing, `swap(machine, "disk3")` changes one, `fix(machine)` all, `restore(machine)` brings a backup back. `array(d)` is the state of its disks. They are the parts of the workbench, so `bench.take` and `put` work too. `kill` and `warn` break one.
 - **Trouble by name**: `faults.list()` has every sort and `targets(name)` what it can happen to: `grid feed breaker ups battery generator cooler-fan cooler-compressor filter heatwave disk fan psu memory`. `start(name, target, strength)` takes a strength from 0 to 1. When the player repairs it, `fault_over` is told by itself.
 - **Warnings**: `game.alerts.list()`, worst first, and `about(id)`. A part adds its own in `alerts()`.
@@ -166,7 +169,7 @@ story.clear("batt " + feed)                           # when it is over, so the 
 - `tripped` carries `device`, `watts` (what it carried) and `starting` (ids of machines that were starting).
 
 ### Places
-A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, open floor tiles, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
+A place is an entry in `game.room.data.rooms`: size, feeds, amps for one strip, air handlers, air outlets, paint. A rack knows its place in `rack.room`. A feed is written `p1:A`. `RoomPart.PLACES` has the sorts, and the rule `place` picks the first: `Game.new().start("realistic", true, { place = "closet" })` starts in a closet with 8 units and one 10 A feed.
 
 ### Saves
 Text without anything that can run. Everything is checked on opening: what does not fit is left out, and a damaged save is refused and kept. Check your own section in `loaded()`. `Store` keeps each save in its own slot.
@@ -195,7 +198,7 @@ func icon() -> String: return "customers"      # a name from ui/icons.gd, or an 
 func order() -> int: return 40
 func fill(into: VBoxContainer) -> void: into.add_child(Kit.words("Nobody yet."))
 ```
-Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
+Cards and sheets are filled again after every change, so keep nothing in them. Build only from `Kit` (`button label words fact live field toggle choice row column flow`): it has the colours, the font and buttons large enough for a finger. A button's style is `"Main"` (one on a screen), `"Tint"` (repeated ones) or nothing. For a part that needs its own drawing, make a `Control` and draw on it with a `Pen`.
 
 ### The workbench, paint and own chips
 
@@ -213,6 +216,9 @@ layer.queue_redraw()   # when it must change. A third argument `true` redraws it
 ```
 Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place_of(id)`, `view.pick(point, reach)`. Colours come only from `Look.c`, edges and text only from `Pen`.
 
+- **Heat view:** `HeatLayer` in `drawing/heat.gd`, one switch for rack and room. `Look.heat(degrees)` gives the colour.
+- **Power room:** `views/power/`. Its ids are `p1`, `p1:A` (feed), `p1:0` (generator) and `p1:new`. An air outlet is `p1:vent5,6`. `views/outside/` shows what makes power: `p1:sun` and so on. `App.show_thing` works with all of them.
+- **Warnings:** what a part tells in `alerts()` shows up beside the money by itself.
 - **Something to press or pull on a machine:** `rack.hands.add(func(d, k, face): return [{ id = "bell", box = Rect2(400, 10, 20, 20), press = ring }])`, in mm from the machine's corner. See `views/rack/hands.gd`; `plays/hands.gd` tries the built-in ones.
 - **A new view:** `views/<name>/view.gd` that extends `View`. Panning, zooming, pinching, taps and drags come with it: fill in `home pick tap grab drag drop place_of bring tools`.
 - **Things that stand in the room:** `App.stage.views.room.add_things({ list, free, move, draw })`. Racks and air handlers use the same call.

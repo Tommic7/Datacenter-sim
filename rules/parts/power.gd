@@ -153,6 +153,12 @@ func rack_watts(rack: String) -> float:
 func feed_watts(feed: String) -> float:
 	_look()
 	return _feeds.get(feed, 0.0)
+## Watts that leave through one outlet of a strip.
+func outlet_watts(ref: String) -> float:
+	if not live(ref): return 0.0
+	var d := game.gear.owner(game.gear.far_end(ref))
+	var from := live_inlets(d) if d else []
+	return watts(d) / from.size() if from.any(func(i: Dictionary) -> bool: return i.from == ref) else 0.0
 ## What a place would draw with power on every feed. It does not change when the power goes.
 func wanted(place: String) -> float:
 	_look()
@@ -368,6 +374,13 @@ func set_feed(feed: String, up: bool) -> void:
 	if up: data.down.erase(feed)
 	else: data.down[feed] = true
 	game.touch("power")
+
+## The main switch of a feed, thrown by hand.
+func switch_feed(feed: String, up: bool) -> Dictionary:
+	if feed not in feeds(): return Game.no("That feed is gone.")
+	set_feed(feed, up)
+	if up: game.faults.over("feed", feed)
+	return Game.yes()
 
 # ---------- what the player is told ----------
 

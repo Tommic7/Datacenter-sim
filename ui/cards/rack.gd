@@ -9,6 +9,6 @@ func fill(into: VBoxContainer, id: String) -> void:
 	var used: int = all.reduce(func(n: int, d: Dictionary) -> int: return n + game.kind(d).u, 0)
 	into.add_child(Kit.fact("Space", "%d of %d units used" % [used, r.units]))
 	into.add_child(Kit.fact("Uses", PowerPart.text(all.reduce(func(n: float, d: Dictionary) -> float: return n + game.power.watts(d), 0.0))))
-	var acts := [Kit.button("Open it", func() -> void: App.go("rack", { rack = id, fit = true }), "Main")]
-	if all.is_empty(): acts.append(Kit.button("Sell for %s" % MoneyPart.euro(game.room.rack_price(r.units) / 2), func() -> void: App.did(game.room.sell_rack(id))))
+	var acts := [Kit.button("Look into it" if game.water.is_bath(id) else "Open it", func() -> void: App.go("rack", { rack = id, fit = true }), "Main")]
+	if all.is_empty(): acts.append(Kit.button("Sell for %s" % MoneyPart.euro((game.room.rack_price(r.units) + game.water.worth(id)) / 2), func() -> void: App.did(game.room.sell_rack(id))))
 	into.add_child(Kit.flow(acts))
