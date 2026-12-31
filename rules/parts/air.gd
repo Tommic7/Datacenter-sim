@@ -67,6 +67,8 @@ func begin() -> void:
 		cooler(c).clog = 0.5 + 0.5 * strength
 		return true, func(c: String) -> void: cooler(c).clog = 0.0, { title = "A clogged air filter", group = "cooling", on = "cooler", targets = coolers })
 	game.faults.add("heatwave", func(_t: String) -> void: pass, func(_t: String) -> void: pass, { title = "A heatwave outside", group = "cooling" })
+	var noise := game.part("noise")
+	if noise: noise.source("filters", func() -> Array: return coolers.call().filter(func(c: String) -> bool: return cooler(c).clog >= 0.5 and cooler_flow(c) > 0.0).map(func(c: String) -> Dictionary: return { sort = "filter_clogged", id = c, level = cooler(c).clog, room = _place_of(c) }))
 	var story := game.part("story")
 	if story and story.has_method("explain"): story.explain("machine", _story)
 

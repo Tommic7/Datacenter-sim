@@ -38,6 +38,15 @@ func choices() -> Dictionary:
 
 func fresh() -> Dictionary: return { places = {}, cut = 0.0 } ## cut: seconds until the grid is back, for a cut that came by itself
 
+## Batteries that carry a feed beep, faster when they are nearly empty. A generator rumbles.
+func _sounds() -> Array:
+	var out := []
+	for r: Dictionary in game.room.rooms():
+		for f: String in r.feeds.map(func(s: String) -> String: return "%s:%s" % [r.id, s]):
+			if (not bus(r.id) or short(r.id) > 0.0) and feed(f).kw > 0.0 and feed(f).batt > 0.0 and game.power.feed_watts(f) > 0.0: out.append({ sort = "battery_low" if feed(f).batt < 0.25 else "battery", id = f, level = 1.0, room = r.id })
+		for i in generators(r.id).size(): if generators(r.id)[i].state == "on": out.append({ sort = "generator", id = "%s:%d" % [r.id, i], level = 1.0, room = r.id })
+	return out
+
 func _new_feed(kw: float) -> Dictionary: return { kw = kw, batt = 1.0, health = 1.0, bad = false }
 func _new_generator(kw: float) -> Dictionary: return { kw = kw, state = "idle", t = 0.0, fuel = 1.0, bad = false, hand = false } ## idle crank on stuck
 
@@ -51,6 +60,8 @@ func begin() -> void:
 		var out := []
 		for r: Dictionary in game.room.rooms(): for i in generators(r.id).size(): out.append("%s:%d" % [r.id, i])
 		return out })
+	var noise := game.part("noise")
+	if noise: noise.source("batteries", _sounds)
 	var story := game.part("story")
 	if story and story.has_method("explain"): story.explain("feed", _story)
 

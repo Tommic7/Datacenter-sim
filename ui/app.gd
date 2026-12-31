@@ -63,7 +63,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST] and game and game.state.next > 1: save()
 
 func exists(id: String) -> bool:
-	if game.supply.knows(id) or ":vent" in id: return true
+	if game.supply.knows(id) or game.green.knows(id) or ":vent" in id: return true
 	if ":" in id: return not game.gear.port(id).is_empty()
 	return game.device(id) or game.cable(id) or game.rack(id) or game.room.cooler(id)
 

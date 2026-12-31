@@ -70,7 +70,7 @@ func bring(id: String) -> bool:
 	redraw()
 	return true
 func pick(p: Vector2, reach: float) -> String:
-	for f: String in feeds(): if lever(f).grow(reach).has_point(p): return f
+	for f: String in feeds(): if lever(f).grow(minf(reach, 40)).has_point(p): return f
 	for id: String in feeds() + engines() + [place_id]: if box_of(id).grow(minf(reach, 40)).has_point(p): return id
 	return place_id if METER.has_point(p) else ""
 
@@ -106,10 +106,11 @@ func _lever(f: String) -> Spring:
 	return _levers[f]
 
 func tools() -> Array:
+	var out := [{ id = "out", label = "Outside", icon = "sun", run = func() -> void: App.go("outside", { room = place_id }) }]
 	var all: Array = game.room.rooms()
-	if all.size() < 2: return []
+	if all.size() < 2: return out
 	var next: Dictionary = all[(all.find(place()) + 1) % all.size()]
-	return [{ id = "place", label = next.name, icon = "next", run = func() -> void: App.select(""); App.go("power", { room = next.id }); App.stage.fit() }]
+	return out + [{ id = "place", label = next.name, icon = "next", run = func() -> void: App.select(""); App.go("power", { room = next.id }); App.stage.fit() }]
 
 func _process(dt: float) -> void:
 	if not place(): return

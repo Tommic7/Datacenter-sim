@@ -90,6 +90,7 @@ func cloud(h := -1.0) -> float: return _drift(game.state.hours if h < 0.0 else h
 ## Wind, 0 to 1.
 func wind(h := -1.0) -> float: return lerpf(0.72, 0.15 + 0.85 * _drift(game.state.hours if h < 0.0 else h, 7.0, 8.7), game.rules.clouds)
 
+func rules_kw(sort: String) -> float: return float(game.rules.green_kw[sort])
 ## Kilowatts one sort makes now.
 func makes(t: String) -> float:
 	var n := count(t)

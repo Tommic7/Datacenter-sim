@@ -106,7 +106,7 @@ func _strips() -> Array:
 	var loads := game.power.loads()
 	for id: String in loads:
 		var share: float = loads[id] / maxf(1.0, game.power.limit(game.device(id)))
-		if share > 0.9 and share <= 1.0: out.append({ sort = "breaker_hot", id = id, level = (share - 0.9) * 10.0 })
+		if share > 0.9: out.append({ sort = "breaker_hot", id = id, level = clampf((share - 0.9) * 10.0, 0.0, 1.0) })
 	return out
 
 func _rooms() -> Array:
