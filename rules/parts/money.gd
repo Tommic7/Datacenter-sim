@@ -35,11 +35,12 @@ func earn(amount: float) -> void:
 	data.cash += amount
 	data.earned += amount
 
-func energy_a_month() -> float: return game.power.total() / 1000.0 * MONTH * game.rules.energy_price
+## What electricity costs a month at the load of now, with what the sun, wind and water make taken off.
+func energy_a_month() -> float: return game.green.cost_now() * MONTH
 
 func tick(hours: float, _s: float) -> void:
+	var cost := game.green.settle(hours)
 	if not game.rules.money: return
-	var cost := energy_a_month() * hours / MONTH
 	data.cash -= cost
 	data.energy += cost
 

@@ -126,7 +126,9 @@ func feed_on(f: String) -> bool:
 	var p := f.get_slice(":", 0)
 	return (bus(p) and short(p) <= 0.0) or (feed(f).kw > 0.0 and feed(f).batt > 0.0)
 ## Kilowatts this place asks for: everything that is switched on, and the cooling that goes with it.
-func ask(p: String) -> float: return game.power.wanted(p) / 1000.0 * (1.0 + game.rules.cooling_power) + 0.2
+func ask(p: String) -> float: return game.power.wanted(p) / 1000.0 * (1.0 + cooling(p)) + 0.2
+## What cooling adds here for every watt of the machines. Without an air handler that is switched on it is nothing.
+func cooling(p: String) -> float: return game.rules.cooling_power if game.room.get_room(p).coolers.keys().any(func(c: String) -> bool: return not game.air.cooler(c).off) else 0.0
 
 ## Seconds these batteries last with the load of now. INF without a load on them.
 func seconds_left(f: String) -> float:
