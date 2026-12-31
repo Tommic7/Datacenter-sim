@@ -79,6 +79,9 @@ func find_button(text: String) -> Button:
 	return null
 func press(text: String) -> void:
 	await wait(0.05) # let a card that just changed be filled
+	if text == "settings" and not find_button(text): text = "Dock Settings"
+	if text.begins_with("Dock ") and not find_button(text) and find_button("Dock More"): # a phone's dock holds five buttons
+		await press("Dock More")
 	var b := find_button(text)
 	ok(b, "there is a button '%s'" % text)
 	if b == null: return

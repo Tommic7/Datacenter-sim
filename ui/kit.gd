@@ -46,6 +46,7 @@ static func theme() -> Theme:
 	t.set_stylebox("focus", "LineEdit", ring)
 	t.set_color("font_color", "LineEdit", c.ink)
 	t.set_color("caret_color", "LineEdit", c.accent)
+	t.set_color("font_placeholder_color", "LineEdit", c.soft)
 	t.set_color("selection_color", "LineEdit", Color(c.accent, 0.3))
 	for part: String in ["scroll", "scroll_focus"]: t.set_stylebox(part, "VScrollBar", StyleBoxEmpty.new())
 	for part: String in ["grabber", "grabber_highlight", "grabber_pressed"]: t.set_stylebox(part, "VScrollBar", box(c.line, 3, Vector2(3, 3)))

@@ -1,0 +1,127 @@
+extends Play
+## The workbench, paint, cables, a rack template, the company, own rules and an own chip.
+
+func type(field: String, text: String) -> void:
+	for e: LineEdit in tree.root.find_children("*", "LineEdit", true, false):
+		if e.placeholder_text == field and not e.is_queued_for_deletion():
+			e.grab_focus()
+			e.text = text
+			e.text_changed.emit(text)
+			return
+	ok(false, "there is a field '%s'" % field)
+
+func run() -> void:
+	var g := App.game
+	var rack: String = g.racks()[0].id
+	g.set_rule("start_seconds", 0.0)
+	var ids := {}
+	for d: Dictionary in g.gear.loose():
+		ids[d.kind] = d.id
+		g.gear.mount(d.id, rack)
+		g.gear.cable_up(d.id)
+		g.power.switch_on(d.id, true)
+	var pc: String = ids.compute
+	App.show_thing(pc)
+	await wait(0.6)
+	await press("Open on the workbench")
+	await wait(0.8)
+	await shot("c1-bench")
+	await tap(on_screen("place/cpu2"))
+	await press("Fit 8 cores")
+	ok(not g.device(pc).parts.has("cpu2"), "not while it runs")
+	g.power.switch_on(pc, false)
+	await wait(0.2)
+	await press("Fit 8 cores")
+	ok(g.device(pc).parts.has("cpu2"), "a second processor")
+	await shot("c2-place")
+	await pull(on_screen("place/disk8"), on_screen("place/disk8") + Vector2(0, 90))
+	ok(g.bench.data.shelf.size() == 1, "a disk dragged off lands on the shelf")
+	if g.bench.data.shelf:
+		var part: String = g.bench.data.shelf.keys()[0]
+		await pull(on_screen("shelf/" + part), on_screen("place/disk8"), true)
+		await shot("c3-drag")
+		await let_go(on_screen("place/disk8"))
+		ok(g.device(pc).parts.has("disk8"), "and goes back in")
+	# a design of our own
+	App.stage.go("bench", { plan = g.catalog.kind("storage").build, fit = true })
+	await wait(0.6)
+	await tap(on_screen("place/bay2"))
+	await press("Fit 4 fast copper ports")
+	await shot("c4-design")
+	await press("Whole machine")
+	await type("Name of your design", "Big box")
+	g.money.data.cash = 200000.0
+	await press("Save and order one")
+	await wait(0.8)
+	ok(g.gear.loose().size() == 1 and g.gear.loose()[0].name == "Big box 1", "ordered")
+	await shot("c5-ordered")
+	# paint
+	App.show_thing(pc)
+	await wait(0.6)
+	await press("Colour")
+	await press("Plum")
+	ok(g.device(pc).paint == Look.PAINTS.Plum, "painted")
+	await press("Any colour")
+	await shot("c6-paint")
+	var cable: String = g.gear.cables_of(pc)[0].id
+	App.select(cable)
+	await wait(0.5)
+	if not find_button("Second colour"): await press("Colour")
+	await press("Second colour")
+	await press("White")
+	ok(g.cable(cable).spec.get("stripe") == Look.PAINTS.White, "a stripe")
+	await press("Choose another cable")
+	await shot("c7-cable")
+	App.select("")
+	App.stage.fit(false)
+	await wait(0.4)
+	await shot("c8-rack")
+	App.open_sheet("brush")
+	App.stage.look_at_box(App.stage.now.place_of(ids["switch"]).merge(App.stage.now.place_of(pc)).grow(60), false)
+	await wait(0.3)
+	await press("Mint")
+	await pull(App.stage.to_screen(App.stage.now.place_of(ids["switch"]).position + Vector2(68, 10)), App.stage.to_screen(App.stage.now.place_of(pc).position + Vector2(280, 40)))
+	ok(g.device(ids["switch"]).paint == Look.PAINTS.Mint, "one stroke paints the switch")
+	await shot("c8b-brush")
+	App.close_sheet()
+	ok(not App.stage.brush.is_valid(), "closing puts the brush away")
+	App.go("room")
+	App.select(rack)
+	await wait(0.4)
+	await type("Name for a copy in the shop", "Web rack")
+	await press("Keep")
+	ok(g.part("templates").data.list.size() == 1, "kept as a template")
+	App.open_sheet("shop")
+	await wait(0.3)
+	await press("Buy Web rack")
+	await wait(0.6)
+	ok(g.racks().size() == 2, "a copy stands in the room")
+	App.open_sheet("company")
+	await wait(0.3)
+	var field: Control = tree.root.find_children("Logo", "LogoField", true, false)[0]
+	var box := field.get_global_rect()
+	await pull(box.position + box.size * 0.2, box.position + box.size * 0.8)
+	await wait(0.2)
+	field = tree.root.find_children("Logo*", "LogoField", true, false)[-1]
+	box = field.get_global_rect()
+	await pull(box.position + box.size * Vector2(0.8, 0.2), box.position + box.size * Vector2(0.2, 0.8))
+	ok(g.looks.data.logo.count("3") > 12, "a logo")
+	await shot("c9-company")
+	App.open_sheet("own_rules")
+	await wait(0.3)
+	await shot("ca-rules")
+	App.close_sheet()
+	App.go("chip", { fit = true })
+	await wait(0.6)
+	await press("Fast core")
+	await pull(on_screen("0"), on_screen("4"))
+	ok(App.stage.views.chip.cells.begins_with("FFFFF"), "a row of fast cores")
+	await shot("cb-chip")
+	await type("Name of your chip", "Falcon")
+	await press("Make it for €40,000")
+	ok(g.part("chips").data.made.size() == 1, "made")
+	await wait(0.5)
+	App.show_thing(rack)
+	App.go("rack", { rack = rack, fit = true })
+	await wait(0.6)
+	await shot("cc-end")

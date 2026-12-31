@@ -259,17 +259,18 @@ func _place() -> void:
 			free.position.x = _tools.position.x + _tools.size.x + 8
 			free.end.x = s.end.x
 			_bar.position.x = s.position.x + (_dock.size.x + 8 if _dock.position.y < _bar.size.y + 16 else 0.0)
+	var beside: bool = App.sheet != "" and sheets.has(App.sheet) and sheets[App.sheet].beside()
 	if _panel:
 		var w := 372.0 if shape == "wide" else minf(s.size.x, 340) if shape == "low" else s.size.x
 		_panel.size.x = w
 		_panel.custom_minimum_size.x = w
 		var body: Control = _panel.find_children("*", "ScrollContainer", true, false)[0]
-		var most := free.size.y if shape != "tall" else free.size.y * (0.75 if App.sheet else 0.45)
+		var most := free.size.y if shape != "tall" else free.size.y * (0.75 if App.sheet and not beside else 0.45)
 		var need: float = body.get_child(0).get_combined_minimum_size().y + 100
 		_panel.size = Vector2(w, minf(need, most))
 		_panel.position = Vector2(s.end.x - w, _dock.position.y - 10 - _panel.size.y) if shape == "tall" else Vector2(s.end.x - w, top)
 		if shape == "tall": _clock.position.y = _panel.position.y - 10 - _clock.size.y
-		if shape == "tall": free.end.y = _panel.position.y - 10 if App.selected else free.end.y
+		if shape == "tall": free.end.y = _panel.position.y - 10 if beside or (App.selected and not App.sheet) else free.end.y
 		else: free.end.x = _panel.position.x - 10
 	_tools.visible = not (shape == "tall" and _panel)
 	if _note: _note.size = _note.get_combined_minimum_size(); _note.position = Vector2(clampf((s if shape != "low" else free).get_center().x - _note.size.x / 2, s.position.x, maxf(s.position.x, s.end.x - _note.size.x)), s.position.y if shape == "wide" and size.x > 1100 else top)
