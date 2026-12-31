@@ -4,6 +4,7 @@ extends MachineArt
 func front(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	plate(p, k.u * U, face_of(d, Look.c.dark_face))
 	p.vents(Rect2(118, 12, 330, k.u * U - 24), 8)
+	button(p, Vector2(W - 8, k.u * U / 2), face_of(d, Look.c.dark_face))
 
 func rear(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	plate(p, k.u * U, face_of(d, Look.c.dark_face))

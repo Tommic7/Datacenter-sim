@@ -2,8 +2,11 @@ extends MachineArt
 ## Any server: drives in front, supplies, cards and ports behind.
 
 ## Low machines carry their drives upright in one row, taller ones lie them down in rows.
+## Every bay the case has, also the empty ones.
+static func bays(k: Dictionary) -> int: return BenchPart.CASES[k.build.case].places.disk if k.get("build") else k.drives
+static func filled(d: Dictionary, i: int) -> bool: return not d.has("parts") or d.parts.has("disk%d" % (i + 1))
 static func bay(k: Dictionary, i: int) -> Rect2:
-	var n := maxi(1, k.drives)
+	var n := maxi(1, bays(k))
 	if k.u == 1:
 		var w1 := minf(44, (344 - 2.4 * (n - 1)) / n)
 		return Rect2(94 + i * (w1 + 2.4), 5.5, w1, 33.5)
@@ -17,20 +20,26 @@ func front(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	plate(p, h, face_of(d))
 	if k.u == 1:
 		p.vents(Rect2(24, 22, 62, 14))
-		var last := bay(k, maxi(0, k.drives - 1)).end.x if k.drives else 90.0
+		var last := bay(k, maxi(0, bays(k) - 1)).end.x if bays(k) else 90.0
 		if last < 420: p.vents(Rect2(last + 8, 9, 452 - last, h - 18))
 	else: p.vents(Rect2(400, 10, 60, h - 32))
 	var latch: Color = Look.c.get("latch_" + k.latch, Look.c.latch_compute)
-	for i: int in k.drives:
+	for i: int in bays(k):
 		var b := bay(k, i)
-		p.rect(&"plastic", b, Look.c.bay, 2.2, 0.7)
-		if b.size.y > b.size.x:
-			p.rect(&"plastic", Rect2(b.position.x + 3, b.position.y + 3, b.size.x - 6, 4), latch, 2)
-			p.vents(Rect2(b.position.x + 4, b.position.y + 11, b.size.x - 8, b.size.y - 19), 6)
-		else:
-			p.rect(&"plastic", Rect2(b.position.x + 3.2, b.position.y + 4, 4, b.size.y - 8), latch, 2)
-			if b.size.y > b.size.x * 0.6: p.vents(Rect2(b.position.x + 11, b.position.y + 7, b.size.x - 16, b.size.y - 17), 6)
-			else: p.vents(Rect2(b.position.x + 13, b.position.y + 6, b.size.x - 27, b.size.y - 12))
+		if filled(d, i): disk(p, b, latch)
+		else: p.rect(&"hole", b, Look.c.deep, 2.2, -1)
+	button(p, Vector2(W - 8, h / 2), face_of(d))
+
+## One disk in its carrier.
+static func disk(p: Pen, b: Rect2, latch: Color) -> void:
+	p.rect(&"plastic", b, Look.c.bay, 2.2, 0.7)
+	if b.size.y > b.size.x:
+		p.rect(&"plastic", Rect2(b.position.x + 3, b.position.y + 3, b.size.x - 6, 4), latch, 2)
+		p.vents(Rect2(b.position.x + 4, b.position.y + 11, b.size.x - 8, b.size.y - 19), 6)
+	else:
+		p.rect(&"plastic", Rect2(b.position.x + 3.2, b.position.y + 4, 4, b.size.y - 8), latch, 2)
+		if b.size.y > b.size.x * 0.6: p.vents(Rect2(b.position.x + 11, b.position.y + 7, b.size.x - 16, b.size.y - 17), 6)
+		else: p.vents(Rect2(b.position.x + 13, b.position.y + 6, b.size.x - 27, b.size.y - 12))
 
 func rear(p: Pen, _g: Game, d: Dictionary, k: Dictionary) -> void:
 	var h: float = k.u * U
@@ -58,7 +67,8 @@ func lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, face: String, t: floa
 		var main: Color = green if on else Look.c.warn if state in ["dark", "broken"] else Look.c.off
 		if state == "starting": p.lamp(Vector2(W - 8, h / 2), 2.1, green, 0.5 + 0.5 * sin(t * 6))
 		else: p.lamp(Vector2(W - 8, h / 2), 2.1, main)
-		for i: int in k.drives:
+		for i: int in bays(k):
+			if not filled(d, i): continue
 			var b := bay(k, i)
 			p.lamp(b.end - Vector2(5, 4.6), 1.25, green if on else Look.c.off, beat(i + d.slot * 3, t, g.power.busy(d)) if on else 1.0)
 		tape(p, d, Rect2(24, 8, 62, 9) if k.u == 1 else Rect2(399, h - 16, 62, 9))

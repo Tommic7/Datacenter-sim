@@ -31,6 +31,10 @@ static func plate(p: Pen, h: float, colour: Color) -> void:
 static func screw(p: Pen, at: Vector2, on: Color) -> void:
 	p.circle(at, 2.5, Look.shade(on, -0.22 if Look.bright(on) else 0.3))
 	p.circle(at, 1.1, Look.shade(on, -0.62))
+## The power button. Its lamp is drawn on top by lights().
+static func button(p: Pen, at: Vector2, on: Color) -> void:
+	p.circle(at, 5.6, Look.shade(on, -0.3 if Look.bright(on) else 0.22))
+	p.circle(at, 4.7, Look.shade(on, 0.04))
 static func inset(p: Pen, r: Rect2, colour: Color) -> void: p.rect(&"plastic", r, colour, 2.4, 0.7)
 
 ## The player's name for it, on a strip of label tape.
