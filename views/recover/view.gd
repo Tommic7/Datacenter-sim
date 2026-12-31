@@ -183,6 +183,7 @@ func _process(dt: float) -> void:
 # ---------- drawing ----------
 
 func _draw_bench(p: Pen) -> void:
+	p.rect(&"wall", Rect2(-9000, -9000, 18000, 18000), Look.c.wall)
 	var stand := Rect2(spot(0) - Vector2(12, 12), spot(3) + DiskArt.SIZE - spot(0) + Vector2(24, 40))
 	p.rect(&"plastic", stand, Look.c.frame, 12, 1.5, 14)
 	for i in 4:
@@ -190,7 +191,7 @@ func _draw_bench(p: Pen) -> void:
 		p.text(str(i + 1), spot(i) + Vector2(DiskArt.SIZE.x / 2, DiskArt.SIZE.y + 14), 15, Look.ink_on(Look.c.frame), 0, 650)
 	if part().job(job).has("boards"):
 		var tray := board_box(0).merge(board_box(2)).grow(8)
-		p.rect(&"plastic", tray, Look.c.floor, 10, -1)
+		p.rect(&"hole", tray, Look.c.floor, 10, -1)
 		p.outline(tray, Look.c.line, 1.2, 10)
 	# the screen: a thin frame on a foot
 	var foot := Rect2(SCREEN.x / 2 - 60, SCREEN.y + 12, 120, 22)

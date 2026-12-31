@@ -80,3 +80,7 @@ func run() -> void:
 	await wait(1.0)
 	ok(r.file("comet").whole, "the comet is whole")
 	await shot("lost-e-comet")
+	for look: String in ["blueprint", "cosy"]:
+		Player.change("look", look)
+		await wait(0.2)
+		await shot("lost-f-" + look)
