@@ -279,7 +279,7 @@ func drag(p: Vector2) -> void:
 	elif _held.has("cable"):
 		_held.rope.grab(_held.i, p)
 		var pull: Dictionary = _held.rope.stretch()
-		if pull.by > 60 and game.rules.tug_out: # it gives, and that end comes out
+		if pull.by > 60 * _grip(_held.cable, pull.first) and game.rules.tug_out: # it gives, and that end comes out
 			var id: String = _held.cable
 			_held.rope.let_go()
 			_held = {}
@@ -297,6 +297,11 @@ func drag(p: Vector2) -> void:
 		_held.goal = p - _held.offset
 		if Player.get_set("calm"): b.box.position = _held.goal
 	_loose.queue_redraw()
+
+## How firmly the plug at one end sits, next to an ordinary one.
+func _grip(id: String, first: bool) -> float:
+	var c := game.cable(id)
+	return PlugsPart.hold_of(game.gear.port(c.a if first else c.b).type)
 
 func drop(p: Vector2) -> void:
 	var h := _held
@@ -596,7 +601,7 @@ func _draw_wires(p: Pen) -> void:
 	for f: Dictionary in _falling: p.cable(f.rope.curve(), f.d, Color(f.colour, minf(1, f.life * 2)))
 	if _held.has("port"):
 		var type := Catalog.cable_for(game.gear.port(_held.port).type, game.gear.port(_held.to).type) if _held.to else ""
-		var d: float = Catalog.CABLE[type].d if type else { c14 = 8.0, c13 = 8.0, rj45 = 5.6 }.get(game.gear.port(_held.port).type, 3.2)
+		var d: float = Catalog.CABLE[type].d if type else (8.0 if Catalog.is_power(game.gear.port(_held.port).type) else 5.6 if Catalog.is_copper(game.gear.port(_held.port).type) else 3.2)
 		p.cable(_held.rope.curve(), d, Look.cable(game, { type = type, a = _held.port, b = _held.to }) if type else Look.c.accent)
 
 ## Rings of a second colour, all along the cable.

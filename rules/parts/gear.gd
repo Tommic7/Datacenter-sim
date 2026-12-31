@@ -225,6 +225,15 @@ func unplug(id: String) -> Dictionary:
 	game.happened.emit("unplugged", { cable = id, a = c.a, b = c.b, type = c.type })
 	return Game.yes()
 
+## Put a cable that was just pulled out back in, as it was.
+func replug(c: Dictionary) -> Dictionary:
+	if game.cable(c.id) or not port(c.a) or not port(c.b) or cable_at(c.a) or cable_at(c.b): return Game.no("That port is already in use.")
+	game.mark()
+	game.state.cables[c.id] = c
+	game.touch("cable")
+	game.happened.emit("connected", { cable = c.id })
+	return Game.yes()
+
 func unplug_all(id: String) -> Dictionary:
 	game.mark("unplug all")
 	for c: Dictionary in cables_of(id).duplicate():
@@ -260,7 +269,7 @@ func best_port(ref: String) -> String:
 	here.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return far.call(a) < far.call(b))
 	var open := func(x: Dictionary) -> Array:
 		return game.kind(x).ports.filter(func(q: Dictionary) -> bool: return Catalog.cable_for(p.type, q.type) != "" and not cable_at(ref_of(x, q)))
-	if p.type == "c14": # the other supply goes on the other feed, in the outlet nearest its height
+	if Catalog.is_inlet(p.type): # the other supply goes on the other feed, in the outlet nearest its height
 		var used := game.power.inlets(d).filter(func(i: Dictionary) -> bool: return i.from != "").map(func(i: Dictionary) -> String: return owner(i.from).get("side", ""))
 		var want := "B" if "A" in used else "A" if "B" in used else "B" if p.id == "psu2" else "A"
 		for side in [want, "A", "B"]:
@@ -292,7 +301,7 @@ func cable_up(id: String) -> Dictionary:
 		var to := best_port(ref)
 		if not to:
 			var type: String = port(ref).type
-			why = "No power outlet is free in this rack." if type == "c14" else "No carrier line is free." if type == "sfp" else "Add a switch first, there is no free network port."
+			why = "No power outlet is free in this rack." if Catalog.is_inlet(type) else "No carrier line is free." if Catalog.is_glass(type) else "Add a switch first, there is no free network port."
 			continue
 		var made := game.wiring.plan(ref, to)
 		if not made.ok: why = made.why; continue

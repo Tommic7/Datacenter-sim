@@ -107,14 +107,29 @@ func _box(r: Rect2, colour: Color, radius: float, shadow := 0.0, offset := Vecto
 func outline(r: Rect2, colour: Color, width: float, radius := 0.0) -> void:
 	var pts := _ring(r, radius)
 	pts.append(pts[0])
-	to.draw_polyline(pts, colour, width, true)
+	stroke(pts, colour, width)
 
-func circle(at: Vector2, r: float, colour: Color) -> void: to.draw_circle(at, r, colour, true, -1.0, true)
+## Godot softens an edge over one unit, whatever the zoom. Close by that is many pixels, so everything thin is drawn in
+## pixels there: the edge stays one pixel wide.
+func _close(on: bool) -> void: to.draw_set_transform_matrix(_at.scaled_local(Vector2.ONE * px) if on else _at)
+func circle(at: Vector2, r: float, colour: Color) -> void:
+	if px > 0.8: to.draw_circle(at, r, colour, true, -1.0, true); return
+	_close(true)
+	to.draw_circle(at / px, r / px, colour, true, -1.0, true)
+	_close(false)
+## A line through all these points, as thick as it is, with a clean edge at any zoom.
+func stroke(pts: PackedVector2Array, colour: Color, width: float) -> void:
+	if px > 0.8: to.draw_polyline(pts, colour, width, true); return
+	var near := PackedVector2Array()
+	for q in pts: near.append(q / px)
+	_close(true)
+	to.draw_polyline(near, colour, width / px, true)
+	_close(false)
 ## Never thinner than a pixel: a finer line gets paler instead, so grids do not break up when small.
-func line(a: Vector2, b: Vector2, colour: Color, width: float) -> void: to.draw_line(a, b, Color(colour, colour.a * minf(1, width / px)), maxf(width, px), true)
+func line(a: Vector2, b: Vector2, colour: Color, width: float) -> void: stroke(PackedVector2Array([a, b]), Color(colour, colour.a * minf(1, width / px)), maxf(width, px))
 func path(pts: PackedVector2Array, colour: Color, width: float) -> void:
 	if pts.size() > 1:
-		to.draw_polyline(pts, colour, width, true)
+		stroke(pts, colour, width)
 		circle(pts[0], width / 2, colour)
 		circle(pts[-1], width / 2, colour)
 func shape(pts: PackedVector2Array, colour: Color) -> void: to.draw_colored_polygon(pts, colour)
@@ -158,12 +173,12 @@ func light(at: Vector2, r: float, colour: Color) -> void:
 func cable(pts: PackedVector2Array, d: float, colour: Color) -> void:
 	d *= Look.k.cable
 	if Look.k.outline > 0: path(pts, colour, maxf(d, px)); return # a drawing shows a cable as one line
-	path(pts, Color(Look.shade(colour, -0.45), colour.a), d + 1.6)
+	path(pts, Color(Look.shade(colour, -0.45), colour.a), d + minf(1.6, maxf(d * 0.12, 3 * px)))
 	path(pts, colour, d)
 	if shading and px < 1.2 and Look.k.shade > 0:
 		var up := PackedVector2Array()
 		for q in pts: up.append(q - Vector2(d, d) * 0.16)
-		to.draw_polyline(up, Color(Look.shade(colour, 0.35), colour.a * (0.3 + 0.8 * Look.k.shade)), d * 0.28, true)
+		stroke(up, Color(Look.shade(colour, 0.35), colour.a * (0.3 + 0.8 * Look.k.shade)), d * 0.28)
 
 # ---------- text ----------
 

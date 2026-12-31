@@ -7,9 +7,9 @@ func _open(d: Dictionary, test: Callable) -> String: ## the first free network p
 		var ref := game.gear.ref_of(d, p)
 		if NetworkPart.carries(p) and not NetworkPart.manages(p) and not game.gear.cable_at(ref) and test.call(p, ref): return ref
 	return ""
-func _sfp(p: Dictionary, _ref: String) -> bool: return p.type == "sfp"
-func _inside(p: Dictionary, ref: String) -> bool: return p.type == "sfp" and not game.network.is_wan(ref)
-func _copper(p: Dictionary, _ref: String) -> bool: return p.type == "rj45"
+func _sfp(p: Dictionary, _ref: String) -> bool: return Catalog.is_glass(p.type)
+func _inside(p: Dictionary, ref: String) -> bool: return Catalog.is_glass(p.type) and not game.network.is_wan(ref)
+func _copper(p: Dictionary, _ref: String) -> bool: return Catalog.is_copper(p.type)
 func _lc(p: Dictionary, _ref: String) -> bool: return p.type == "lc"
 
 func _plain(d: Dictionary) -> bool: return game.kind(d).passes == "network" and not game.network.routes(d)
@@ -45,7 +45,7 @@ func best_port(ref: String) -> String:
 	if game.kind(d).get("by_cable", false):
 		for s: Dictionary in net.racked(_powers): if _open(s, _copper) and net.given(s) + game.kind(d).max <= game.kind(s).feeds: return _open(s, _copper)
 		return ""
-	if game.kind(d).passes and p.type == "sfp":
+	if game.kind(d).passes and Catalog.is_glass(p.type):
 		if net.is_wan(ref): return _line_for(d, _seconds() + _panels() if p.id == "wan2" else _panels() + _seconds())
 		if net.routes(d):
 			for s: Dictionary in _switches(d): if d not in net.linked(s) and _open(s, _sfp): return _open(s, _sfp)
@@ -83,7 +83,7 @@ func wants(d: Dictionary) -> Array:
 	var list := net.ports(d)
 	if game.kind(d).passes: # a switch wants a way out, whatever hangs on it
 		if net.linked(d).any(func(o: Dictionary) -> bool: return game.kind(o).passes != "" or net.is_line(o)) or _at_wall(d): return []
-		list = list.filter(func(r: String) -> bool: return game.gear.port(r).type == "sfp" and game.gear.far_end(r) == "")
+		list = list.filter(func(r: String) -> bool: return Catalog.is_glass(game.gear.port(r).type) and game.gear.far_end(r) == "")
 	elif list.any(func(r: String) -> bool: return game.gear.far_end(r) != ""): return []
 	return list.slice(0, 1)
 ## On a firewall whose other side is still empty. A cable past it would open a way in, so the firewall must be finished first.
@@ -138,7 +138,7 @@ func _splice(d: Dictionary) -> int:
 			var done := false
 			for r: String in net.ports(line):
 				var to := game.gear.far_end(r)
-				if not to or net.is_wall(game.gear.owner(to)) or not Catalog.cable_for("sfp", game.gear.port(to).type) or not _can_pay(2): continue
+				if not to or net.is_wall(game.gear.owner(to)) or not Catalog.cable_for(game.gear.port(p[1]).type, game.gear.port(to).type) or not _can_pay(2): continue
 				_pull(game.gear.cable_at(r))
 				if _run(r, p[0]): n += 1
 				if _run(p[1], to): n += 1

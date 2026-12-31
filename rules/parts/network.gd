@@ -115,7 +115,7 @@ func tick(hours: float, _seconds: float) -> void:
 
 # ---------- finding things ----------
 
-static func carries(p: Dictionary) -> bool: return p.type not in ["c13", "c14", "c19", "c20"] and p.get("role", "") != "power" ## a port for signals
+static func carries(p: Dictionary) -> bool: return not Catalog.is_power(p.type) and p.get("role", "") != "power" ## a port for signals
 static func manages(p: Dictionary) -> bool: return p.id == "mgmt" or p.get("role", "") == "manage"
 ## The network ports of a machine as refs, without its management port.
 func ports(d: Dictionary) -> Array: return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return carries(p) and not manages(p)).map(func(p: Dictionary) -> String: return game.gear.ref_of(d, p))

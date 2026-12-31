@@ -17,6 +17,8 @@ const SORTS := {
 	"multi" = { type = "fibre", name = "Fibre (multimode)", about = "100 Gb/s, up to 100 m.", start = 27.0, per_metre = 0.5, speed = 100.0, reach = 100.0 },
 	"single" = { type = "fibre", name = "Long-distance fibre (single-mode)", about = "100 Gb/s, up to 10 km. For links between buildings.", start = 58.0, per_metre = 0.3, speed = 100.0, reach = 10000.0 },
 	"dac" = { type = "fibre", name = "Short direct cable (DAC)", about = "100 Gb/s for little money, up to 3 m. Does not fit the carrier panel.", start = 12.0, per_metre = 3.0, speed = 100.0, reach = 3.0, only = "sfp" },
+	"made-cu" = { type = "copper", name = "Your own copper cable", about = "As many wires as its plugs have contacts.", start = 6.0, per_metre = 1.2, speed = 10.0, reach = 100.0, own = true }, # speed and reach follow from the plugs
+	"made-gl" = { type = "fibre", name = "Your own fibre", about = "As many fibres as its plugs have.", start = 20.0, per_metre = 0.8, speed = 100.0, reach = 100.0, own = true },
 }
 const LENGTHS := [0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0]
 const COLOURS := ["paint", "stripe", "plug_a", "plug_b"]
@@ -64,16 +66,34 @@ func too_short() -> Dictionary:
 static func usual(type: String) -> String:
 	for s: String in SORTS: if SORTS[s].type == type: return s
 	return ""
-func sort_of(c: Dictionary) -> String: return c.spec.get("sort", "") if SORTS.has(c.spec.get("sort", "")) else usual(c.type)
-func rating(c: Dictionary) -> Dictionary: return SORTS[sort_of(c)]
+func sort_of(c: Dictionary) -> String:
+	if c.type != "power" and _own_ends(c.a, c.b): return "made-cu" if c.type == "copper" else "made-gl"
+	return c.spec.get("sort", "") if SORTS.has(c.spec.get("sort", "")) and not SORTS[c.spec.sort].has("own") else usual(c.type)
+func rating(c: Dictionary) -> Dictionary: return _rated(sort_of(c), c.a, c.b)
+func _own_ends(a: String, b: String) -> bool: return PlugsPart.is_own(game.gear.port(a).get("type", "")) or PlugsPart.is_own(game.gear.port(b).get("type", ""))
+## A sort of cable between these two ports. With an own plug on it, the plugs decide how fast and how far.
+func _rated(sort: String, a: String, b: String) -> Dictionary:
+	if not _own_ends(a, b): return SORTS[sort]
+	var p: String = game.gear.port(a).type
+	var q: String = game.gear.port(b).type
+	var out: Dictionary = SORTS[sort].duplicate()
+	for t: String in [p, q]: if PlugsPart.is_own(t):
+		out.start += Catalog.PORT[t].report.plug_price
+		if out.type != "power": out.reach = minf(out.reach, Catalog.PORT[t].report.reach) if out.type == "copper" else out.reach * (3 if "boost" in Catalog.PORT[t].own.features else 1)
+		else: out.amps = minf(out.amps, Catalog.PORT[t].report.amps)
+	if out.type != "power": out.speed = PlugsPart.link_speed(p, q)
+	return out
 func sorts_for(a: String, b: String) -> Array: ## every sort that fits these two ports
 	var p := game.gear.port(a)
 	var q := game.gear.port(b)
 	if not p or not q: return []
 	var type := Catalog.cable_for(p.type, q.type)
-	return SORTS.keys().filter(func(s: String) -> bool: return SORTS[s].type == type and SORTS[s].get("only", p.type) == p.type and SORTS[s].get("only", q.type) == q.type)
+	if _own_ends(a, b): return [] if not type else ["cord"] if type == "power" else ["made-cu"] if type == "copper" else ["made-gl"]
+	return SORTS.keys().filter(func(s: String) -> bool: return SORTS[s].type == type and not SORTS[s].has("own") and SORTS[s].get("only", p.type) == p.type and SORTS[s].get("only", q.type) == q.type)
 func lengths(sort: String, metres := 0.0) -> Array: return LENGTHS.filter(func(l: float) -> bool: return l >= metres and l <= SORTS[sort].reach)
-func price(sort: String, length: float) -> int: return roundi(SORTS[sort].start + SORTS[sort].per_metre * length)
+func price(sort: String, length: float) -> int: return _cost(SORTS[sort], length)
+func price_of(c: Dictionary) -> int: return _cost(rating(c), length_of(c)) ## the same cable once more
+static func _cost(s: Dictionary, length: float) -> int: return roundi(s.start + s.per_metre * length)
 
 ## What a cable is for: "feed A", "network", "uplink" (fibre) or "manage".
 func use_of(a: String, b: String) -> String:
@@ -81,7 +101,7 @@ func use_of(a: String, b: String) -> String:
 		var d := game.gear.owner(ref)
 		if d and game.gear.is_strip(d): return "feed " + d.side
 	if game.gear.port(a).get("role") == "manage" or game.gear.port(b).get("role") == "manage": return "manage"
-	return "uplink" if game.gear.port(a).get("type") != "rj45" else "network"
+	return "uplink" if not Catalog.is_copper(game.gear.port(a).get("type", "")) else "network"
 
 ## Turn a choice into a cable for these two ports: { ok, why, price, name, more }. `more` goes to gear.join.
 ## Without a choice the preset for this use is followed, as far as it fits.
@@ -93,7 +113,7 @@ func plan(a: String, b: String, choice := {}) -> Dictionary:
 	if choice.is_empty():
 		mine = data.presets.get(data.uses.get(use_of(a, b), ""), {}).get("choice", {}).duplicate()
 		if mine.get("sort", "") not in fits or SORTS[mine.sort].reach < metres: mine.erase("sort")
-		if mine.get("length", 0.0) < metres or mine.length > SORTS[mine.get("sort", fits[0])].reach: mine.erase("length")
+		if mine.get("length", 0.0) < metres or mine.length > _rated(mine.get("sort", fits[0]), a, b).reach: mine.erase("length")
 	var why := wrong(mine)
 	if why: return Game.no(why)
 	var sort: String = mine.get("sort", "") if mine.get("sort", "") else fits[0]
@@ -101,10 +121,11 @@ func plan(a: String, b: String, choice := {}) -> Dictionary:
 	var length: float = mine.get("length", 0.0)
 	if length <= 0: length = _shortest(metres)
 	if length < metres: return Game.no("That cable is too short. It takes %.1f m." % metres)
-	if length > SORTS[sort].reach: return Game.no("%s goes no further than %d m." % [SORTS[sort].name, SORTS[sort].reach])
+	var made := _rated(sort, a, b)
+	if length > made.reach: return Game.no("%s goes no further than %d m." % [made.name, made.reach])
 	var spec := {}
 	for f: String in ["sort", "length", "stripe", "plug_a", "plug_b"]: if mine.get(f): spec[f] = mine[f]
-	return Game.yes({ price = price(sort, length), length = length, name = SORTS[sort].name, more = { spec = spec, paint = mine.get("paint", ""), label = clean_label(mine.get("label", "")) } })
+	return Game.yes({ price = _cost(made, length), length = length, name = SORTS[sort].name, more = { spec = spec, paint = mine.get("paint", ""), label = clean_label(mine.get("label", "")) } })
 
 ## Is this a choice that makes sense? "" or a sentence.
 func wrong(choice: Dictionary) -> String:
@@ -223,7 +244,7 @@ func loaded() -> void:
 	for c: Dictionary in game.cables():
 		var spec := {}
 		for f: String in ["sort", "length", "stripe", "plug_a", "plug_b"]: if c.spec.has(f) and wrong({ f: c.spec[f] }) == "": spec[f] = c.spec[f]
-		if spec.get("sort") and spec.sort not in sorts_for(c.a, c.b): spec.erase("sort")
+		if spec.get("sort") and (spec.sort not in sorts_for(c.a, c.b) or SORTS[spec.sort].has("own")): spec.erase("sort")
 		c.spec.merge(spec, true)
 		var w: Variant = c.spec.get("wires")
 		if w != null and not (w is Array and w.size() == 2 and w.all(good_order) and c.type == "copper"): c.spec.erase("wires")

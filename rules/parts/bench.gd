@@ -77,8 +77,7 @@ func begin() -> void:
 ## Know the player's own chips in this state. Called when one is made, and when a save is opened or undone.
 func learn(state: Dictionary) -> void:
 	sorts = _base.duplicate()
-	var chips := game.part("chips") as ChipsPart
-	if chips: sorts.merge(chips.sorts_in(state), true)
+	for p: Part in game.parts.values(): if p.has_method("sorts_in"): sorts.merge(p.call("sorts_in", state), true)
 	_built.clear()
 
 func sort(id: String) -> Dictionary: return sorts.get(id, {})
@@ -134,7 +133,7 @@ func sum(build: Dictionary, parts: Dictionary) -> Dictionary:
 		var i := 0
 		for q: Array in sorts[p.sort].ports:
 			i += 1
-			var port := { id = "bay%d.%d" % [n, i], ref = "%s:%d" % [p.id, i], type = q[0], x = at.x + q[1], y = at.y + q[2], label = q[3], speed = q[4], role = "power" if q[0] in ["c14", "c20"] else "net", block = p.id, broken = p.broken }
+			var port := { id = "bay%d.%d" % [n, i], ref = "%s:%d" % [p.id, i], type = q[0], x = at.x + q[1], y = at.y + q[2], label = q[3], speed = q[4], role = "power" if Catalog.is_power(q[0]) else "net", block = p.id, broken = p.broken }
 			if port.type == "rj45" and q[2] < 12: port.flip = true
 			port.merge(p.ports.get(str(i), {}), true)
 			out.ports.append(port)

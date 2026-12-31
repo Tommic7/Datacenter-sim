@@ -60,6 +60,7 @@ static func ports(p: Pen, k: Dictionary) -> void:
 ## An empty connector, top-left at `at`.
 static func socket(p: Pen, q: Dictionary, at: Vector2) -> void:
 	var s: Vector2 = Catalog.PORT[q.type].size
+	if PlugsPart.is_own(q.type): PlugArt.front(p, Catalog.PORT[q.type].own, at + s / 2); return
 	p.push(at)
 	match q.type:
 		"c14", "c13":
@@ -87,6 +88,7 @@ static func socket(p: Pen, q: Dictionary, at: Vector2) -> void:
 ## The connector body in an occupied port, top-left at `at`.
 static func plug(p: Pen, type: String, at: Vector2, colour: Color) -> void:
 	var s: Vector2 = Catalog.PORT[type].size
+	if PlugsPart.is_own(type): PlugArt.front(p, Catalog.PORT[type].own, at + s / 2, true, colour); return
 	p.push(at)
 	match type:
 		"c14", "c13":
@@ -121,7 +123,7 @@ static func link_lights(p: Pen, g: Game, d: Dictionary, k: Dictionary, t: float)
 	var i := 0
 	for q: Dictionary in k.ports:
 		i += 1
-		if q.type in ["c13", "c14"]: continue
+		if Catalog.is_power(q.type): continue
 		var state := link(g, d, k, q)
 		if not state: continue
 		var s: Vector2 = Catalog.PORT[q.type].size
@@ -136,7 +138,7 @@ static func bays(p: Pen, d: Dictionary, k: Dictionary) -> Array:
 	var case: String = k.build.get("case", "")
 	if not case: # no bays known: one plate around each group of ports
 		var all := Rect2()
-		for q: Dictionary in k.ports: if not q.type in ["c13", "c14"]:
+		for q: Dictionary in k.ports: if not Catalog.is_power(q.type):
 			var r := Rect2(Vector2(q.x, q.y), Catalog.PORT[q.type].size)
 			all = r if all.size == Vector2.ZERO else all.merge(r)
 		if all.size == Vector2.ZERO: return []
