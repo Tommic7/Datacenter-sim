@@ -98,6 +98,12 @@ func _zoom_at(screen: Vector2, by: float) -> void:
 	now.at = under - (screen - free.get_center()) / now.zoom
 	_moved_by_hand()
 
+func step_zoom(by: float) -> void: _zoom_at(free.get_center(), by)
+## A push with the arrow keys.
+func step(way: Vector2) -> void:
+	now.at += way * 60 / now.zoom
+	_moved_by_hand()
+
 func _moved_by_hand() -> void:
 	var b := now.bounds()
 	now.at = now.at.clamp(b.position, b.end)

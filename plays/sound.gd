@@ -65,6 +65,7 @@ func run() -> void:
 	App.go("rack")
 	g.device(pc).parts.fan1.wear = 0.0
 	g.faults.start("grid")
+	for f: String in g.power.feeds(): g.faults.start("feed", f) # and no batteries to go on with
 	await wait(3.0)
 	ok(heard("contactor"), "the power goes with a clunk")
 	var dark := await listen()

@@ -9,6 +9,8 @@ const DEFAULTS := {
 	look = "auto", ## a key of Look.LOOKS, or "auto": Daylight, and After hours when the device is dark
 	shading = true, textures = true, roughness = true,
 	calm = false, ## less movement, steady lights
+	wait = true, ## time stands still while another program is in front
+	buzz = true, ## a phone shakes a little when something clicks or lands
 	text = 1.0, ## size of the interface
 	sound = 0.7, ## 0 is silence, 0.7 as made, 1 louder
 	hear_machines = true, hear_rooms = true, hear_hands = true,

@@ -39,14 +39,16 @@ func test_fans_follow_the_work() -> void:
 	ok(loud.db > quiet.db + 5 and loud.cut > quiet.cut and loud.rate > quiet.rate, "louder, brighter and higher")
 	ok(loud.over_db - loud.db > quiet.over_db - quiet.db, "the hum comes forward under load")
 	g.room.get_room().target = 34.0
+	g.run_seconds(120) # a room takes its time to warm up
 	ok(noise.fans(d) > busy, "warm air makes it work harder still")
 
 func test_no_power_is_silence() -> void:
 	var g := working()
 	ok(voices(g).size() > 3, "a running room can be heard")
-	g.faults.start("grid")
+	for f: String in ["grid"] + g.power.feeds(): g.faults.start("grid" if f == "grid" else "feed", "" if f == "grid" else f) # the grid, and the batteries with it
 	same(voices(g).size(), 0, "voices without power")
 	g.faults.stop("grid")
+	for f: String in g.power.feeds(): g.faults.stop("feed", f)
 	ok(voices(g).size() > 3, "and it comes back")
 
 func test_off_is_quiet_and_starting_is_loud() -> void:

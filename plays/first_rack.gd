@@ -62,7 +62,7 @@ func run() -> void:
 	ok(g.racks()[0].x == 3.0, "a running rack stays where it is")
 	await tap(on_screen(rack))
 	await press("Open it")
-	await press("settings")
+	await press("Dock Settings" if find_button("Dock Settings") else "settings")
 	await press("After hours")
 	await shot("9-settings")
 	await press("Blueprint")

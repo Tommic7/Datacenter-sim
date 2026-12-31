@@ -7,9 +7,13 @@ func in_dock() -> bool: return false
 func fill(into: VBoxContainer) -> void:
 	_part(into, "Look", LookPicker.new())
 	_part(into, "Drawing", Kit.flow([Kit.toggle("Shading", Player.get_set("shading"), _to("shading")), Kit.toggle("Less movement", Player.get_set("calm"), _to("calm"))]))
-	_part(into, "Size of text and buttons", Kit.choice([[0.9, "Small"], [1.0, "Normal"], [1.15, "Large"], [1.3, "Larger"]], Player.get_set("text"), _to("text")))
+	_part(into, "Size of text and buttons", Kit.choice([[0.9, "Small"], [1.0, "Normal"], [1.15, "Large"], [1.3, "Larger"], [1.55, "Largest"]], Player.get_set("text"), _to("text")))
 	_part(into, "Sound", Kit.choice([[0.0, "Off"], [0.45, "Quiet"], [0.7, "Normal"], [1.0, "Loud"]], Player.get_set("sound"), _to("sound")))
 	if Player.get_set("sound"): into.add_child(Kit.flow([Kit.toggle("Machines", Player.get_set("hear_machines"), _to("hear_machines")), Kit.toggle("Cooling", Player.get_set("hear_rooms"), _to("hear_rooms")), Kit.toggle("Clicks and switches", Player.get_set("hear_hands"), _to("hear_hands"))]))
+	var comfort := [Kit.toggle("Wait while I do something else", Player.get_set("wait"), _to("wait"))]
+	if OS.has_feature("mobile"): comfort.append(Kit.toggle("Vibration", Player.get_set("buzz"), _to("buzz")))
+	else: comfort.append(Kit.button("Keyboard shortcuts", func() -> void: App.open_sheet("keys")))
+	_part(into, "Comfort", Kit.flow(comfort))
 	var modes := Modes.LIST.keys().map(func(m: String) -> Array: return [m, Modes.LIST[m].name])
 	_part(into, "How you play", Kit.choice(modes, game.state.mode, func(m: String) -> void: game.set_mode(m)))
 	into.add_child(Kit.words(Modes.LIST[game.state.mode].about))
