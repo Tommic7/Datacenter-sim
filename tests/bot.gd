@@ -127,7 +127,9 @@ func answer(why: String) -> String:
 	return ""
 
 func turn() -> void:
-	for s: String in g.power.data.tripped.keys(): g.power.reset(s)
+	for s: String in g.power.data.tripped.keys():
+		if g.power.data.surge.has(s): g.power.one_by_one(g.device(s).rack, true) # what the game tells you to do
+		g.power.reset(s)
 	for d: Dictionary in g.devices(): if not d.on and d.rack and not g.gear.is_strip(d) and g.power.powered(d): g.power.switch_on(d.id, true)
 	if record().running(): return
 	_sign()
@@ -209,6 +211,7 @@ func _prove() -> void:
 	for test: String in record().tests:
 		if record().passed(test) or record().cannot(test): continue
 		if way != "yes": # looks before it jumps
+			if test == "restart": for r: Dictionary in g.racks(): g.power.one_by_one(r.id, true)
 			if test == "guard" and not g.part("hackers").test().ok: continue
 			var hit: String = record().busiest("cores") if test == "server" else record().busiest("disks") if test == "files" else ""
 			if hit and people().lost_without(hit): continue
