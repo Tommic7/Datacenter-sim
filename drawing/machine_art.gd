@@ -24,7 +24,7 @@ static func light_of(d: Dictionary) -> Color: return Color.from_string(d.get("li
 
 ## The plate with its two mounting ears.
 static func plate(p: Pen, h: float, colour: Color) -> void:
-	p.rect(&"enamel", Rect2(0, 0.6, W, h - 1.2), colour, 2, 1)
+	p.rect(&"face", Rect2(0, 0.6, W, h - 1.2), colour, 2, 1)
 	var fold := Color(Look.shade(colour, -0.2), 0.7)
 	for x: float in [16.0, W - 16.8]: p.rect(&"enamel", Rect2(x, 2, 0.8, h - 4), fold)
 	for x: float in [8.0, W - 8]: for y: float in [8.0, h - 8]: screw(p, Vector2(x, y), colour)

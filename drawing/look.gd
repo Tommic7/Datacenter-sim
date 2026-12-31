@@ -26,6 +26,7 @@ const LOOKS := {
 			outline = 0.0, ## width of the line around solid parts, in mm
 			shade = 0.5, shadow = 0.26, grain = 0.25, sheen = 0.3, glow = 0.45, pool = 0.0, ## strengths, 0 to 1. pool: a lamp above the rack in a dark room
 			vent = "slot", ## slot, line or dot
+			made = {}, ## what is made of something else in this look, see stuff.gd
 			cable = 1.0, ## how thick
 			hz = 2.6, damp = 1.0, camera = 11.0, bounce = 0.08, ## movement: springs per second; damp 1 stops dead, less swings past
 		} },
@@ -49,7 +50,7 @@ const LOOKS := {
 			latch_compute = "#3a6fc4", latch_storage = "#c98f22", latch_gpu = "#3a9a6a", jack = "#c9ccd1", shadow = "#000000",
 			feed_a = "#15788f", feed_b = "#c25a0a", copper = "#3c69b5", fibre = "#962c70",
 		},
-		k = { shade = 0.85, shadow = 0.38, grain = 0.7, sheen = 0.8, glow = 0.55, hz = 2.3 } },
+		k = { shade = 0.85, shadow = 0.38, grain = 0.7, sheen = 0.8, made = { &"face": &"steel", &"floor": &"concrete" }, glow = 0.55, hz = 2.3 } },
 	cosy = { name = "Warm and cosy", about = "A lamp, green walls and a wooden floor.",
 		c = {
 			wall = "#40574c", floor = "#8a6544", line = "#74533a", skirting = "#e0d3bb", room_wall = "#6d8478", room_floor = "#a47c56",
@@ -59,7 +60,7 @@ const LOOKS := {
 			latch_compute = "#6f9fc0", latch_storage = "#e0a23f", latch_gpu = "#7bb285", hole = "#1c1411", socket = "#2f2621", outlet = "#8a7663", jack = "#d8cbb2", rubber = "#33291f",
 			feed_a = "#3a9aa8", feed_b = "#dd7a34", copper = "#6d93cf", carrier = "#ecb53a", fibre = "#c4619b", live = "#7fdc9a", off = "#75695d", shadow = "#1a100a", lamp = "#ffc071",
 		},
-		k = { corner = 1.3, shade = 0.45, shadow = 0.34, grain = 0.35, sheen = 0.25, glow = 0.7, pool = 0.9, hz = 2.1, camera = 9.5 } },
+		k = { corner = 1.3, shade = 0.45, shadow = 0.34, grain = 0.35, sheen = 0.25, made = { &"floor": &"wood" }, glow = 0.7, pool = 0.9, hz = 2.1, camera = 9.5 } },
 	blueprint = { name = "Blueprint", about = "A technical drawing you can build in.",
 		c = {
 			wall = "#1f4a86", floor = "#1b4279", line = "#3a67a6", skirting = "#1f4a86", room_wall = "#2b5ca6", room_floor = "#1b4279", grid = "#2b5794",

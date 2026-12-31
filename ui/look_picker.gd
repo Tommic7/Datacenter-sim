@@ -36,6 +36,7 @@ func _sheet(on: Control, gap: float, foot: float) -> Control:
 	c.offset_right = -gap
 	c.offset_bottom = foot
 	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.texture_repeat = TEXTURE_REPEAT_ENABLED # as in a Layer
 	on.add_child(c)
 	return c
 
