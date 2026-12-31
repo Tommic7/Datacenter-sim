@@ -8,5 +8,6 @@ func _ready() -> void:
 	add_child(top)
 	App.stage.go("rack")
 	top.add_child(Shell.new())
+	add_child(Ears.new())
 	if App.slot: App.open_slot(App.slot)
 	App.stage.fit(false)
