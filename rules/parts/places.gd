@@ -4,7 +4,7 @@ class_name PlacesPart extends Part
 ## sort -> { price, rent (a month), about }. The size of each place is in RoomPart.PLACES.
 const OFFER := {
 	closet = { price = 0, rent = 60, about = "One small rack, one power feed, and only the door for cooling." },
-	room = { price = 7000, rent = 600, about = "Space for rows of racks, two power feeds and an air handler." },
+	room = { price = 3500, rent = 600, about = "Space for rows of racks, two power feeds and an air handler." },
 }
 
 func order() -> int: return 4

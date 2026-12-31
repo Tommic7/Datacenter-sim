@@ -3,19 +3,12 @@ class_name ShopPart extends Part
 
 func kinds() -> Dictionary:
 	return {
-		small = {
-			name = "Small server", about = "Four cores for a small customer. One power cord.",
-			sort = "server", price = 1200, idle = 45.0, max = 130.0, kg = 9.0, gives = { compute = 4 }, drives = 2, ports = Catalog.server_ports(1, 1),
-		},
-		compute16 = {
-			name = "Dense server", about = "Sixteen cores in one unit. Uses twice the power of a compute server.",
-			sort = "server", price = 7400, idle = 180.0, max = 700.0, kg = 19.0, gives = { compute = 16 }, drives = 8, ports = Catalog.server_ports(1), lock = "part:cpu-16",
-		},
-		switch2 = {
-			name = "Switch with two cords", about = "Like the 24-port switch, but it survives losing one feed.",
-			sort = "network", price = 3100, idle = 60.0, max = 95.0, kg = 5.0, passes = "network", lock = "kind:switch-2",
-			ports = [{ id = "psu1", type = "c14", x = 34.0, y = 12.0, label = "power supply 1" }, { id = "psu2", type = "c14", x = 34.0, y = 34.0, label = "power supply 2" }] + Catalog.two_rows(24, "p", "rj45", 92, 16.4, "port") + Catalog.two_rows(4, "up", "sfp", 326, 18, "fibre port"),
-		},
+		small = { name = "Small server", about = "Four cores for a small customer. One power cord.", sort = "server",
+			build = BenchPart.recipe("1u", { cpu = "cpu-4", mem = ["mem-s", 1], disk = ["flash", 1], fan = ["fan", 3], psu = ["psu", 1], ctl = "ctl", bay = "cu-2" }) },
+		compute16 = { name = "Dense server", about = "Sixteen cores in one unit. It draws more than a compute server, but less than two.", sort = "server", lock = "part:cpu-16",
+			build = BenchPart.recipe("1u", { cpu = "cpu-16", mem = ["mem-s", 4], disk = ["flash", 4], fan = ["fan", 6], psu = ["psu", 2], ctl = "ctl", bay = "cu-2" }, 1) },
+		switch2 = { name = "Switch with two cords", about = "Like the 24-port switch, but it survives losing one feed.", sort = "network", lock = "kind:switch-2",
+			build = BenchPart.recipe("switch", { psu = ["psu", 2], bay = ["cu-4", 6, "sfp-2", 2] }) },
 	}
 
 func order() -> int: return 3

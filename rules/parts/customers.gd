@@ -228,9 +228,8 @@ func online_servers() -> Array:
 func ways(d: Dictionary) -> Array:
 	return game.remember("ways " + d.id, func() -> Array:
 		var out := []
-		for p: Dictionary in game.kind(d).ports:
-			if p.type == "c14" or p.id == "mgmt": continue
-			var far := game.gear.far_end("%s:%s" % [d.id, p.id])
+		for ref: String in game.gear.refs(d, "net"):
+			var far := game.gear.far_end(ref)
 			if not far: continue
 			var s := game.gear.owner(far)
 			if s.id not in out and game.network.online(s): out.append(s.id)
@@ -368,6 +367,7 @@ func _put_files(j: Dictionary, by: Dictionary, out: Dictionary, strict: bool) ->
 		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: # the tightest server that takes everything, otherwise the emptiest
 			var x: bool = a.disks >= j.disks
 			var y: bool = b.disks >= j.disks
+			if x and y and a.cores != b.cores: return a.cores < b.cores # files belong on storage servers, away from the work
 			return x if x != y else (a.disks < b.disks if x else a.disks > b.disks))
 		var left: int = j.disks
 		var here := []

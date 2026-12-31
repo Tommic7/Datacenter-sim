@@ -16,9 +16,10 @@ func up(g: Game, kind: String) -> String:
 	if g.kind(g.device(id)).gives: # a second network cable, to the second switch
 		var sw := g.devices().filter(func(d: Dictionary) -> bool: return d.kind == "switch")
 		if sw.size() > 1:
-			var used: String = g.gear.owner(g.gear.far_end(id + ":eth1")).id
+			var mine := g.gear.refs(g.device(id), "net")
+			var used: String = g.gear.owner(g.gear.far_end(mine[0])).id
 			var to: Dictionary = sw[0] if sw[1].id == used else sw[1]
-			for i in range(1, 25): if not g.gear.cable_at("%s:p%d" % [to.id, i]): g.gear.join(id + ":eth2", "%s:p%d" % [to.id, i]); break
+			for ref: String in g.gear.refs(to, "net"): if g.gear.port(ref).type == "rj45" and not g.gear.cable_at(ref): g.gear.join(mine[1], ref); break
 	g.power.switch_on(id, true)
 	return id
 
@@ -196,7 +197,7 @@ func test_undo_does_not_undo_a_signature() -> void:
 	var fee: float = people(g).deal(id).fee
 	g.undo()
 	ok(people(g).deal(id).live, "still a customer")
-	near(g.money.data.cash, cash + 1200 + fee, "the server's price is back, the fee stays", 2.0)
+	near(g.money.data.cash, cash + g.catalog.kind("small").price + fee, "the server's price is back, the fee stays", 2.0)
 
 func test_proof_of_a_dead_server() -> void:
 	var g := room_with(["compute", "compute", "compute"])
@@ -263,7 +264,7 @@ func test_research() -> void:
 	same(r.data.picks, 1, "once")
 	ok(r.learn("part:cpu-16").ok, "learned")
 	ok(g.gear.buy("compute16").ok, "for sale")
-	ok(r.shown("machines").all(func(i: Array) -> bool: return i[0] != "tool:chip"), "nothing that does not exist yet")
+	ok(r.shown("power").all(func(i: Array) -> bool: return i[0] != "kind:solar"), "nothing that does not exist yet")
 
 func test_a_second_place() -> void:
 	var g := Game.new().start("realistic", true, { place = "closet", start_cash = 50000.0, start_seconds = 0.0 })

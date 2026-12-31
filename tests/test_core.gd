@@ -8,7 +8,7 @@ func test_new_game_has_the_first_things() -> void:
 
 func test_modes_and_own_rules_stack() -> void:
 	var g := Game.new().start("easy", true, { energy_price = 1, nonsense = 5, locks = "yes" })
-	same(g.rules.start_cash, 60000.0, "the mode's number")
+	same(g.rules.start_cash, 12000.0, "the mode's number")
 	same(g.rules.energy_price, 1.0, "the player's number, made a fraction")
 	same(g.rules.locks, true, "a wrong sort of value is ignored")
 	ok(not g.rules.has("nonsense"), "unknown rules are ignored")
@@ -71,7 +71,7 @@ func test_odd_things_in_a_save_are_left_out() -> void:
 	same(h.cables().size(), g.cables().size(), "good cables stay")
 
 func test_undo_takes_back_the_action_but_not_time() -> void:
-	var g := working({ customers = false })
+	var g := working()
 	var cash: float = g.money.data.cash
 	g.gear.buy("compute")
 	g.run_hours(10)

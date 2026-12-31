@@ -12,7 +12,7 @@ func tick(_hours: float, _seconds: float) -> void:
 	if game.revision == _seen: return
 	_seen = game.revision
 	var now := {}
-	for d: Dictionary in game.devices(): if d.kind != "strip" and online(d): now[d.id] = true
+	for d: Dictionary in game.devices(): if not game.gear.is_strip(d) and online(d): now[d.id] = true
 	var was: Dictionary = data.online
 	data.online = now
 	for id: String in was: if not now.has(id): game.happened.emit("offline", { device = id })
@@ -30,7 +30,7 @@ func reach() -> Dictionary:
 		var todo: Array = [] # [port it leaves from]
 		for d: Dictionary in game.devices(): if game.kind(d).source == "network" and d.rack:
 			way[d.id] = []
-			for p: Dictionary in game.kind(d).ports: todo.append("%s:%s" % [d.id, p.id])
+			for p: Dictionary in game.kind(d).ports: todo.append(game.gear.ref_of(d, p))
 		while todo:
 			var out: String = todo.pop_front()
 			var c := game.gear.cable_at(out)
@@ -39,18 +39,19 @@ func reach() -> Dictionary:
 			if seen.has(into): continue
 			seen[into] = true
 			var d := game.gear.owner(into)
-			if not way.has(d.id): way[d.id] = way[out.get_slice(":", 0)] + [out.get_slice(":", 0)]
-			for next: String in exits(d, into.get_slice(":", 1)): todo.append("%s:%s" % [d.id, next])
+			var from: String = game.gear.owner(out).id
+			if not way.has(d.id): way[d.id] = way[from] + [from]
+			for next: String in exits(d, game.gear.port(into).id): todo.append(next)
 		return way)
 
-## The ports where traffic that comes in at `port` leaves again.
+## The ports, as refs, where traffic that comes in at `port` (the port's id) leaves again.
 func exits(d: Dictionary, port: String) -> Array:
 	var k := game.kind(d)
 	if not k.passes or not game.power.running(d): return []
 	if k.passes == "pairs":
-		for p: Array in k.pairs: if port in p: return [p[1] if p[0] == port else p[0]]
+		for p: Array in k.pairs: if port in p: return [game.gear.ref_of(d, game.gear.ports_of(d)[p[1] if p[0] == port else p[0]])]
 		return []
-	return k.ports.filter(func(p: Dictionary) -> bool: return p.type != "c14" and p.id != port and p.id != "mgmt").map(func(p: Dictionary) -> String: return p.id)
+	return k.ports.filter(func(p: Dictionary) -> bool: return p.type != "c14" and p.id != port and p.id != "mgmt").map(func(p: Dictionary) -> String: return game.gear.ref_of(d, p))
 
 ## Can customers use this machine now?
 func online(d: Dictionary) -> bool: return game.power.running(d) and reach().has(d.id)
@@ -59,7 +60,7 @@ func online(d: Dictionary) -> bool: return game.power.running(d) and reach().has
 func switches_of(d: Dictionary) -> Array: return reach().get(d.id, []).filter(func(id: String) -> bool: return game.kind(game.device(id)).passes != "")
 
 ## Why no signal gets through this cable, or "".
-func dark(_cable: Dictionary) -> String: return ""
+func dark(cable: Dictionary) -> String: return "Its wires are in the wrong order." if game.wiring.wire_speed(cable) == 0.0 else ""
 
 ## What this machine needs next, in one short sentence, or "".
 func needs(d: Dictionary) -> String:

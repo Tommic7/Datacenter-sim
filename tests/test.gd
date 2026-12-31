@@ -12,8 +12,9 @@ func same(got: Variant, wanted: Variant, what: String) -> void:
 func near(got: float, wanted: float, what: String, by := 0.01) -> void:
 	ok(absf(got - wanted) <= by, "%s: got %s, wanted %s" % [what, got, wanted])
 
-## A new game with one rack and the first machines, and free money.
-func new_game(own := {}) -> Game: return Game.new().start("realistic", true, own)
+## A new game in a server room with one rack and the first machines. Nothing is locked and nobody calls, unless `own` says so.
+const PLAIN := { place = "room", start_cash = 24000.0, locks = false, customers = false }
+func new_game(own := {}) -> Game: return Game.new().start("realistic", true, PLAIN.merged(own, true))
 ## The first machine of a kind.
 func first(g: Game, kind: String) -> Dictionary:
 	for d: Dictionary in g.devices(): if d.kind == kind: return d

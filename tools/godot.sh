@@ -5,4 +5,5 @@
 N=/nix/store/xhibhygx4d956x18gkdqx5aap0np3pdk-godot-4.8-stable
 G=${GODOT:-$(command -v godot || echo $N/bin/godot)}
 if [ ! -x "$G" ]; then PATH=$PATH:/nix/var/nix/profiles/default/bin nix-store --realise $N >&2 || exit 1; fi
+[ -n "$GODOT_GL" ] && export LD_LIBRARY_PATH="$GODOT_GL"
 exec "$G" "$@"

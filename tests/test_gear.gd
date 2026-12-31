@@ -29,7 +29,7 @@ func test_a_machine_needs_rack_power_and_network() -> void:
 func test_wrong_cables_are_refused() -> void:
 	var g := working()
 	var d := first(g, "compute")
-	ok(not g.gear.connect_ports("%s:mgmt" % d.id, "%s:eth2" % d.id).ok, "to itself")
+	ok(not g.gear.connect_ports("%s:mgmt" % d.id, g.gear.refs(d, "net")[1]).ok, "to itself")
 	ok(not g.gear.connect_ports("%s:mgmt" % d.id, "%s:o9" % g.gear.strip(d.rack, "A").id).ok, "copper in a socket")
 	ok(not g.gear.connect_ports("%s:psu1" % d.id, "%s:o9" % g.gear.strip(d.rack, "A").id).ok, "port in use")
 	ok(not g.gear.connect_ports("nothing", "d1:x").ok, "not a port")
@@ -72,7 +72,7 @@ func test_faults_have_names() -> void:
 	ok(g.network.online(d), "comes back by itself")
 
 func test_breaker_opens() -> void:
-	var g := working({ customers = false })
+	var g := working()
 	g.room.get_room().amps = 0.5
 	g.run_seconds(1)
 	ok(g.power.data.tripped.size() > 0, "tripped")
@@ -99,15 +99,16 @@ func test_traffic_through_pairs_of_ports() -> void: # a firewall: in at one port
 	ok(kind, "design accepted")
 	same(g.catalog.kind(kind).checks, 3, "extra fields stay")
 	var fw := g.gear.add(kind, { rack = sw.rack, slot = 10, on = true })
+	var uplink: String = g.gear.refs(sw, "net").filter(func(ref: String) -> bool: return g.gear.port(ref).type == "sfp")[0]
 	var line := ""
 	for c: Dictionary in g.cables(): if c.type == "fibre": line = c.id
 	g.gear.unplug(line)
 	ok(not g.network.online(d), "cut off")
 	ok(g.gear.connect_ports("%s:line1" % first(g, "carrier").id, "%s:in1" % fw.id).ok, "line in")
-	ok(g.gear.connect_ports("%s:out2" % fw.id, "%s:up1" % sw.id).ok, "wrong way out")
+	ok(g.gear.connect_ports("%s:out2" % fw.id, uplink).ok, "wrong way out")
 	ok(not g.network.online(d), "in 1 does not reach out 2")
 	g.gear.unplug(g.gear.cable_at("%s:out2" % fw.id).id)
-	g.gear.connect_ports("%s:out1" % fw.id, "%s:up1" % sw.id)
+	g.gear.connect_ports("%s:out1" % fw.id, uplink)
 	ok(g.network.online(d), "in 1 reaches out 1")
 
 func test_going_online_is_told_once() -> void:

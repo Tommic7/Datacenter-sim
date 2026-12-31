@@ -81,11 +81,12 @@ func _second_switch(id: String) -> void: # a second way out, and switches on bot
 				for i in range(1, 11): if g.gear.connect_ports(id + ":psu1", "%s:o%d" % [g.gear.strip(d.rack, side).id, i]).ok: break
 		for s: Dictionary in g.devices(): if g.kind(s).gives and s.rack and g.rack(s.rack).room == g.rack(d.rack).room: _second_switch(s.id)
 		return
-	if mine.size() < 2 or not g.gear.port(id + ":eth2") or g.gear.cable_at(id + ":eth2"): return
-	var first := g.gear.far_end(id + ":eth1")
+	var ports := g.gear.refs(d, "net")
+	if mine.size() < 2 or ports.size() < 2 or g.gear.cable_at(ports[1]): return
+	var first := g.gear.far_end(ports[0])
 	for s: Dictionary in mine:
 		if first and g.gear.owner(first).id == s.id: continue
-		for i in range(1, 25): if g.gear.connect_ports(id + ":eth2", "%s:p%d" % [s.id, i]).ok: return
+		for ref: String in g.gear.refs(s, "net"): if g.gear.connect_ports(ports[1], ref).ok: return
 
 ## Could this rack carry these watts more, with everything at full load on one strip? A careful builder keeps to that.
 func power_for(rack: String, more: float) -> bool:
@@ -109,7 +110,7 @@ func buy(kind: String) -> bool:
 	var got := g.gear.buy(kind)
 	return got.ok and _install(got.device)
 
-func cores_kind() -> String: return "compute16" if g.unlocked("part:cpu-16") and cash() > 9000 else "compute"
+func cores_kind() -> String: return "compute16" if g.unlocked("part:cpu-16") and cash() > 6000 else "compute"
 
 ## What it would take to make this fit, as a list of machines, or null when it cannot be done here.
 func answer(why: String) -> String:
@@ -120,7 +121,7 @@ func answer(why: String) -> String:
 
 func turn() -> void:
 	for s: String in g.power.data.tripped.keys(): g.power.reset(s)
-	for d: Dictionary in g.devices(): if not d.on and d.rack and d.kind != "strip" and g.power.powered(d): g.power.switch_on(d.id, true)
+	for d: Dictionary in g.devices(): if not d.on and d.rack and not g.gear.is_strip(d) and g.power.powered(d): g.power.switch_on(d.id, true)
 	if record().running(): return
 	_sign()
 	_build()
@@ -229,7 +230,7 @@ func _leave_closet() -> void:
 		return
 
 func _move() -> void:
-	if g.room.rooms().size() == 1 and g.room.rooms()[0].sort == "closet" and cash() > 7000 + 1450 + 3200 + 300 :
+	if g.room.rooms().size() == 1 and g.room.rooms()[0].sort == "closet" and cash() > 3500 + 1450 + 800 :
 		if g.part("places").open("room").ok: buy("switch")
 
 func play(minutes: float) -> void:

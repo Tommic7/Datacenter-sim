@@ -11,7 +11,7 @@ const TREE := {
 		["part:nvme", "Fast disks", "Smaller, but far quicker."],
 		["part:cpu-32", "Thirty-two cores", "The most cores one processor can have."],
 		["part:gpu", "Graphics cards", "For film, forecasts and learning machines."],
-		["part:security", "Security chip", "Encrypts disks without slowing them down."],
+		["part:sec", "Security chip", "Encrypts disks without slowing them down."],
 		["tool:tune", "Tuning", "Run a chip slow and cool, or fast and hot."],
 		["tool:chip", "Your own chip", "Design it block by block."],
 	],
@@ -45,7 +45,7 @@ const TREE := {
 	],
 }
 
-var _used := {} # ids other parts said they need
+var _used := { "rules": true, "robot:patch": true, "tool:chip": true, "tool:tune": true } # ids that something other than a machine or a part asks for
 
 func order() -> int: return 80
 func fresh() -> Dictionary: return { known = {}, picks = 0, firsts = {} } ## firsts: what already gave a pick
@@ -77,7 +77,7 @@ func item(id: String) -> Array:
 
 ## The items of a branch that mean something in this game.
 func shown(branch: String) -> Array:
-	return TREE[branch].filter(func(i: Array) -> bool: return _used.has(i[0]) or game.catalog.all().any(func(k: Dictionary) -> bool: return k.lock == i[0]))
+	return TREE[branch].filter(func(i: Array) -> bool: return _used.has(i[0]) or game.bench.sorts.values().any(func(s: Dictionary) -> bool: return s.lock == i[0]) or BenchPart.CASES.values().any(func(c: Dictionary) -> bool: return c.lock == i[0]) or game.catalog.all().any(func(k: Dictionary) -> bool: return k.lock == i[0]))
 
 ## Why this item cannot be opened now, or "".
 func cannot(id: String) -> String:

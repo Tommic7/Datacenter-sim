@@ -81,7 +81,7 @@ const LIST := {
 ## What a customer can ask for besides cores and disks. more: how much of the price it adds.
 ## proof: what shows that you can do it, so that you may promise it to anybody.
 const NEEDS := {
-	spare = { name = "One server may die", about = "If any one server stops, the others have room for them.", more = 0.35, proof = "server" },
+	spare = { name = "One server may die", about = "If any one server stops, the others have room for its work. Files need a second copy for that.", more = 0.35, proof = "server" },
 	copies = { name = "Every file twice", about = "All files are on two different storage servers.", more = 0.45, proof = "files" },
 	feeds = { name = "Both power feeds", about = "Their servers keep running when one feed fails.", more = 0.25, proof = "feed" },
 	switches = { name = "Two switches", about = "Their servers keep their network when one switch dies.", more = 0.25, proof = "switch" },
