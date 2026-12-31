@@ -74,6 +74,12 @@ func show_thing(id: String) -> void:
 	stage.show_thing(id)
 	select(id)
 
+## Look at something up close: a machine "d3", or anything from a shop, such as "kind/compute" or "part/cpu-8". See drawing/thing_art.gd.
+func look_at(what: String) -> void:
+	var from := sheet
+	close_sheet()
+	stage.go("closeup", { look = what, sheet = from, fit = true })
+
 ## A short message. `action` puts a button beside it.
 func say(text: String, action := "", run := Callable()) -> void: said.emit(text, action, run)
 

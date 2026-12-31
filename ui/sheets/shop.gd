@@ -6,20 +6,20 @@ func order() -> int: return 50
 func fill(into: VBoxContainer) -> void:
 	for k: Dictionary in game.catalog.for_sale():
 		var why := game.lock_reason(k.lock) if k.lock else ""
-		_offer(into, k.name, why if why else k.about, k.price, why != "", func() -> void:
+		_offer(into, "kind/" + k.kind, k.name, why if why else k.about, k.price, why != "", func() -> void:
 			if App.did(game.gear.buy(k.kind), "%s is on the trolley." % k.name): App.go("rack"))
 	var units: int = game.room.PLACES.get(game.room.get_room().sort, {}).get("units", 24)
-	_offer(into, "Rack, %d units" % units, "With a power strip for every feed. It is placed for you; drag it where you want it.", game.room.rack_price(units), false, func() -> void:
+	_offer(into, "rack/%d" % units, "Rack, %d units" % units, "With a power strip for every feed. It is placed for you; drag it where you want it.", game.room.rack_price(units), false, func() -> void:
 		var room: String = App.stage.views.room.room().id
 		var at := game.room.free_spot(room)
 		if at.x < 0: App.say("There is no floor left for a rack."); return
 		var r := game.room.buy_rack(at, "down", units, room)
 		if App.did(r): App.go("room", { room = room }); App.show_thing(r.rack))
 
-func _offer(into: VBoxContainer, name: String, about: String, price: int, locked: bool, run: Callable) -> void:
+func _offer(into: VBoxContainer, look: String, name: String, about: String, price: int, locked: bool, run: Callable) -> void:
 	var buy := Kit.button(MoneyPart.euro(price) if game.rules.money else "Take", run, "Tint")
 	buy.name = "Buy " + name
 	buy.disabled = locked or game.money.cannot(price) != ""
 	buy.custom_minimum_size.x = 84
 	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	into.add_child(Kit.row([Kit.stretch(Kit.column([Kit.label(name, 17, 600), Kit.words(about)], 2)), buy], 14))
+	into.add_child(Kit.column([Preview.new(look), Kit.row([Kit.stretch(Kit.column([Kit.label(name, 17, 600), Kit.words(about)], 2)), buy], 14)], 2))

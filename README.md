@@ -214,6 +214,14 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
 
+### Show what something looks like
+```gdscript
+into.add_child(Preview.new("part/cpu-8"))   # a picture in a card or a shop, tap it to look closer. Also "kind/compute", "rack/24", "d3"
+App.look_at("d3")                            # the close-up: front, rear, its parts, and each part opened
+PartArt.draw(pen, game.bench.sort(id), box, part)   # one part, as large as fits in the box, with its wear and damage
+```
+Everything is drawn in real millimetres. A new sort of part gets its own drawing in `drawing/part_art.gd`; until then it is a box with its name. `plays/parts.gd` shows all of them.
+
 ### Play it by script
 `plays/first_rack.gd` plays the first minutes with a mouse. `tools/play.sh first_rack phone` does the same with fingers on an upright phone, `sideways` on its side. Write one for your part and look at its pictures before you ask for a merge.
 
