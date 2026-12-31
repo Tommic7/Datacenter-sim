@@ -200,7 +200,7 @@ func _fill_panel() -> void:
 	var into := Kit.column([], 12)
 	var name := ""
 	if App.sheet and sheets.has(App.sheet):
-		name = sheets[App.sheet].title()
+		name = sheets[App.sheet].heading()
 		sheets[App.sheet].fill(into)
 	elif App.selected:
 		for c: CardPart in card_parts:

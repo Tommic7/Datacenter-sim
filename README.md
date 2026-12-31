@@ -101,6 +101,7 @@ The same small steps run it all, so what happens follows from how the place is b
 - **Customers never run out.** After the fifteen in `Clients.LIST`, callers are made from their id alone (`"sector.number.cores"`, see `Clients.who`), so a save holds nothing about them. Always use `Clients.who(id)`, never `Clients.LIST[id]`. They grow with the cores you have online.
 - **The player's own price:** `set_price(share)` holds for new deals. Whoever cannot pay it does not call; `most(client)` is their limit, and each proof raises it. `can_pay(share)` is for the line beside the price. `set_focus(focus)` says what the company wants to be known for (`Clients.FOCUS`).
 - **Places** are facts in `RoomPart.PLACES` (size, feeds, air) and `PlacesPart.OFFER` (price, rent). A customer can ask for one with `after = ["place:tower"]`.
+- Screens: `ui/sheets/customers.gd`, `ui/sheets/progress.gd` (proofs, research, places), `ui/cards/customers.gd` on a server. `DayChart.make(under, mine, cores)` draws a day. `plays/customers.gd` plays them.
 - **Is it still interesting?** `tools/pace.sh 45` lets an automatic player play three ways. Signing everybody (`yes`) must earn clearly less than choosing (`pick`).
 
 ### The player's rules

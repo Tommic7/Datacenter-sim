@@ -4,7 +4,8 @@ class_name Sheet extends RefCounted
 var game: Game:
 	get: return App.game
 
-func title() -> String: return ""
+func title() -> String: return "" ## on its button
+func heading() -> String: return title() ## above the panel
 func icon() -> String: return "more"
 func order() -> int: return 100
 func in_dock() -> bool: return true

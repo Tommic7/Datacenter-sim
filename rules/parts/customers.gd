@@ -22,7 +22,7 @@ const PAYS := {
 }
 ## True things a visitor can see. Each customer looks at two of them.
 const NOTICED := {
-	spare = ["There is room to spare here.", "Every server here is full to the brim."],
+	spare = ["There is room to spare here.", "There is no room to spare here."],
 	tidy = ["The cables hang neatly.", "The cables are a tangle."],
 	labels = ["The cables have labels.", "Not one cable has a label."],
 	cool = ["It is nice and cool in here.", "It is warm in here."],
@@ -30,6 +30,7 @@ const NOTICED := {
 }
 
 func order() -> int: return 60
+static func cores(n: int) -> String: return "one core" if n == 1 else "%d cores" % n
 
 func rules() -> Dictionary:
 	return {
@@ -429,7 +430,7 @@ func _put_files(j: Dictionary, by: Dictionary, out: Dictionary, strict: bool) ->
 			left -= n
 		if left > 0:
 			if copy == 1: return "The second copy needs %d more terabytes on another storage server." % left
-			return "Short of %d terabytes." % left
+			return "Short of %d terabytes on storage servers." % left
 		home.append(here)
 	for copy: Array in home: for x: Array in copy:
 		by[x[0]].disks -= x[1]
@@ -459,8 +460,8 @@ func _put_cores(j: Dictionary, by: Dictionary, out: Dictionary, strict: bool) ->
 		room[best.d.id] = 0
 		left -= take
 	if left <= 0: return ""
-	if "own" in j.needs: return "Short of %d cores on servers of their own." % left
-	return "Short of %d cores around %s." % [left, _worst(j, list)]
+	if "own" in j.needs: return "Short of %s on servers of their own." % cores(left)
+	return "Short of %s around %s." % [cores(left), _worst(j, list)]
 
 func _worst(j: Dictionary, list: Array) -> String: # the moment their busy hours clash most with the others
 	var day := Clients.day(j.client)
