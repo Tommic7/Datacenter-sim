@@ -24,7 +24,7 @@ func fill(into: VBoxContainer, id: String) -> void:
 	if not d.rack:
 		var rack: String = App.stage.views.rack.rack().get("id", "")
 		acts.append(Kit.button("Put it in the rack", func() -> void: App.did(game.gear.mount(id, rack)), "Main"))
-		if not k.fixed: acts.append(Kit.button("Sell for %s" % MoneyPart.euro(k.price / 2) if game.rules.money else "Throw away", func() -> void: App.did(game.gear.sell(id))))
+		if not k.fixed: acts.append(Kit.button("Sell for %s" % MoneyPart.euro(game.bench.machine_worth(d)) if game.rules.money else "Throw away", func() -> void: App.did(game.gear.sell(id))))
 	else:
 		if wants: acts.append(Kit.button("Connect its cables", func() -> void: App.did(game.gear.cable_up(id)), "Main"))
 		if game.power.inlets(d):

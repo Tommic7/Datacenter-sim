@@ -83,6 +83,7 @@ func build(id: String, at: Vector2, facing := "down", room := "") -> Dictionary:
 			if m.build:
 				where.parts = game.bench.parts_for({ build = m.build })
 				where.guard = m.build.guard
+				if m.build.has("front"): where.front = m.build.front.duplicate()
 				for place: String in m.ports: if where.parts.has(place): where.parts[place].ports = m.ports[place].duplicate(true)
 			there[str(i)] = game.gear.add(m.kind, where).id
 			made.devices.append(there[str(i)])

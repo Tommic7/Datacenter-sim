@@ -4,16 +4,18 @@ class_name BenchPart extends Part
 ##   d.parts     place -> part, such as "cpu1", "disk3", "bay2". The same for ready-made machines and the player's own.
 ##   a part      { id = "x12", sort = "cpu-8", wear = 0.0, broken = false, ports = {}, tune = 0 }
 ##   a build     { case = "1u", guard = 1, parts = { cpu1 = "cpu-8", … } }, the recipe of a kind. `guard`: disks that may die without losing data.
-##               It can also have tune = { cpu1 = 2 }: processors and graphics cards run from -3 (frugal) to 3 (fast).
+##               A part from an old machine that nobody tested yet also has unsure = true: the player must not be told that it is broken.
+##               It can also have tune = { cpu1 = 2 }: processors and graphics cards run from -3 (frugal) to 3 (fast), and `front`, see front.gd.
+##   coolers     cool1 sits on cpu1, cardcool1 on card1. Without one, a chip has the plain cooler that came with it. See inside.gd.
 ##
 ## Ports in a bay belong to the block in it, so a cable end is written "x12:1" and moves along with the block.
 ## The settings of a port (name, network, speed…) are kept on the block too, in part.ports["1"]. The case's own ports are "d3:psu1" and "d3:mgmt".
 ## Prices, watts and weights are guesses.
 
 const CASES := {
-	"1u" = { name = "1U, thin", u = 1, price = 520, idle = 21.0, max = 21.0, kg = 14.2, places = { cpu = 2, mem = 8, disk = 8, fan = 8, psu = 2, card = 0, ctl = 1, sec = 1, bay = 3 }, disks = ["flash", "nvme"], lock = "" },
-	"2u" = { name = "2U, big disks or graphics cards", u = 2, price = 980, idle = 47.0, max = 66.0, kg = 20.6, places = { cpu = 2, mem = 12, disk = 12, fan = 6, psu = 2, card = 3, ctl = 1, sec = 1, bay = 5 }, disks = ["big", "nvme"], lock = "" },
-	"4u" = { name = "4U, a lot of everything", u = 4, price = 1900, idle = 70.0, max = 90.0, kg = 32.0, places = { cpu = 2, mem = 16, disk = 24, fan = 8, psu = 2, card = 7, ctl = 1, sec = 1, bay = 8 }, disks = ["big", "nvme"], lock = "chassis:4u" },
+	"1u" = { name = "1U, thin", u = 1, price = 520, idle = 21.0, max = 21.0, kg = 14.2, places = { cpu = 2, mem = 8, disk = 8, fan = 8, psu = 2, card = 0, ctl = 1, sec = 1, bay = 3, cool = 2, loop = 1, screen = 1 }, disks = ["flash", "nvme"], lock = "" },
+	"2u" = { name = "2U, big disks or graphics cards", u = 2, price = 980, idle = 47.0, max = 66.0, kg = 20.6, places = { cpu = 2, mem = 12, disk = 12, fan = 6, psu = 2, card = 3, ctl = 1, sec = 1, bay = 5, cool = 2, cardcool = 3, loop = 1, screen = 1 }, disks = ["big", "nvme"], lock = "" },
+	"4u" = { name = "4U, a lot of everything", u = 4, price = 1900, idle = 70.0, max = 90.0, kg = 32.0, places = { cpu = 2, mem = 16, disk = 24, fan = 8, psu = 2, card = 7, ctl = 1, sec = 1, bay = 8, cool = 2, cardcool = 7, loop = 1, screen = 1 }, disks = ["big", "nvme"], lock = "chassis:4u" },
 	"switch" = { name = "Switch", u = 1, price = 390, idle = 18.0, max = 22.0, kg = 3.0, places = { psu = 2, bay = 8 }, disks = [], lock = "tool:switch", passes = "network" },
 }
 
@@ -41,6 +43,13 @@ const SORTS := {
 	"cu-4x" = { goes = "bay", name = "4 fast copper ports", about = "Ten times as fast, and warmer.", price = 340, idle = 8.0, max = 16.0, ports = [["rj45", 3, 8, "port 1", 10.0], ["rj45", 3, 24, "port 2", 10.0], ["rj45", 21, 8, "port 3", 10.0], ["rj45", 21, 24, "port 4", 10.0]] },
 	"sfp-2" = { goes = "bay", name = "2 fibre ports", about = "For fibre to the carrier or another switch.", price = 150, idle = 2.0, max = 5.0, ports = [["sfp", 3, 17, "fibre port 1", 10.0], ["sfp", 21, 17, "fibre port 2", 10.0]] },
 	"inlet" = { goes = "bay", name = "Extra power inlet", about = "One more cord, for a third outlet to lean on.", price = 190, idle = 5.0, max = 8.0, kg = 1.0, ports = [["c14", 6, 12, "extra power inlet", 0.0]] },
+	"cool-copper" = { goes = "cool", name = "Copper cooler with heat pipes", about = "Takes heat away faster than the plain one, so the fans can turn slower.", price = 90, kg = 0.6, holds = 0.72 },
+	"cool-tower" = { goes = "cool", name = "Tall cooler with its own fan", about = "The best without water. Too tall for a thin case.", price = 150, idle = 1.0, max = 6.0, kg = 0.9, holds = 0.55, least_u = 2 },
+	"cool-water" = { goes = "cool", name = "Water block", about = "Water carries the heat off. It needs a pump and radiator in the same case.", price = 130, kg = 0.4, wet = 0.045, lock = "part:cool-water" },
+	"card-water" = { goes = "cardcool", name = "Water block for a graphics card", about = "Replaces the fans of the card. It needs a pump and radiator in the same case.", price = 190, kg = 0.7, wet = 0.04, lock = "part:cool-water" },
+	"loop-s" = { goes = "loop", name = "Pump and radiator", about = "Fills itself. Sits in front and takes the place of three disks.", price = 320, idle = 5.0, max = 12.0, kg = 1.6, radiator = 0.05, lock = "part:cool-water" },
+	"loop-l" = { goes = "loop", name = "Strong pump and thick radiator", about = "For graphics cards. Takes the place of three disks too.", price = 620, idle = 9.0, max = 24.0, kg = 2.9, radiator = 0.024, least_u = 2, lock = "part:cool-water" },
+	"screen" = { goes = "screen", name = "Small screen", about = "Shows what you choose on the front: its name, heat, power or your own words.", price = 45, idle = 1.0, max = 2.0, kg = 0.1 },
 	"plate" = { goes = "bay", name = "Cover plate", about = "Keeps air from leaking out.", price = 4, idle = 0.0, max = 0.0 },
 }
 
@@ -158,6 +167,7 @@ func sum(build: Dictionary, parts: Dictionary) -> Dictionary:
 		if locked: gives.encryption = locked
 		out.gives = gives
 		out.lacks = "It has no processor." if not cores else "It has no memory." if not fed else ""
+	for place: String in parts: if goes(place) == "cpu" and InsidePart.shorted(parts[place]): out.lacks = "Liquid metal touches the contacts of processor %d. Wipe it off." % number(place)
 	if not parts.keys().any(func(p: String) -> bool: return p.begins_with("psu") and not parts[p].broken): out.lacks = "It has no power supply."
 	return out
 
@@ -180,10 +190,11 @@ func _part(s: String, id: String, tuned := 0) -> Dictionary: return { id = id, s
 
 ## game.kind asks this for a machine with parts.
 func kind_of(d: Dictionary, base: Dictionary) -> Dictionary:
-	var key := hash([d.parts, base.build.case, _guard(d, base)])
+	var key := hash([d.parts, base.build.case, _guard(d, base), d.get("old", {}).get("caps", [])])
 	var was: Dictionary = _built.get(d.id, {})
 	if was.get("key") != key:
 		was = { key = key, sum = sum({ case = base.build.case, guard = _guard(d, base) }, d.parts) }
+		if d.get("old", {}).get("caps", []): was.sum.lacks = "Its main board is dead."
 		_built[d.id] = was
 	return base.merged(was.sum, true)
 func _guard(d: Dictionary, base: Dictionary) -> int: return d.get("guard", base.build.guard)
@@ -196,7 +207,10 @@ func build_of(d: Dictionary) -> Dictionary:
 	for place: String in d.get("parts", {}):
 		out[place] = d.parts[place].sort
 		if d.parts[place].tune: tuned[place] = d.parts[place].tune
-	return { case = base.build.case, guard = _guard(d, base), parts = out, tune = tuned } if base.build else {}
+	if not base.build: return {}
+	var build := { case = base.build.case, guard = _guard(d, base), parts = out, tune = tuned }
+	var front := FrontPart.of(d, base)
+	return build.merged({ front = front }) if front else build
 
 # ---------- finding parts ----------
 
@@ -229,15 +243,17 @@ func misfit(case: String, place: String, s: String, have: Dictionary) -> String:
 	var c: Dictionary = CASES[case]
 	var g := goes(place)
 	if g != sorts[s].goes: return "A %s does not go there." % sorts[s].name.to_lower()
-	if number(place) < 1 or number(place) > c.places.get(g, 0): return "This case has no place for %s." % { cpu = "another processor", mem = "more memory", disk = "more disks", fan = "more fans", psu = "another power supply", card = "graphics cards" if not c.places.get("card", 0) else "another graphics card", bay = "more ports" }.get(g, "that")
+	if number(place) < 1 or number(place) > c.places.get(g, 0): return "This case has no place for %s." % { cpu = "another processor", mem = "more memory", disk = "more disks", fan = "more fans", psu = "another power supply", card = "graphics cards" if not c.places.get("card", 0) else "another graphics card", cardcool = "graphics cards", loop = "a radiator" if not c.places.get("loop", 0) else "a second radiator", bay = "more ports" }.get(g, "that")
+	if c.u < sorts[s].get("least_u", 1): return "It is too tall for this case."
 	if g == "disk" and s not in c.disks: return "This case takes %s." % " or ".join(c.disks.map(func(x: String) -> String: return sorts[x].name.to_lower() + "s"))
-	if g in ["disk", "card"]: # a card sits where three disks would be, counted from the other end
+	if g in ["disk", "card", "loop"]: # a card and a radiator sit where three disks would be, counted from the other end
 		var disks := number(place) if g == "disk" else 0
 		var cards := number(place) if g == "card" else 0
+		var loops := 1 if g == "loop" or have.keys().any(func(p: String) -> bool: return goes(p) == "loop") else 0
 		for p: String in have:
 			if goes(p) == "disk": disks = maxi(disks, number(p))
 			elif goes(p) == "card": cards = maxi(cards, number(p))
-		if disks + cards * 3 > c.places.disk: return "A graphics card takes the place of three disks. Take some disks out first." if g == "card" else "The graphics cards take up that place."
+		if disks + (cards + loops) * 3 > c.places.disk: return "A graphics card takes the place of three disks. Take some disks out first." if g == "card" else "The radiator takes the place of three disks. Take disks or cards out first." if g == "loop" else "A graphics card or radiator takes up that place."
 	return ""
 
 ## Why this build cannot exist, or "".
@@ -252,7 +268,7 @@ func wrong(build: Dictionary) -> String:
 	for place: Variant in tuned: if not build.parts.has(place) or not can_tune(build.parts[place]) or not tuned[place] is int or absi(tuned[place]) > TUNES: return "That cannot be tuned like that."
 	var disks: int = build.parts.keys().filter(func(p: String) -> bool: return goes(p) == "disk").size()
 	if build.guard < 0 or build.guard > 2 or (build.guard and disks < build.guard + 1): return "It needs more disks to survive losing %s." % ("two" if build.guard == 2 else "one")
-	return ""
+	return FrontPart.wrong(build.get("front", {}))
 
 ## The first thing in this build the player may not use yet, as a sentence, or "".
 func locked(build: Dictionary, had := {}) -> String:
@@ -299,6 +315,7 @@ func worth(p: Dictionary) -> int: return roundi(sorts[p.sort].price * (0.05 if p
 func machine_worth(d: Dictionary) -> int:
 	var k := game.kind(d)
 	if not d.has("parts") or not k.build: return k.price / 2
+	if d.has("old"): return game.part("salvage").worth(d)
 	return d.parts.values().reduce(func(n: int, p: Dictionary) -> int: return n + worth(p), CASES[k.build.case].price / 2)
 
 func sell_part(id: String) -> Dictionary:
@@ -383,7 +400,7 @@ func fit(machine: String, place: String, s: String) -> Dictionary:
 	if not why: why = _in_the_way(d, place)
 	if not why and old and _plugged(old): why = "Unplug its cables first."
 	if why: return Game.no(why)
-	var spare := _best_first().filter(func(p: Dictionary) -> bool: return p.sort == s and not p.broken)
+	var spare := _best_first().filter(func(p: Dictionary) -> bool: return p.sort == s and not p.broken and not p.get("unsure"))
 	if not spare:
 		why = "That is not for sale." if s not in for_sale() else game.lock_reason(sorts[s].lock) if sorts[s].lock else ""
 		if not why: why = game.money.cannot(sorts[s].price)
@@ -477,7 +494,7 @@ func quote(machine: String, build: Dictionary) -> Dictionary:
 	if not why: why = locked(build, had)
 	if why: return Game.no(why)
 	var spare := {}
-	for p: Dictionary in _best_first(): if not p.broken: spare.get_or_add(p.sort, []).append(p.id)
+	for p: Dictionary in _best_first(): if not p.broken and not p.get("unsure"): spare.get_or_add(p.sort, []).append(p.id)
 	var buy: Array[String] = []
 	var use := {} # place -> id of a part on the shelf
 	var back: Array[String] = []
@@ -498,7 +515,7 @@ func refit(machine: String, build: Dictionary) -> Dictionary:
 	if not q.ok: return q
 	var d := game.device(machine)
 	var guard_now: int = build_of(d).guard
-	if q.buy.is_empty() and q.back.is_empty() and q.use.is_empty() and build.guard == guard_now and build.get("tune", {}) == build_of(d).tune: return q
+	if q.buy.is_empty() and q.back.is_empty() and q.use.is_empty() and build.guard == guard_now and build.get("tune", {}) == build_of(d).tune and build.get("front", {}) == build_of(d).get("front", {}): return q
 	if d.on: return Game.no("Switch it off first.")
 	for place: String in q.back:
 		if goes(place) == "psu" and not build.parts.has(place) and game.gear.cable_at("%s:%s" % [d.id, place]): return Game.no("Unplug power supply %d first." % number(place))
@@ -516,6 +533,7 @@ func refit(machine: String, build: Dictionary) -> Dictionary:
 	for place: String in q.buy: d.parts[place] = _part(build.parts[place], game.new_id("x"))
 	d.guard = build.guard
 	for place: String in d.parts: d.parts[place].tune = build.get("tune", {}).get(place, 0)
+	if build.has("front"): d.front = build.front.duplicate()
 	game.touch("parts")
 	game.happened.emit("refit", { device = machine })
 	return q
@@ -562,6 +580,8 @@ func _good(raw: Variant, seen: Dictionary) -> Dictionary:
 	seen[p.id] = true
 	p.wear = clampf(p.wear, 0.0, 1.0) if is_finite(p.wear) else 0.0
 	p.tune = clampi(p.tune, -TUNES, TUNES) if can_tune(p.sort) else 0
+	if p.has("unsure") and not p.unsure is bool: p.erase("unsure")
+	if p.has("paste") and (sorts[p.sort].goes != "cpu" or not InsidePart.good_paste(p.paste)): p.erase("paste")
 	for n in p.ports.keys():
 		if not (n is String or n is StringName) or not p.ports[n] is Dictionary or n.to_int() < 1 or n.to_int() > sorts[p.sort].ports.size(): p.ports.erase(n); continue
 		for f in FIXED: p.ports[n].erase(f)
