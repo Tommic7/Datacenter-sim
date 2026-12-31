@@ -51,6 +51,12 @@ func run() -> void:
 	App.select(rack)
 	await wait(0.1)
 	await press("Add a patch robot")
+	await wait(0.6)
+	await press("Happy")
+	await press("Propeller")
+	await press("Teal") if find_button("Teal") else null
+	await wait(0.5)
+	await shot("rules-6c-robot")
 	App.select(pc)
 	await wait(0.2)
 	await press("Unplug all")
@@ -69,3 +75,26 @@ func run() -> void:
 	await shot("rules-8-working")
 	g.run_seconds(40)
 	ok(g.gear.wants(g.device(pc)).is_empty(), "the robot plugged everything in")
+
+	App.select("")
+	var bots: RobotsPart = g.part("robots")
+	bots.data.known.repair = true
+	var fixer: String = bots.buy(rack, "repair").robot
+	bots.dress(fixer, { eyes = "sleepy", top = "antenna", paint = Look.PAINTS.values()[3] })
+	g.hardware.kill(pc, g.hardware.places(g.device(pc), "disk")[0])
+	App.select(pc)
+	await wait(0.2)
+	await press("Robot: swap broken parts")
+	App.select("")
+	g.state.speed = 1.0
+	await wait(0.6)
+	var line := 0
+	while line < 60 and not (bots.robot(fixer).left > 0 and bots.robot(fixer).left < 2.6): line += 1; g.run_seconds(0.25)
+	App.stage.look_at_box(Rect2(-130, bots.robot(fixer).slot * Catalog.U - 100, 420, 240), false)
+	g.state.speed = 0.0
+	await wait(0.6)
+	await shot("rules-9-repair")
+	await tap(on_screen(fixer))
+	ok(App.selected == fixer, "you can tap a robot")
+	await wait(0.4)
+	await shot("rules-10-robot-card")

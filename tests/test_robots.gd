@@ -123,3 +123,33 @@ func test_a_save_in_the_middle_and_nonsense() -> void:
 	var b: RobotsPart = h.part("robots")
 	same([b.data.robots.size(), b.data.known.size(), b.data.line.size()], [1, 1, 1], "only what makes sense")
 	h.run_seconds(5)
+
+func test_a_repair_robot_swaps_disks_by_rule() -> void:
+	room(false)
+	var rack: String = g.racks()[0].id
+	var made := bot.buy(rack, "repair")
+	ok(made.ok, "bought: " + made.why)
+	ok(bot.buy(rack).ok, "and one at the back too")
+	var pc: String = first(g, "compute").id
+	var place: String = g.hardware.places(g.device(pc), "disk")[0]
+	g.hardware.kill(pc, place)
+	ok(bot.send("repair", pc).why.begins_with("Do this once"), "it has to see it first")
+	ok(g.hardware.swap(pc, place).ok, "by hand")
+	var auto: AutoPart = g.part("auto")
+	var r := auto.add({ when = { k = "part", t = "" }, act = { k = "robot repair", t = "" } })
+	same(auto.tell(auto.get_rule(r.rule)), "When a part breaks in any machine, let the robot swap what is broken in any machine.", "a rule")
+	g.hardware.kill(pc, place)
+	g.run_seconds(40)
+	same(g.hardware.wrong(g.device(pc)), [], "swapped by the robot")
+
+func test_a_robot_of_your_own() -> void:
+	room()
+	var id: String = bot.data.robots.keys()[0]
+	bot.dress(id, { name = "  Bolt  ", paint = "#aa3355", eyes = "visor", top = "sword" })
+	var r := bot.robot(id)
+	same([bot.called(r), r.paint, r.eyes, r.top], ["Bolt", "#aa3355", "visor", "none"], "dressed")
+	var h := Game.new()
+	same(h.from_text(g.to_text()), "", "saved")
+	same(h.part("robots").robot(id).eyes, "visor", "still so")
+	g.undo()
+	same(bot.called(bot.robot(id)), "Patch robot", "taken back")

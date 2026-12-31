@@ -21,6 +21,7 @@ var _ropes: Dictionary = {} # cable id -> Rope
 var _falling: Array = [] # cables just pulled out: { rope, colour, d, life }
 var _slide: Dictionary = {} # machine id -> Spring, 1 = out of the rack, 0 = home
 var _held := {} # what the hand holds: { machine } or { port, rope, to } or { cable, rope }
+var more: Array[Dictionary] = [] ## what other parts put on the rack: { pick(p) -> id, place(id) -> Rect2, bring(id) -> bool }
 var _back: Layer
 var _turning: Node2D # everything that turns with the rack
 var _still: Layer
@@ -123,6 +124,7 @@ func place_of(id: String) -> Rect2:
 	if ":" in id:
 		var at: Variant = port_at(id)
 		return Rect2(at - Vector2(16, 14), Vector2(32, 28)) if at != null else Rect2()
+	for m in more: if m.place.call(id) != Rect2(): return m.place.call(id)
 	if game.device(id): return box_of(game.device(id))
 	if game.cable(id):
 		var a: Variant = port_at(game.cable(id).a)
@@ -132,6 +134,7 @@ func place_of(id: String) -> Rect2:
 	return Rect2(BODY.position, BODY.size + Vector2(0, height())) if id == rack_id else Rect2()
 
 func bring(id: String) -> bool:
+	for m in more: if m.bring.call(id): return true
 	var d := game.gear.owner(id) if ":" in id else game.device(id)
 	if game.cable(id): d = game.gear.owner(game.cable(id).a)
 	if not d or d.has("floor"): return false
@@ -141,6 +144,9 @@ func bring(id: String) -> bool:
 	return true
 
 func pick(p: Vector2, reach: float) -> String:
+	for m in more:
+		var id: String = m.pick.call(p)
+		if id: return id
 	if face == "rear":
 		if reach > 30: # ports are smaller than the finger: first the machine, then its ports
 			for d: Dictionary in here() + strips():
