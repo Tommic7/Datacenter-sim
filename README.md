@@ -204,6 +204,22 @@ Cards and sheets are filled again after every change, so keep nothing in them. B
 - `App.stage.brush = func(id: String) -> bool` lends the view to a tool: every tap and stroke calls it with whatever is touched, until it is set back to `Callable()`. The Paint sheet uses it. Such a sheet returns true from `beside()`, so a phone keeps room for the view.
 - `Swatches.pick(colour, run)` is the choice of a colour, with every other colour behind "Any colour".
 
+### Ports the player designs
+
+- A port is a dictionary: `points` (corners from 0 to 1) with `w h` in mm and `round`, `pins` (`{ x, y, job, first }`), `thick metal lock features shell inside`. `PlugsPart` (`rules/parts/plugs.gd`) has the choices (`SHAPES JOBS METALS LOCKS FEATURES`) and the real connectors in the same form (`KNOWN`).
+- `PlugsPart.report(def)` is what the port can do and why not more: `{ speed, amps, reach, plug, port, notes, why }`. Speed comes from the pairs, the metal, the space between contacts and the shield. Nothing is made up on the screen.
+- `game.plugs.make(def)` builds the tools for it. From then on it is a port type like any other, `own_…`, with a block for the port bays, and cables for it are cut to size. `to_code` and `from_code` share one.
+- **A new feature** needs an entry in `FEATURES` that says what it does, its price and its lock, and something in the rules that does it. An entry that does nothing is not a feature.
+- `views/plug` shows any port cut open, `App.stage.go("plug", { ref = "x12:1" })` with the real cable in it, `{ known = "rj45" }`, or `{ make = true }` to design one. `drawing/plug_art.gd` draws every port and cable from the dictionary alone.
+
+### Cables the player designs
+
+- A cable is a recipe: `wires fibres cores`, `twist wire core shields strength filling`, `sleeve clear flat coil`, `features` and colours. `CordsPart` (`rules/parts/cords.gd`) has the choices, and the real cables in the same words (`KNOWN`).
+- `CordsPart.report(r)` says what a recipe can do and why not more, and `CordsPart.link(r, a, b)` what it does between two types of port. A finished one is a sort in `WiringPart.SORTS`, `cord_…`, so everything that asks `game.wiring.rating(cable)` knows it.
+- `game.cords`: `make`, `swap_all(ids, sort)` for many at once, `bundle(id)`, `by_hand(id, sort, work, many)`, `feature(cable, "light")`, `amps_in(cable)`, `break_cable(id, by)`. Events: `cable_made { design }`, `cable_broke { cable, by, between }`.
+- What a cable does in the room: a thin power cord gets hot and burns through, a weak one tears when its plug holds better, a loose one gets wet, and a thick loose one is in the way of the air.
+- `views/cord` shows any cable cut through and peeled open, `App.stage.go("cord", { cable = id })`, designs one, `{ make = true }`, and is where the player puts one together by hand.
+
 ### Draw in a view
 ```gdscript
 var rack: RackView = App.stage.views.rack
@@ -221,6 +237,14 @@ Everything is in millimetres. `rack.box_of(d)`, `rack.port_at(ref)`, `view.place
 - **Movement:** `Spring.new(at, kilos)`. The look gives it its character, the weight its speed.
 - **Sounds:** `game.happened` for what the game does, `App.felt` (`grab`, `thud`…) for what a hand does.
 - **Phones:** never assume a size. `Shell.shape` is `wide`, `tall` or `low`; `stage.free` is the part no panel covers. A finger is 44 units.
+
+### Show what something looks like
+```gdscript
+into.add_child(Preview.new("part/cpu-8"))   # a picture in a card or a shop, tap it to look closer. Also "kind/compute", "rack/24", "d3"
+App.look_at("d3")                            # the close-up: front, rear, its parts, and each part opened
+PartArt.draw(pen, game.bench.sort(id), box, part)   # one part, as large as fits in the box, with its wear and damage
+```
+Everything is drawn in real millimetres. A new sort of part gets its own drawing in `drawing/part_art.gd`; until then it is a box with its name. `plays/parts.gd` shows all of them.
 
 ### Sound
 `rules/parts/noise.gd` knows what everything sounds like now, `sound/mix.gd` decides what reaches the ear from where the player looks, and `sound/ears.gd` plays that. Where the files come from: `sound/CREDITS.md` and `sound/source/make_sounds.py`.

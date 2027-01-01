@@ -99,6 +99,7 @@ func _place(into: VBoxContainer, place: String) -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var watts := " %s at full work." % PowerPart.text(k.max) if k.max >= 10 else ""
 		into.add_child(Kit.row([Kit.stretch(Kit.column([Kit.label(k.name, 16, 600), Kit.words(why if why else k.about + watts)], 0)), b], 12))
+	if g == "bay" and game.unlocked("tool:port"): into.add_child(Kit.button("Design your own port", func() -> void: App.stage.go("plug", { make = true, fit = true })))
 	if g == "cpu" and game.unlocked("tool:chip"): into.add_child(Kit.button("Design your own chip", func() -> void: App.go("chip", { fit = true })))
 
 func _choose(place: String, s: String) -> void:

@@ -115,7 +115,7 @@ func tick(hours: float, _seconds: float) -> void:
 
 # ---------- finding things ----------
 
-static func carries(p: Dictionary) -> bool: return p.type not in ["c13", "c14", "c19", "c20"] and p.get("role", "") != "power" ## a port for signals
+static func carries(p: Dictionary) -> bool: return not Catalog.is_power(p.type) and p.get("role", "") != "power" ## a port for signals
 static func manages(p: Dictionary) -> bool: return p.id == "mgmt" or p.get("role", "") == "manage"
 ## The network ports of a machine as refs, without its management port.
 func ports(d: Dictionary) -> Array: return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return carries(p) and not manages(p)).map(func(p: Dictionary) -> String: return game.gear.ref_of(d, p))
@@ -244,8 +244,9 @@ func _tip(id: String) -> String:
 
 ## Why no signal gets through this cable, or "".
 func dark(c: Dictionary) -> String:
-	if c.spec.get("dirt", 0) >= 2: return "The fibre between %s and %s gets no light. Its end is dirty." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
+	if c.spec.get("dirt", 0) >= 2 and not game.cords.feature(c, "second"): return "The fibre between %s and %s gets no light. Its end is dirty." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	for ref: String in [c.a, c.b]: if game.gear.port(ref).get("on") == false: return "%s of %s is switched off." % [Net.cap(_label(ref)), game.gear.owner(ref).name]
+	if game.cords.wet(c): return "Water got into the cable between %s and %s." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	if game.wiring.wire_speed(c) == 0.0: return "The wires of the cable between %s and %s are in the wrong order." % [game.gear.owner(c.a).name, game.gear.owner(c.b).name]
 	return ""
 

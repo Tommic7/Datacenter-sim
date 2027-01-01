@@ -41,7 +41,7 @@ func on() -> bool: return game.state.mode == "sandbox"
 ## How hard gravity pulls on this cable's plugs, 1 or more means they come out. A tidy cable rests on the rack.
 func strain(c: Dictionary) -> float:
 	var weight := 0.7 + 0.6 * (hash(c.id) % 100) / 100.0 # one hangs a bit heavier than another
-	var power: bool = game.gear.port(c.a).get("type", "") in ["c13", "c14"]
+	var power: bool = c.type == "power"
 	return game.rules.gravity * weight * (0.4 if c.tidy else 1.0) / (GRIP.power if power else GRIP.data)
 
 func wet(b: Rect2, room: String) -> bool:

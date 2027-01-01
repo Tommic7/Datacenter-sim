@@ -5,7 +5,7 @@ class_name Catalog extends RefCounted
 const U := 44.45 ## one rack unit
 const W := 482.6 ## width of a 19-inch panel
 
-const PORT := {
+static var PORT: Dictionary = { ## the player's own ports are added while the game runs, see rules/parts/plugs.gd
 	c14 = { size = Vector2(27, 20), name = "power inlet" },
 	c13 = { size = Vector2(27, 20), name = "power outlet" },
 	rj45 = { size = Vector2(13.4, 12), name = "copper port" },
@@ -84,7 +84,16 @@ static func cable_for(a: String, b: String) -> String:
 	for type: String in CABLE:
 		for e: Array in CABLE[type].ends:
 			if (e[0] == a and e[1] == b) or (e[0] == b and e[1] == a): return type
-	return ""
+	if not PlugsPart.is_own(a) and not PlugsPart.is_own(b): return ""
+	var p := PlugsPart.gives(a) # an own port takes a cable with the right plug at each end, as long as both carry the same
+	var q := PlugsPart.gives(b)
+	if p.copper and q.copper: return "copper"
+	if p.glass and q.glass: return "fibre"
+	return "power" if (a == "c13" and q.amps) or (b == "c13" and p.amps) else ""
+static func is_power(type: String) -> bool: return PlugsPart.gives(type).amps > 0
+static func is_inlet(type: String) -> bool: return type != "c13" and is_power(type) ## where a machine takes its power in
+static func is_glass(type: String) -> bool: return type != "lc" and PlugsPart.gives(type).glass > 0 ## a fibre port of a machine, not of the carrier
+static func is_copper(type: String) -> bool: return PlugsPart.gives(type).copper > 0
 
 ## Size of a machine in mm.
 static func size_of(k: Dictionary) -> Vector2: return Vector2(k.get("w", W), k.get("h", k.u * U))

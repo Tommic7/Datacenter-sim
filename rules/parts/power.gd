@@ -95,7 +95,7 @@ func live(ref: String) -> bool:
 ## The machine's power inlets: [{ ref, from, dead }]. `from` is the outlet it is plugged into, or "". dead: its power supply is broken.
 func inlets(d: Dictionary) -> Array:
 	return game.remember("inlets " + d.id, func() -> Array:
-		return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return p.type == "c14").map(func(p: Dictionary) -> Dictionary:
+		return game.kind(d).ports.filter(func(p: Dictionary) -> bool: return Catalog.is_inlet(p.type)).map(func(p: Dictionary) -> Dictionary:
 			var ref := game.gear.ref_of(d, p)
 			return { ref = ref, from = game.gear.far_end(ref), dead = p.get("broken", false) or game.hardware.dead(d, p.id) }))
 

@@ -279,7 +279,14 @@ func drag(p: Vector2) -> void:
 	elif _held.has("cable"):
 		_held.rope.grab(_held.i, p)
 		var pull: Dictionary = _held.rope.stretch()
-		if pull.by > 60 and game.rules.tug_out: # it gives, and that end comes out
+		var tears: float = game.cords.tear_of(game.cable(_held.cable)) if game.rules.tug_tears else INF
+		if pull.by > 60 * tears and tears < _grip(_held.cable, pull.first): # the plug holds and the cable does not
+			var torn: String = _held.cable
+			_held.rope.let_go()
+			_held = {}
+			game.cords.break_cable(torn, "hand")
+			App.say("The cable tore. The plug held on.", "Undo", func() -> void: App.game.undo())
+		elif pull.by > 60 * _grip(_held.cable, pull.first) and game.rules.tug_out: # it gives, and that end comes out
 			var id: String = _held.cable
 			_held.rope.let_go()
 			_held = {}
@@ -297,6 +304,11 @@ func drag(p: Vector2) -> void:
 		_held.goal = p - _held.offset
 		if Player.get_set("calm"): b.box.position = _held.goal
 	_loose.queue_redraw()
+
+## How firmly the plug at one end sits, next to an ordinary one.
+func _grip(id: String, first: bool) -> float:
+	var c := game.cable(id)
+	return PlugsPart.hold_of(game.gear.port(c.a if first else c.b).type)
 
 func drop(p: Vector2) -> void:
 	var h := _held
@@ -483,27 +495,28 @@ func _draw_other(p: Pen, o: Dictionary) -> void:
 	rack_id = was
 	p.rect(&"wall", o.box, Color(Look.c.wall, 0.45), 12)
 
-func _draw_frame(p: Pen) -> void:
-	var h := height()
+func _draw_frame(p: Pen) -> void: frame(p, units(), Look.paint(rack(), Look.c.frame), rack().name, seen, game.looks.data.logo)
+
+## An empty rack. The shop shows it too.
+static func frame(p: Pen, n: int, colour: Color, label: String, side: String, logo := "") -> void:
+	var h := n * U
 	var x0 := -SIDE
 	var w := BODY.size.x
-	var colour := Look.paint(rack(), Look.c.frame)
 	for x: float in [x0 + 59, x0 + w - 59]:
 		p.circle(Vector2(x, h + 65), 13, Look.c.castor)
 		p.circle(Vector2(x, h + 65), 4.5, Look.c.hub)
 	p.rect(&"enamel", Rect2(x0, -56, w, h + 112), colour, 12, 2, 20)
 	p.rect(&"hole", Rect2(x0 + 16, -14, w - 32, h + 28), Look.c.deep, 5, -2)
-	for i in range(0, units(), 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
+	for i in range(0, n, 2): p.rect(&"hole", Rect2(0, i * U, W, U), Color(0.82, 0.86, 0.96, 0.05)) # every other unit lighter, to count by
 	for x: float in [-22.0, W + 2]:
 		p.rect(&"steel", Rect2(x, -10, 20, h + 20), Look.c.rail, 2, 0.7)
-		if p.px < 1.6: for i in units() * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
-	if seen == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
+		if p.px < 1.6: for i in n * 3: p.rect(&"hole", Rect2(x + 6.5, i * U / 3 + 4, 7, 6.6), Look.c.deep, 1)
+	if side == "front": for x: float in [x0 + 16, W + 24]: p.rect(&"enamel", Rect2(x, -14, SIDE - 40, h + 28), Look.shade(colour, -0.12 if Look.bright(colour) else 0.07), 3, 0.8)
 	var ink := Look.ink_on(colour)
-	var logo: String = game.looks.data.logo
 	if logo: LogoArt.draw(p, logo, Rect2(x0 + 20, -50, 32, 32))
-	p.text(rack().name, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
-	p.text(seen, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
-	for i in range(0, units(), 1 if p.px < 1 else 2): p.text(str(units() - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
+	p.text(label, Vector2(x0 + (62 if logo else 24), -34), 22, ink, -1, 600, 360)
+	p.text(side, Vector2(x0 + w - 24, -34), 17, Color(ink, 0.7), 1)
+	for i in range(0, n, 1 if p.px < 1 else 2): p.text(str(n - i), Vector2(-29, i * U + U / 2), 9, Color(0.88, 0.9, 0.95, 0.6), 1)
 
 func _draw_machine(p: Pen, d: Dictionary, at: Vector2, side := "") -> void:
 	var k := game.kind(d)
@@ -586,9 +599,17 @@ func _draw_wires(p: Pen) -> void:
 	for c: Dictionary in _cables():
 		var line := _line_of(c)
 		var colour := Look.cable(game, c)
-		if c.id == App.selected: p.path(line, Color.WHITE, Catalog.CABLE[c.type].d + 7)
-		p.cable(line, Catalog.CABLE[c.type].d, Color(colour, _dim(c)))
-		if c.spec.get("stripe"): _stripe(p, line, Catalog.CABLE[c.type].d, Color(Look.paint({ paint = c.spec.stripe }, colour), _dim(c)))
+		var own: Dictionary = game.wiring.rating(c).get("recipe", {})
+		var d: float = CordsPart.report(own).d if own else Catalog.CABLE[c.type].d
+		if c.id == App.selected: p.path(line, Color.WHITE, d + 7)
+		if CordsPart.has(own, "light") and p.shading and _works(c): p.path(line, Color(Look.c.live, 0.35 * _dim(c)), d + 5)
+		if own and _dim(c) >= 1: PlugArt.cable(p, line, d * Look.k.cable, colour, own.merged({ paint = "", stripe = "" }, true))
+		else: p.cable(line, d, Color(colour, _dim(c)))
+		if c.spec.get("stripe"): _stripe(p, line, d, Color(Look.paint({ paint = c.spec.stripe }, colour), _dim(c)))
+		if CordsPart.has(own, "screen") and p.px < 0.6:
+			for ref: String in [c.a, c.b]:
+				var there: Variant = port_at(ref)
+				if there != null: _reading(p, there + Vector2(0, -15), "%.1f A" % game.cords.amps_in(c) if c.type == "power" else PlugsPart.speed_text(game.wiring.rating(c).speed) if _works(c) else "No link", _works(c))
 		if c.label:
 			for ref: String in [c.a, c.b]:
 				var at: Variant = port_at(ref)
@@ -596,7 +617,7 @@ func _draw_wires(p: Pen) -> void:
 	for f: Dictionary in _falling: p.cable(f.rope.curve(), f.d, Color(f.colour, minf(1, f.life * 2)))
 	if _held.has("port"):
 		var type := Catalog.cable_for(game.gear.port(_held.port).type, game.gear.port(_held.to).type) if _held.to else ""
-		var d: float = Catalog.CABLE[type].d if type else { c14 = 8.0, c13 = 8.0, rj45 = 5.6 }.get(game.gear.port(_held.port).type, 3.2)
+		var d: float = Catalog.CABLE[type].d if type else (8.0 if Catalog.is_power(game.gear.port(_held.port).type) else 5.6 if Catalog.is_copper(game.gear.port(_held.port).type) else 3.2)
 		p.cable(_held.rope.curve(), d, Look.cable(game, { type = type, a = _held.port, b = _held.to }) if type else Look.c.accent)
 
 ## Rings of a second colour, all along the cable.
@@ -610,6 +631,14 @@ func _stripe(p: Pen, line: PackedVector2Array, d: float, colour: Color) -> void:
 			p.to.draw_line(line[i] + way * on, line[i] + way * minf(on + 5, gap), colour, d)
 			on += 14
 		left = on - gap
+
+func _works(c: Dictionary) -> bool:
+	if c.type == "power": return game.cords.amps_in(c) > 0
+	return [c.a, c.b].all(func(ref: String) -> bool: return MachineArt.link(game, game.gear.owner(ref), game.kind(game.gear.owner(ref)), game.gear.port(ref)) == "up")
+func _reading(p: Pen, at: Vector2, text: String, good: bool) -> void:
+	var w := Pen.width(text, 5, 600) + 5
+	p.rect(&"plastic", Rect2(at - Vector2(w / 2, 4), Vector2(w, 8)), Look.c.hole, 1.2)
+	p.text(text, at, 5, Look.c.live if good else Look.c.warn, 0, 600)
 
 func _flag(p: Pen, at: Vector2, text: String) -> void:
 	var w := Pen.width(text, 7, 600) + 6

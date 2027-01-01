@@ -175,3 +175,17 @@ static func field(value: String, hint: String, done: Callable) -> LineEdit:
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e.text_submitted.connect(func(t: String) -> void: done.call(t))
 	return e
+
+## A number to step up and down, or to type.
+static func number(name: String, now: float, by: float, least: float, most: float, run: Callable) -> Control:
+	var put := func(x: float) -> void: run.call(snappedf(clampf(x, least, most), 0.01))
+	var text := str(int(now)) if now == roundf(now) else str(snappedf(now, 0.01))
+	var typed := field(text, "", func(t: String) -> void: if t.replace(",", ".").is_valid_float(): put.call(t.replace(",", ".").to_float()))
+	typed.custom_minimum_size.x = 62
+	typed.size_flags_horizontal = Control.SIZE_SHRINK_END
+	typed.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var less := button("−", func() -> void: put.call(now - by))
+	less.name = "Less " + name
+	var more := button("+", func() -> void: put.call(now + by))
+	more.name = "More " + name
+	return row([stretch(label(name, 16)), less, typed, more], 6)
